@@ -184,6 +184,10 @@ cd ..
 .\backend\.venv\Scripts\python.exe desktop\launcher.py
 ```
 
+#### Khởi chạy trên macOS / Linux (từ mã nguồn)
+
+Nhấp đúp `ExamGuard.command` trong Finder, hoặc chạy `./ExamGuard.command` trong Terminal (hỗ trợ `--port`, `--no-browser`, `--data-dir`). Script tự tạo `backend/.venv`, cài thư viện (cần Internet ở lần đầu), build `frontend/dist` nếu thiếu (cần Node.js 20+), rồi chạy `desktop/launcher.py`. Sau lần thiết lập đầu, chạy hoàn toàn offline.
+
 #### Chạy toàn bộ bộ kiểm thử nghiệm thu tự động (Gate Verification):
 
 ```powershell
