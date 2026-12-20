@@ -8,6 +8,7 @@ import logging
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -18,6 +19,7 @@ from sqlalchemy import select
 
 from app.api.assets import router as assets_router
 from app.api.auth import router as auth_router
+from app.api.exams import broadcast_exam_transition
 from app.api.exams import router as exams_router
 from app.api.health import router as system_router
 from app.api.monitoring import router as monitoring_router
@@ -34,6 +36,7 @@ from app.db.migrate import upgrade_to_head
 from app.db.models import Exam
 from app.db.session import create_session_factory, create_sqlite_engine
 from app.security.auth import SlidingWindowRateLimiter, is_loopback_client, load_or_create_server_secret
+from app.services.interruption_service import MAX_SILENCE_S, mark_alive_or_interrupted
 from app.services.monitoring_service import (
     evaluate_room_presence,
     flush_presence,
@@ -85,10 +88,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.bound_port = resolved_settings.port
 
         PRESENCE.clear()
+        with session_factory() as db:
+            mark_alive_or_interrupted(db, now=datetime.now(UTC), startup=True)
         stop_event = asyncio.Event()
 
         async def _presence_sweeper() -> None:
             ticks = 0
+            last_tick = datetime.now(UTC)
             while not stop_event.is_set():
                 ticks += 1
                 try:
@@ -97,8 +103,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 except TimeoutError:
                     pass
                 try:
-                    if ticks % PRESENCE_FLUSH_TICKS == 0:
+                    now = datetime.now(UTC)
+                    just_woke_up = (now - last_tick).total_seconds() > MAX_SILENCE_S
+                    last_tick = now
+                    if just_woke_up or ticks % PRESENCE_FLUSH_TICKS == 0:
                         with session_factory() as db:
+                            for ex_id in mark_alive_or_interrupted(db, now=now, startup=False):
+                                exam = db.get(Exam, ex_id)
+                                if exam is not None:
+                                    await broadcast_exam_transition(app, db, exam)
                             flush_presence(db)
                     with session_factory() as db:
                         running_ids = (

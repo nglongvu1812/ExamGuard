@@ -23,6 +23,7 @@ from app.db.models import (
 from app.security.auth import StudentPrincipal, sign_token
 from app.services.audit_service import record_audit_event
 from app.services.exam_service import compute_remaining_seconds, ensure_aware
+from app.services.interruption_service import interruption_payload
 from app.services.presence_memory import PRESENCE
 from app.services.roster_service import list_classroom_students
 from fastapi import HTTPException, status
@@ -796,6 +797,7 @@ def get_room_monitoring_snapshot(
         "title": exam.title,
         "status": exam.status,
         "is_paused": exam.paused_at is not None,
+        "interruption": interruption_payload(exam),
         "remaining_s": compute_remaining_seconds(exam, now=ts),
         "question_count": q_count,
         "server_time_utc": ts.isoformat(),

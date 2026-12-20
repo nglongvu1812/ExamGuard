@@ -480,6 +480,7 @@ def start_exam_session(db: Session, *, exam_id: str, teacher_id: int) -> Exam:
     exam.start_at = now
     exam.deadline_at = now + timedelta(seconds=exam.duration_s)
     exam.paused_at = None
+    exam.last_alive_at = now
 
     # Pre-freeze deterministic permutations for active students in classroom
     students = (
@@ -559,7 +560,10 @@ def pause_exam_session(db: Session, *, exam_id: str, reason: str, teacher_id: in
 
 
 @_exclusive
-def resume_exam_session(db: Session, *, exam_id: str, teacher_id: int) -> Exam:
+def resume_exam_session(
+    db: Session, *, exam_id: str, teacher_id: int, compensate_interruption: bool = True
+) -> Exam:
+    """Restart the clock. After an interruption, the time spent waiting for the teacher is always given back."""
     exam = db.get(Exam, exam_id)
     if exam is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy kỳ thi.")
@@ -567,8 +571,21 @@ def resume_exam_session(db: Session, *, exam_id: str, teacher_id: int) -> Exam:
         raise HTTPException(status_code=409, detail="Phòng thi hiện không ở trạng thái tạm dừng.")
 
     now = datetime.now(UTC)
-    delta_s = max(0, math.ceil((now - ensure_aware(exam.paused_at)).total_seconds()))
+    clock_stopped_at = ensure_aware(exam.paused_at)
+    interruption: dict[str, Any] = {}
+    if exam.interrupted_from is not None and exam.interrupted_at is not None:
+        detected_at = ensure_aware(exam.interrupted_at)
+        interruption = {
+            "interruption_s": int((detected_at - ensure_aware(exam.interrupted_from)).total_seconds()),
+            "compensated": compensate_interruption,
+        }
+        if not compensate_interruption:
+            clock_stopped_at = detected_at
+        exam.interrupted_from = None
+        exam.interrupted_at = None
+    delta_s = max(0, math.ceil((now - clock_stopped_at).total_seconds()))
     exam.paused_total_s += delta_s
+    exam.last_alive_at = now
     exam.deadline_at = ensure_aware(exam.deadline_at) + timedelta(seconds=delta_s)
     exam.paused_at = None
 
@@ -579,7 +596,11 @@ def resume_exam_session(db: Session, *, exam_id: str, teacher_id: int) -> Exam:
         action="RESUME_EXAM",
         target_type="exam",
         target_id=exam.id,
-        details={"paused_delta_s": delta_s, "new_deadline_at": exam.deadline_at.isoformat()},
+        details={
+            "paused_delta_s": delta_s,
+            "new_deadline_at": exam.deadline_at.isoformat(),
+            **interruption,
+        },
     )
     db.commit()
     db.refresh(exam)

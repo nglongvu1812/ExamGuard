@@ -38,8 +38,9 @@ from app.services.exam_service import (
     set_exam_archived,
     start_exam_session,
 )
+from app.services.interruption_service import interruption_payload
 from app.services.monitoring_service import get_room_monitoring_snapshot
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -69,6 +70,10 @@ class ExamControlReasonRequest(BaseModel):
     reason: str = Field(default="Giáo viên thao tác điều khiển phòng thi", max_length=300)
 
 
+class ResumeExamRequest(BaseModel):
+    compensate_interruption: bool = True
+
+
 class ExamDetailDTO(BaseModel):
     exam_id: str
     classroom_id: str
@@ -86,6 +91,7 @@ class ExamDetailDTO(BaseModel):
     closed_at: str | None
     archived_at: str | None
     policy: dict[str, Any]
+    interruption: dict[str, Any] | None
     backup_warning: str | None = None
 
 
@@ -163,6 +169,7 @@ def _exam_to_dto(db: Session, exam: Exam) -> ExamDetailDTO:
         closed_at=exam.closed_at.isoformat() if exam.closed_at else None,
         archived_at=exam.archived_at.isoformat() if exam.archived_at else None,
         policy=json.loads(exam.policy_json or "{}"),
+        interruption=interruption_payload(exam),
     )
 
 
@@ -296,8 +303,8 @@ def post_open_waiting(
     }
 
 
-async def _broadcast_exam_transition(request: Request, db: Session, exam: Exam) -> None:
-    ws_manager = getattr(request.app.state, "ws_manager", None)
+async def broadcast_exam_transition(app: FastAPI, db: Session, exam: Exam) -> None:
+    ws_manager = getattr(app.state, "ws_manager", None)
     if ws_manager is None:
         return
     await ws_manager.broadcast_exam_state(
@@ -335,7 +342,7 @@ async def post_start_exam(
     exam = await run_in_threadpool(
         start_exam_session, db, exam_id=exam_id, teacher_id=teacher.teacher_id
     )
-    await _broadcast_exam_transition(request, db, exam)
+    await broadcast_exam_transition(request.app, db, exam)
     return _exam_to_dto(db, exam).model_copy(update={"backup_warning": warning})
 
 
@@ -348,7 +355,7 @@ async def post_pause_exam(
     db: Session = Depends(get_db),
 ) -> ExamDetailDTO:
     exam = pause_exam_session(db, exam_id=exam_id, reason=payload.reason, teacher_id=teacher.teacher_id)
-    await _broadcast_exam_transition(request, db, exam)
+    await broadcast_exam_transition(request.app, db, exam)
     return _exam_to_dto(db, exam)
 
 
@@ -356,11 +363,17 @@ async def post_pause_exam(
 async def post_resume_exam(
     exam_id: str,
     request: Request,
+    payload: ResumeExamRequest | None = None,
     teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> ExamDetailDTO:
-    exam = resume_exam_session(db, exam_id=exam_id, teacher_id=teacher.teacher_id)
-    await _broadcast_exam_transition(request, db, exam)
+    exam = resume_exam_session(
+        db,
+        exam_id=exam_id,
+        teacher_id=teacher.teacher_id,
+        compensate_interruption=payload is None or payload.compensate_interruption,
+    )
+    await broadcast_exam_transition(request.app, db, exam)
     return _exam_to_dto(db, exam)
 
 
@@ -376,7 +389,7 @@ async def post_close_exam(
     exam = await run_in_threadpool(
         close_exam_session, db, exam_id=exam_id, reason=reason, teacher_id=teacher.teacher_id
     )
-    await _broadcast_exam_transition(request, db, exam)
+    await broadcast_exam_transition(request.app, db, exam)
     warning = await run_in_threadpool(
         try_auto_backup,
         db,
@@ -397,7 +410,7 @@ async def post_cancel_exam(
 ) -> ExamDetailDTO:
     reason = payload.reason if payload else "Giáo viên hủy phòng chờ"
     exam = cancel_exam_session(db, exam_id=exam_id, reason=reason, teacher_id=teacher.teacher_id)
-    await _broadcast_exam_transition(request, db, exam)
+    await broadcast_exam_transition(request.app, db, exam)
     return _exam_to_dto(db, exam)
 
 

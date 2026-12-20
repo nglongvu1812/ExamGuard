@@ -308,6 +308,10 @@ def test_five_student_e2e_pause_resume_restart_and_no_key_leak(tmp_path: Path) -
         assert sync_json["latest_revision"] == 1
         assert len(sync_json["saved_answers"]) == 1
 
+        # The restart paused the exam; the teacher lets it continue
+        resumed = restarted_client.post(f"/api/v1/exams/{exam_id}/resume", headers=headers)
+        assert resumed.status_code == 200
+
         # Simulate expired server deadline -> tampered client clock does NOT extend submission write
         with restarted_app.state.session_factory() as db:
             ex = db.get(Exam, exam_id)
