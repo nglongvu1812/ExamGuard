@@ -23,6 +23,7 @@ from app.db.models import (
     ExamQuestion,
     GradeRun,
     Incident,
+    LateAnswer,
     OmrScanSubmission,
     PaperVersion,
     PresenceEvent,
@@ -38,6 +39,11 @@ from app.services.export_service import (
     compute_exam_statistics,
     generate_and_save_receipt_version,
     sanitize_download_filename,
+)
+from app.services.late_answer_service import (
+    late_answer_groups,
+    pending_late_attempt_ids,
+    scored_answers,
 )
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
@@ -180,6 +186,7 @@ def _execute_grade_run_locked(
     reason: str,
     updated_keys: dict[str, list[str]] | None = None,
     settings: Settings | None = None,
+    only_attempt_id: str | None = None,
 ) -> tuple[GradeRun, int, int]:
     """Run grading or regrade inside EXAM_WRITE_LOCK; returns (GradeRun, scored_count, receipts_updated)."""
     clean_reason = reason.strip() or "Chấm điểm tự động"
@@ -290,14 +297,11 @@ def _execute_grade_run_locked(
     db.add(grade_run)
     db.flush()
 
+    submissions_query = select(Submission).where(Submission.exam_id == exam.id)
+    if only_attempt_id is not None:
+        submissions_query = submissions_query.where(Submission.attempt_id == only_attempt_id)
     submissions = (
-        db.execute(
-            select(Submission)
-            .where(Submission.exam_id == exam.id)
-            .order_by(Submission.submitted_at.asc())
-        )
-        .scalars()
-        .all()
+        db.execute(submissions_query.order_by(Submission.submitted_at.asc())).scalars().all()
     )
     classroom = db.get(Classroom, exam.classroom_id)
     classroom_name = classroom.name if classroom else ""
@@ -307,8 +311,7 @@ def _execute_grade_run_locked(
     receipts_updated = 0
 
     for sub in submissions:
-        snapshot_answers: dict[str, list[str]] = json.loads(sub.answer_snapshot_json)
-        outcome = score_submission_answers(snapshot_answers, specs)
+        outcome = score_submission_answers(scored_answers(db, sub), specs)
         breakdown_payload = [
             {
                 "question_version_id": item.question_version_id,
@@ -442,6 +445,81 @@ def run_grading_for_exam(
         return grade_run, scored_count, receipts_updated
 
 
+def decide_late_answers(
+    db: Session,
+    *,
+    exam_id: str,
+    attempt_id: str,
+    accept: bool,
+    reason: str,
+    teacher_id: int,
+    settings: Settings,
+) -> int:
+    """Accept or reject every pending late answer of one student, in one transaction."""
+    with EXAM_WRITE_LOCK:
+        db.expire_all()
+        exam = db.get(Exam, exam_id)
+        if exam is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy kỳ thi.")
+        if exam.status != "CLOSED":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Chỉ xét đáp án đến muộn sau khi đóng phòng và trước khi duyệt kết quả.",
+            )
+        if attempt_id not in pending_late_attempt_ids(db, exam.id):
+            raise HTTPException(status_code=404, detail="Em này không có đáp án đến muộn cần xử lý.")
+
+        has_run = db.execute(
+            select(GradeRun.id).where(GradeRun.exam_id == exam.id).limit(1)
+        ).scalar_one_or_none()
+        if has_run is None:
+            # Keep the score of the original submission on record as version 1.
+            _execute_grade_run_locked(
+                db,
+                exam=exam,
+                teacher_id=teacher_id,
+                reason="Chấm bài nộp gốc trước khi xét đáp án đến muộn",
+                settings=settings,
+            )
+
+        now = datetime.now(UTC)
+        pending = (
+            db.execute(
+                select(LateAnswer).where(
+                    LateAnswer.attempt_id == attempt_id, LateAnswer.decision == "PENDING"
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for late in pending:
+            late.decision = "ACCEPTED" if accept else "REJECTED"
+            late.decided_by = teacher_id
+            late.decided_at = now
+            late.decision_reason = reason
+        db.flush()
+        record_audit_event(
+            db,
+            actor_type="teacher",
+            actor_id=str(teacher_id),
+            action="ACCEPT_LATE_ANSWERS" if accept else "REJECT_LATE_ANSWERS",
+            target_type="attempt",
+            target_id=attempt_id,
+            details={"exam_id": exam.id, "reason": reason, "decided_count": len(pending)},
+        )
+        if accept:
+            _execute_grade_run_locked(
+                db,
+                exam=exam,
+                teacher_id=teacher_id,
+                reason=f"Nhận đáp án đến muộn: {reason}",
+                settings=settings,
+                only_attempt_id=attempt_id,
+            )
+        db.commit()
+        return len(pending)
+
+
 def review_exam_results(
     db: Session,
     *,
@@ -457,6 +535,13 @@ def review_exam_results(
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Không thể duyệt kết quả khi kỳ thi đang ở trạng thái {exam.status}.",
+            )
+
+        pending_students = len(pending_late_attempt_ids(db, exam.id))
+        if pending_students:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Còn đáp án đến muộn của {pending_students} em chưa xử lý.",
             )
 
         # Ensure every submission has a current ScoreVersion
@@ -798,6 +883,7 @@ def get_teacher_exam_results_overview(db: Session, *, exam_id: str) -> dict[str,
             "reviewed_at": exam.reviewed_at.isoformat() if exam.reviewed_at else None,
             "published_at": exam.published_at.isoformat() if exam.published_at else None,
             "unresolved_attempts": unresolved_attempts,
+            "pending_late_count": len(pending_late_attempt_ids(db, exam.id)),
             "question_count": len(exam_qs),
         },
         "stats": stats,
@@ -813,6 +899,7 @@ def get_teacher_exam_results_overview(db: Session, *, exam_id: str) -> dict[str,
             for gr in runs
         ],
         "questions": question_keys,
+        "late_answers": late_answer_groups(db, exam_id=exam.id),
     }
 
 
@@ -862,6 +949,7 @@ def get_student_phuc_khao_trace(
     snapshot_answers: dict[str, list[str]] = (
         json.loads(submission.answer_snapshot_json) if submission else {}
     )
+    final_answers = scored_answers(db, submission) if submission else {}
     q_order: list[str] = json.loads(perm.question_order_json) if perm else qvids
     opt_order_map: dict[str, list[str]] = json.loads(perm.option_order_json) if perm else {}
     if perm is None and submission is not None and submission.submission_mode == "paper_omr_confirmed":
@@ -944,7 +1032,7 @@ def get_student_phuc_khao_trace(
         raw_options = json.loads(qv.options_json)
         opt_by_id = {str(o["option_id"]): o for o in raw_options}
         seen_opt_ids = opt_order_map.get(qvid, list(opt_by_id.keys()))
-        selected_ids = snapshot_answers.get(qvid, [])
+        selected_ids = final_answers.get(qvid, [])
         b_item = breakdown_map.get(qvid)
 
         seen_options = []
@@ -1033,6 +1121,7 @@ def get_student_phuc_khao_trace(
         ),
         "permutation_seed": perm.seed if perm else None,
         "questions": question_trace,
+        "late_answers": late_answer_groups(db, exam_id=exam.id, student_id=student.id),
         "answer_revisions": [
             {
                 "revision": r.revision,

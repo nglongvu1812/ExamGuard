@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Annotated, Any
 
 from app.api.deps import get_db
 from app.db.models import AuditEvent, Exam
@@ -17,6 +17,7 @@ from app.services.audit_service import verify_audit_chain
 from app.services.exam_service import compute_remaining_seconds
 from app.services.export_service import export_exam_grades_xlsx
 from app.services.grading_service import (
+    decide_late_answers,
     get_student_phuc_khao_trace,
     get_student_published_result,
     get_student_receipt_artifact,
@@ -26,7 +27,7 @@ from app.services.grading_service import (
     run_grading_for_exam,
 )
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -40,6 +41,11 @@ class GradeExamRequest(BaseModel):
 
 class ReviewExamRequest(BaseModel):
     reason: str = Field(default="Giáo viên đã kiểm tra và duyệt kết quả", max_length=300)
+
+
+class LateAnswersDecisionRequest(BaseModel):
+    accept: bool
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
 
 
 class PublishExamRequest(BaseModel):
@@ -101,6 +107,27 @@ async def post_grade_or_regrade(
         "receipts_updated": receipts_updated,
         "reason": grade_run.reason,
     }
+
+
+@router.post("/results/exams/{exam_id}/attempts/{attempt_id}/late-answers/decision")
+def post_late_answers_decision(
+    exam_id: str,
+    attempt_id: str,
+    payload: LateAnswersDecisionRequest,
+    request: Request,
+    teacher: TeacherPrincipal = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    decided = decide_late_answers(
+        db,
+        exam_id=exam_id,
+        attempt_id=attempt_id,
+        accept=payload.accept,
+        reason=payload.reason,
+        teacher_id=teacher.teacher_id,
+        settings=request.app.state.settings,
+    )
+    return {"decided_count": decided}
 
 
 @router.post("/results/exams/{exam_id}/review")
