@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from app.core.errors import student_error
 from app.db.locks import EXAM_WRITE_LOCK
 from app.db.models import (
     AnswerRevision,
@@ -211,6 +212,48 @@ def get_student_paper_payload(db: Session, *, student: StudentPrincipal) -> dict
     }
 
 
+def _ack(rev: AnswerRevision, *, duplicate: bool) -> AnswerAckResult:
+    return AnswerAckResult(
+        attempt_id=rev.attempt_id,
+        question_version_id=rev.question_version_id,
+        selected_option_ids=list(json.loads(rev.selected_option_ids_json)),
+        server_revision=rev.revision,
+        idempotency_key=rev.idempotency_key,
+        committed_at=rev.committed_at,
+        duplicate=duplicate,
+    )
+
+
+def _refuse_if_locked(attempt: Attempt) -> None:
+    if attempt.state == "PENDING_APPROVAL":
+        raise student_error(403, "NOT_APPROVED", "Giáo viên chưa duyệt em vào phòng thi.")
+    if attempt.state == "LOCKED_PENDING_REVIEW":
+        raise student_error(403, "ATTEMPT_LOCKED", "Bài thi đang tạm khóa chờ giáo viên xác minh.")
+    if attempt.state == "ENDED_WITH_REVIEW":
+        raise student_error(403, "ATTEMPT_ENDED", "Giáo viên đã kết thúc bài làm này.")
+
+
+def _validate_selection(
+    db: Session, *, exam_id: str, question_version_id: str, selected_option_ids: list[str]
+) -> list[str]:
+    belongs = db.execute(
+        select(ExamQuestion.id).where(
+            ExamQuestion.exam_id == exam_id,
+            ExamQuestion.question_version_id == question_version_id,
+        )
+    ).scalar_one_or_none()
+    if belongs is None:
+        raise HTTPException(status_code=400, detail="Câu hỏi không thuộc đề thi này.")
+    qv = db.get(QuestionVersion, question_version_id)
+    if qv is None:
+        raise HTTPException(status_code=400, detail="Không tìm thấy phiên bản câu hỏi.")
+    valid_option_ids = {str(o["option_id"]) for o in json.loads(qv.options_json)}
+    clean_selected = list(dict.fromkeys(str(oid) for oid in selected_option_ids))
+    if any(oid not in valid_option_ids for oid in clean_selected):
+        raise HTTPException(status_code=400, detail="Phương án lựa chọn không hợp lệ cho câu hỏi này.")
+    return clean_selected
+
+
 def save_answer_revision(
     db: Session,
     *,
@@ -221,171 +264,70 @@ def save_answer_revision(
     idempotency_key: str,
     client_timestamp: str | None,
 ) -> AnswerAckResult:
-    """Commit answer revision inside SQLite transaction BEFORE returning ACK."""
-    attempt, exam = _validate_student_attempt_ownership(db, attempt_id=attempt_id, student=student)
-
-    # Check existing idempotent commit first (safe replay!)
-    existing = db.execute(
-        select(AnswerRevision).where(
-            AnswerRevision.attempt_id == attempt.id,
-            AnswerRevision.idempotency_key == idempotency_key,
-        )
-    ).scalar_one_or_none()
-    if existing is not None:
-        return AnswerAckResult(
-            attempt_id=attempt.id,
-            question_version_id=existing.question_version_id,
-            selected_option_ids=list(json.loads(existing.selected_option_ids_json)),
-            server_revision=existing.revision,
-            idempotency_key=existing.idempotency_key,
-            committed_at=existing.committed_at,
-            duplicate=True,
-        )
-
-    if attempt.state == "SUBMITTED":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Bài làm đã được nộp, không thể thay đổi đáp án.",
-        )
-    if attempt.state not in {"READY", "ACTIVE"}:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Phiên làm bài hiện chưa được kích hoạt hoặc đang tạm khóa.",
-        )
-    if exam.status != "RUNNING":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Phòng thi đã đóng hoặc chưa bắt đầu.",
-        )
-    if exam.paused_at is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Phòng thi đang tạm dừng bởi giáo viên.",
-        )
-
-    # Authoritative server deadline verification (ignore client clock tamper!)
-    now = datetime.now(UTC)
-    if exam.deadline_at is not None:
-        effective_deadline = (
-            ensure_aware(exam.deadline_at)
-            + timedelta(seconds=attempt.extra_time_s)
-            + timedelta(seconds=5)  # bounded in-flight network tolerance
-        )
-        if now > effective_deadline:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Đã hết thời gian làm bài theo đồng hồ máy chủ.",
-            )
-
-    # Validate question belongs to exam and options belong to question
-    eq = db.execute(
-        select(ExamQuestion).where(
-            ExamQuestion.exam_id == exam.id,
-            ExamQuestion.question_version_id == question_version_id,
-        )
-    ).scalar_one_or_none()
-    if eq is None:
-        raise HTTPException(status_code=400, detail="Câu hỏi không thuộc đề thi này.")
-
-    qv = db.get(QuestionVersion, question_version_id)
-    if qv is None:
-        raise HTTPException(status_code=400, detail="Không tìm thấy phiên bản câu hỏi.")
-    valid_option_ids = {str(o["option_id"]) for o in json.loads(qv.options_json)}
-    clean_selected = list(dict.fromkeys(str(oid) for oid in selected_option_ids))
-    if any(oid not in valid_option_ids for oid in clean_selected):
-        raise HTTPException(status_code=400, detail="Phương án lựa chọn không hợp lệ cho câu hỏi này.")
+    """Commit the answer before returning ACK; every state check happens under the exam lock."""
+    _, exam = _validate_student_attempt_ownership(db, attempt_id=attempt_id, student=student)
+    clean_selected = _validate_selection(
+        db,
+        exam_id=exam.id,
+        question_version_id=question_version_id,
+        selected_option_ids=selected_option_ids,
+    )
 
     with EXAM_WRITE_LOCK:
-        # Refresh inside lock to read latest committed revision safely under concurrency
         db.expire_all()
-        attempt_locked = db.get(Attempt, attempt.id)
-        if attempt_locked is None:
-            raise HTTPException(status_code=404, detail="Không tìm thấy phiên thi.")
-        if attempt_locked.state in {"LOCKED_PENDING_REVIEW", "ENDED_WITH_REVIEW"}:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Phiên làm bài đang tạm khóa chờ giáo viên xác minh.",
-            )
-        if attempt_locked.state == "SUBMITTED":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Bài làm đã được nộp, không thể thay đổi đáp án.",
-            )
+        attempt, exam = _validate_student_attempt_ownership(db, attempt_id=attempt_id, student=student)
 
-        existing_locked = db.execute(
+        existing = db.execute(
             select(AnswerRevision).where(
                 AnswerRevision.attempt_id == attempt.id,
                 AnswerRevision.idempotency_key == idempotency_key,
             )
         ).scalar_one_or_none()
-        if existing_locked is not None:
-            return AnswerAckResult(
-                attempt_id=attempt.id,
-                question_version_id=existing_locked.question_version_id,
-                selected_option_ids=list(json.loads(existing_locked.selected_option_ids_json)),
-                server_revision=existing_locked.revision,
-                idempotency_key=existing_locked.idempotency_key,
-                committed_at=existing_locked.committed_at,
-                duplicate=True,
+        if existing is not None:
+            return _ack(existing, duplicate=True)
+
+        _refuse_if_locked(attempt)
+        if attempt.state == "SUBMITTED":
+            raise student_error(409, "ATTEMPT_SUBMITTED", "Bài làm đã được nộp, không thể thay đổi đáp án.")
+        if exam.status != "RUNNING":
+            raise student_error(409, "EXAM_NOT_RUNNING", "Phòng thi đã đóng hoặc chưa bắt đầu.")
+        if exam.paused_at is not None:
+            raise student_error(409, "EXAM_PAUSED", "Phòng thi đang tạm dừng bởi giáo viên.")
+
+        # Authoritative server deadline (the phone's clock is never trusted)
+        now = datetime.now(UTC)
+        if exam.deadline_at is not None:
+            effective_deadline = (
+                ensure_aware(exam.deadline_at)
+                + timedelta(seconds=attempt.extra_time_s)
+                + timedelta(seconds=5)  # bounded in-flight network tolerance
             )
+            if now > effective_deadline:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Đã hết thời gian làm bài theo đồng hồ máy chủ.",
+                )
 
-        if attempt_locked.state == "READY":
-            attempt_locked.state = "ACTIVE"
-            attempt_locked.presence_state = "ACTIVE"
-            if attempt_locked.started_at is None:
-                attempt_locked.started_at = now
-        attempt_locked.last_heartbeat_at = now
-        if attempt_locked.presence_state != "ACTIVE":
-            attempt_locked.presence_state = "ACTIVE"
-
-        next_revision = attempt_locked.latest_revision + 1
-        attempt_locked.latest_revision = next_revision
-        attempt_locked.last_seen = now
+        attempt.state = "ACTIVE"
+        attempt.presence_state = "ACTIVE"
+        attempt.started_at = attempt.started_at or now
+        attempt.last_heartbeat_at = now
+        attempt.last_seen = now
+        attempt.latest_revision += 1
 
         rev = AnswerRevision(
             id=str(uuid.uuid4()),
-            attempt_id=attempt_locked.id,
+            attempt_id=attempt.id,
             question_version_id=question_version_id,
             selected_option_ids_json=json.dumps(clean_selected),
-            revision=next_revision,
+            revision=attempt.latest_revision,
             idempotency_key=idempotency_key,
             client_timestamp=client_timestamp[:64] if client_timestamp else None,
             committed_at=now,
         )
         db.add(rev)
-
-        try:
-            db.commit()
-        except IntegrityError:
-            db.rollback()
-            replay = db.execute(
-                select(AnswerRevision).where(
-                    AnswerRevision.attempt_id == attempt.id,
-                    AnswerRevision.idempotency_key == idempotency_key,
-                )
-            ).scalar_one_or_none()
-            if replay is not None:
-                return AnswerAckResult(
-                    attempt_id=attempt.id,
-                    question_version_id=replay.question_version_id,
-                    selected_option_ids=list(json.loads(replay.selected_option_ids_json)),
-                    server_revision=replay.revision,
-                    idempotency_key=replay.idempotency_key,
-                    committed_at=replay.committed_at,
-                    duplicate=True,
-                )
-            raise
-
-    db.refresh(rev)
-    return AnswerAckResult(
-        attempt_id=attempt.id,
-        question_version_id=rev.question_version_id,
-        selected_option_ids=clean_selected,
-        server_revision=rev.revision,
-        idempotency_key=rev.idempotency_key,
-        committed_at=rev.committed_at,
-        duplicate=False,
-    )
+        db.commit()
+        return _ack(rev, duplicate=False)
 
 
 def get_canonical_sync_state(
@@ -430,46 +372,19 @@ def submit_student_attempt(
     attempt_id: str,
     student: StudentPrincipal,
 ) -> SubmitAttemptResult:
-    attempt, exam = _validate_student_attempt_ownership(db, attempt_id=attempt_id, student=student)
-    if attempt.state == "PENDING_APPROVAL":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Học sinh chưa được duyệt vào phòng thi.",
-        )
-
-    existing = db.execute(
-        select(Submission).where(Submission.attempt_id == attempt.id)
-    ).scalar_one_or_none()
-    if existing is not None:
-        return SubmitAttemptResult(submission=existing, already_submitted=True)
-
-    if exam.status not in {"RUNNING", "CLOSED"}:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Không thể nộp bài khi phòng thi chưa bắt đầu.",
-        )
-    if attempt.state in {"LOCKED_PENDING_REVIEW", "ENDED_WITH_REVIEW"}:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Bài thi đang tạm khóa chờ giáo viên xử lý.",
-        )
-
     with EXAM_WRITE_LOCK:
         db.expire_all()
-        existing_locked = db.execute(
+        attempt, exam = _validate_student_attempt_ownership(db, attempt_id=attempt_id, student=student)
+
+        existing = db.execute(
             select(Submission).where(Submission.attempt_id == attempt.id)
         ).scalar_one_or_none()
-        if existing_locked is not None:
-            return SubmitAttemptResult(submission=existing_locked, already_submitted=True)
+        if existing is not None:
+            return SubmitAttemptResult(submission=existing, already_submitted=True)
 
-        attempt_locked = db.get(Attempt, attempt.id)
-        if attempt_locked is None:
-            raise HTTPException(status_code=404, detail="Không tìm thấy phiên thi.")
-        if attempt_locked.state in {"LOCKED_PENDING_REVIEW", "ENDED_WITH_REVIEW"}:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Bài thi đang tạm khóa chờ giáo viên xử lý.",
-            )
+        _refuse_if_locked(attempt)
+        if exam.status not in {"RUNNING", "CLOSED"}:
+            raise student_error(409, "EXAM_NOT_RUNNING", "Không thể nộp bài khi phòng thi chưa bắt đầu.")
 
         revs = (
             db.execute(
@@ -501,9 +416,9 @@ def submit_student_attempt(
         try:
             db.add(submission)
             db.flush()
-            attempt_locked.state = "SUBMITTED"
-            attempt_locked.submitted_at = now
-            attempt_locked.last_seen = now
+            attempt.state = "SUBMITTED"
+            attempt.submitted_at = now
+            attempt.last_seen = now
 
             record_audit_event(
                 db,

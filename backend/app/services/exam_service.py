@@ -8,9 +8,12 @@ import math
 import random
 import secrets
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from functools import wraps
+from typing import Any, Concatenate
 
+from app.db.locks import EXAM_WRITE_LOCK
 from app.db.models import (
     AnswerKeyVersion,
     AnswerRevision,
@@ -52,6 +55,20 @@ ALLOWED_EXAM_TRANSITIONS: dict[str, set[str]] = {
     "ARCHIVED": set(),
     "CANCELLED": set(),
 }
+
+
+def _exclusive[**P, R](
+    fn: Callable[Concatenate[Session, P], R],
+) -> Callable[Concatenate[Session, P], R]:
+    """Run a state change on fresh rows while no answer can be saved."""
+
+    @wraps(fn)
+    def wrapper(db: Session, *args: P.args, **kwargs: P.kwargs) -> R:
+        with EXAM_WRITE_LOCK:
+            db.expire_all()
+            return fn(db, *args, **kwargs)
+
+    return wrapper
 
 
 def ensure_aware(dt: datetime) -> datetime:
@@ -445,6 +462,7 @@ def ensure_student_permutation(db: Session, *, exam: Exam, student_id: str) -> E
         return existing_after
 
 
+@_exclusive
 def start_exam_session(db: Session, *, exam_id: str, teacher_id: int) -> Exam:
     exam = db.get(Exam, exam_id)
     if exam is None:
@@ -516,6 +534,7 @@ def start_exam_session(db: Session, *, exam_id: str, teacher_id: int) -> Exam:
     return exam
 
 
+@_exclusive
 def pause_exam_session(db: Session, *, exam_id: str, reason: str, teacher_id: int) -> Exam:
     clean_reason = reason.strip()
     if len(clean_reason) < 3:
@@ -544,6 +563,7 @@ def pause_exam_session(db: Session, *, exam_id: str, reason: str, teacher_id: in
     return exam
 
 
+@_exclusive
 def resume_exam_session(db: Session, *, exam_id: str, teacher_id: int) -> Exam:
     exam = db.get(Exam, exam_id)
     if exam is None:
@@ -587,6 +607,7 @@ def _build_canonical_answers_for_attempt(db: Session, attempt_id: str) -> dict[s
     return snapshot
 
 
+@_exclusive
 def close_exam_session(db: Session, *, exam_id: str, reason: str, teacher_id: int) -> Exam:
     exam = db.get(Exam, exam_id)
     if exam is None:
@@ -655,6 +676,7 @@ def close_exam_session(db: Session, *, exam_id: str, reason: str, teacher_id: in
     return exam
 
 
+@_exclusive
 def cancel_exam_session(db: Session, *, exam_id: str, reason: str, teacher_id: int) -> Exam:
     """Cancel an exam in DRAFT, READY, or WAITING state (or RUNNING if teacher aborts)."""
     exam = db.get(Exam, exam_id)

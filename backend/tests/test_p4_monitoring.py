@@ -13,8 +13,8 @@ from app.db.models import Attempt, Submission
 from app.main import create_app
 from app.services.audit_service import verify_audit_chain
 from app.services.monitoring_service import evaluate_room_presence
-from docx import Document
 from app.services.presence_memory import PRESENCE
+from docx import Document
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from starlette.websockets import WebSocketDisconnect
