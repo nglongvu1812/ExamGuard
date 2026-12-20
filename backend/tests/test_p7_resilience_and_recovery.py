@@ -330,7 +330,8 @@ def test_mid_exam_crash_restart_wal_recovery_and_cross_pc_restore(tmp_path: Path
         b2_res = c2.post("/api/v1/system/backups", headers=hdrs2)
         assert b2_res.status_code == 201
         with app2.state.session_factory() as db2_after:  # type: ignore[attr-defined]
-            assert db2_after.query(BackupManifest).count() == 1
+            # Two automatic backups came over from PC1, plus the one just taken
+            assert db2_after.query(BackupManifest).count() == 3
 
 
 def test_launcher_frozen_path_resolution_and_cli_version(tmp_path: Path, capsys: Any) -> None:

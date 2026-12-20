@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import logging
 import sqlite3
 import tempfile
 import uuid
@@ -21,6 +22,8 @@ from app.services.audit_service import record_audit_event
 from fastapi import HTTPException
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger("examguard.backup")
 
 
 @dataclass(frozen=True)
@@ -162,6 +165,18 @@ def create_full_backup(
     db.commit()
     db.refresh(manifest)
     return manifest
+
+
+def try_auto_backup(db: Session, *, settings: Settings, teacher_id: int, label: str) -> str | None:
+    """Back up around an exam. A failure becomes a warning for the teacher and never stops the exam."""
+    try:
+        create_full_backup(db, settings=settings, teacher_id=teacher_id, label=label)
+    except Exception as exc:
+        db.rollback()
+        logger.exception("Automatic backup %s failed", label)
+        detail = exc.detail if isinstance(exc, HTTPException) else "Có lỗi khi tạo bản sao lưu."
+        return f"Chưa sao lưu được: {detail} Buổi thi vẫn diễn ra bình thường."
+    return None
 
 
 def list_backups(db: Session) -> list[BackupManifest]:

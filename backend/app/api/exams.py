@@ -22,6 +22,7 @@ from app.services.answer_service import (
 from app.services.backup_service import (
     create_full_backup,
     list_backups,
+    try_auto_backup,
     verify_backup_archive,
 )
 from app.services.exam_service import (
@@ -34,10 +35,12 @@ from app.services.exam_service import (
     open_exam_waiting_room,
     pause_exam_session,
     resume_exam_session,
+    set_exam_archived,
     start_exam_session,
 )
 from app.services.monitoring_service import get_room_monitoring_snapshot
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -81,7 +84,9 @@ class ExamDetailDTO(BaseModel):
     start_at: str | None
     deadline_at: str | None
     closed_at: str | None
+    archived_at: str | None
     policy: dict[str, Any]
+    backup_warning: str | None = None
 
 
 class SaveAnswerRequest(BaseModel):
@@ -156,6 +161,7 @@ def _exam_to_dto(db: Session, exam: Exam) -> ExamDetailDTO:
         start_at=exam.start_at.isoformat() if exam.start_at else None,
         deadline_at=exam.deadline_at.isoformat() if exam.deadline_at else None,
         closed_at=exam.closed_at.isoformat() if exam.closed_at else None,
+        archived_at=exam.archived_at.isoformat() if exam.archived_at else None,
         policy=json.loads(exam.policy_json or "{}"),
     )
 
@@ -183,10 +189,14 @@ def get_active_exam(
 
 @router.get("/exams", response_model=list[ExamDetailDTO])
 def list_exams(
+    include_archived: bool = False,
     _teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> list[ExamDetailDTO]:
-    exams = db.execute(select(Exam).order_by(Exam.created_at.desc())).scalars().all()
+    query = select(Exam).order_by(Exam.created_at.desc())
+    if not include_archived:
+        query = query.where(Exam.archived_at.is_(None))
+    exams = db.execute(query).scalars().all()
     return [_exam_to_dto(db, ex) for ex in exams]
 
 
@@ -311,9 +321,22 @@ async def post_start_exam(
     teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> ExamDetailDTO:
-    exam = start_exam_session(db, exam_id=exam_id, teacher_id=teacher.teacher_id)
+    # Backups stay outside the exam lock, and off the event loop so open WebSockets keep working.
+    warning = None
+    before = db.get(Exam, exam_id)
+    if before is not None and before.status == "WAITING":
+        warning = await run_in_threadpool(
+            try_auto_backup,
+            db,
+            settings=request.app.state.settings,
+            teacher_id=teacher.teacher_id,
+            label="before_start",
+        )
+    exam = await run_in_threadpool(
+        start_exam_session, db, exam_id=exam_id, teacher_id=teacher.teacher_id
+    )
     await _broadcast_exam_transition(request, db, exam)
-    return _exam_to_dto(db, exam)
+    return _exam_to_dto(db, exam).model_copy(update={"backup_warning": warning})
 
 
 @router.post("/exams/{exam_id}/pause", response_model=ExamDetailDTO)
@@ -350,9 +373,18 @@ async def post_close_exam(
     db: Session = Depends(get_db),
 ) -> ExamDetailDTO:
     reason = payload.reason if payload else "Giáo viên đóng phòng thu bài"
-    exam = close_exam_session(db, exam_id=exam_id, reason=reason, teacher_id=teacher.teacher_id)
+    exam = await run_in_threadpool(
+        close_exam_session, db, exam_id=exam_id, reason=reason, teacher_id=teacher.teacher_id
+    )
     await _broadcast_exam_transition(request, db, exam)
-    return _exam_to_dto(db, exam)
+    warning = await run_in_threadpool(
+        try_auto_backup,
+        db,
+        settings=request.app.state.settings,
+        teacher_id=teacher.teacher_id,
+        label="after_close",
+    )
+    return _exam_to_dto(db, exam).model_copy(update={"backup_warning": warning})
 
 
 @router.post("/exams/{exam_id}/cancel", response_model=ExamDetailDTO)
@@ -366,6 +398,26 @@ async def post_cancel_exam(
     reason = payload.reason if payload else "Giáo viên hủy phòng chờ"
     exam = cancel_exam_session(db, exam_id=exam_id, reason=reason, teacher_id=teacher.teacher_id)
     await _broadcast_exam_transition(request, db, exam)
+    return _exam_to_dto(db, exam)
+
+
+@router.post("/exams/{exam_id}/archive", response_model=ExamDetailDTO)
+def post_archive_exam(
+    exam_id: str,
+    teacher: TeacherPrincipal = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> ExamDetailDTO:
+    exam = set_exam_archived(db, exam_id=exam_id, archived=True, teacher_id=teacher.teacher_id)
+    return _exam_to_dto(db, exam)
+
+
+@router.post("/exams/{exam_id}/restore", response_model=ExamDetailDTO)
+def post_restore_exam(
+    exam_id: str,
+    teacher: TeacherPrincipal = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> ExamDetailDTO:
+    exam = set_exam_archived(db, exam_id=exam_id, archived=False, teacher_id=teacher.teacher_id)
     return _exam_to_dto(db, exam)
 
 

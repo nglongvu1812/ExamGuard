@@ -20,18 +20,13 @@ from app.db.models import (
     Attempt,
     ClassMembership,
     Classroom,
-    DeviceBinding,
     Exam,
     ExamPermutation,
     ExamQuestion,
     GradeRun,
-    Incident,
     OmrScanSubmission,
     PaperVersion,
-    PresenceEvent,
     QuestionVersion,
-    ReceiptVersion,
-    ScoreVersion,
     Student,
     StudentInvite,
     Submission,
@@ -701,8 +696,9 @@ def cancel_exam_session(db: Session, *, exam_id: str, reason: str, teacher_id: i
     return exam
 
 
+@_exclusive
 def delete_exam_session(db: Session, *, exam_id: str, teacher_id: int) -> dict[str, Any]:
-    """Completely delete an exam and all its associated child records from the local database."""
+    """Delete an exam nobody has taken. Student work is never deleted, only hidden."""
     exam = db.get(Exam, exam_id)
     if exam is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy kỳ thi.")
@@ -711,27 +707,20 @@ def delete_exam_session(db: Session, *, exam_id: str, teacher_id: int) -> dict[s
             status_code=409,
             detail="Không thể xóa kỳ thi đang diễn ra. Vui lòng đóng hoặc hủy phòng thi trước.",
         )
+    for work in (Attempt, Submission, OmrScanSubmission):
+        if db.execute(select(work.id).where(work.exam_id == exam.id).limit(1)).first() is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Buổi thi đã có học sinh vào nên không thể xóa. "
+                    "Thầy/cô có thể ẩn buổi thi khỏi danh sách."
+                ),
+            )
 
-    attempts = db.execute(select(Attempt).where(Attempt.exam_id == exam.id)).scalars().all()
-    att_ids = [a.id for a in attempts]
+    for child in (PaperVersion, GradeRun, ExamPermutation, ExamQuestion, StudentInvite):
+        db.execute(delete(child).where(child.exam_id == exam.id))
 
-    if att_ids:
-        db.execute(delete(AnswerRevision).where(AnswerRevision.attempt_id.in_(att_ids)))
-        db.execute(delete(DeviceBinding).where(DeviceBinding.attempt_id.in_(att_ids)))
-        db.execute(delete(Incident).where(Incident.attempt_id.in_(att_ids)))
-        db.execute(delete(PresenceEvent).where(PresenceEvent.attempt_id.in_(att_ids)))
-
-    db.execute(delete(OmrScanSubmission).where(OmrScanSubmission.exam_id == exam.id))
-    db.execute(delete(PaperVersion).where(PaperVersion.exam_id == exam.id))
-    db.execute(delete(ReceiptVersion).where(ReceiptVersion.exam_id == exam.id))
-    db.execute(delete(ScoreVersion).where(ScoreVersion.exam_id == exam.id))
-    db.execute(delete(GradeRun).where(GradeRun.exam_id == exam.id))
-    db.execute(delete(Submission).where(Submission.exam_id == exam.id))
-    db.execute(delete(ExamPermutation).where(ExamPermutation.exam_id == exam.id))
-    db.execute(delete(ExamQuestion).where(ExamQuestion.exam_id == exam.id))
-    db.execute(delete(StudentInvite).where(StudentInvite.exam_id == exam.id))
-    db.execute(delete(Attempt).where(Attempt.exam_id == exam.id))
-
+    room_code = exam.room_code
     record_audit_event(
         db,
         actor_type="teacher",
@@ -739,11 +728,36 @@ def delete_exam_session(db: Session, *, exam_id: str, teacher_id: int) -> dict[s
         action="DELETE_EXAM",
         target_type="exam",
         target_id=exam.id,
-        details={"room_code": exam.room_code, "title": exam.title, "status": exam.status},
+        details={"room_code": room_code, "title": exam.title, "status": exam.status},
     )
 
     db.delete(exam)
     db.commit()
-    return {"deleted": True, "exam_id": exam_id, "room_code": exam.room_code}
+    return {"deleted": True, "exam_id": exam_id, "room_code": room_code}
 
 
+@_exclusive
+def set_exam_archived(db: Session, *, exam_id: str, archived: bool, teacher_id: int) -> Exam:
+    """Hide an exam from the lists or show it again; its records do not change."""
+    exam = db.get(Exam, exam_id)
+    if exam is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy kỳ thi.")
+    if archived and exam.status in {"WAITING", "RUNNING"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Không thể ẩn buổi thi đang mở. Thầy/cô hãy đóng hoặc hủy phòng trước.",
+        )
+    if archived != (exam.archived_at is not None):
+        exam.archived_at = datetime.now(UTC) if archived else None
+        record_audit_event(
+            db,
+            actor_type="teacher",
+            actor_id=str(teacher_id),
+            action="ARCHIVE_EXAM" if archived else "RESTORE_EXAM",
+            target_type="exam",
+            target_id=exam.id,
+            details={"room_code": exam.room_code, "title": exam.title},
+        )
+    db.commit()
+    db.refresh(exam)
+    return exam

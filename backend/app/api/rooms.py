@@ -122,10 +122,14 @@ class ResetDeviceRequest(BaseModel):
 
 @router.get("/rooms", response_model=list[RoomSummaryDTO])
 def list_rooms(
+    include_archived: bool = False,
     _teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> list[RoomSummaryDTO]:
-    exams = db.execute(select(Exam).order_by(Exam.created_at.desc())).scalars().all()
+    query = select(Exam).order_by(Exam.created_at.desc())
+    if not include_archived:
+        query = query.where(Exam.archived_at.is_(None))
+    exams = db.execute(query).scalars().all()
     q_counts = dict(
         db.execute(
             select(ExamQuestion.exam_id, func.count(ExamQuestion.id)).group_by(ExamQuestion.exam_id)
