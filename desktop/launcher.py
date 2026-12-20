@@ -13,7 +13,7 @@ import time
 import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import IO, TYPE_CHECKING
 
 import uvicorn
 from alembic.util import CommandError
@@ -21,6 +21,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 if TYPE_CHECKING:
     from app.core.config import Settings
+    from fastapi import FastAPI
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -28,6 +29,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 APP_RELEASE_VERSION = "0.1.1"
+MIN_OPEN_FILES = 4096
 
 
 @dataclass(frozen=True)
@@ -94,6 +96,52 @@ def find_available_port(preferred_port: int = 8000, host: str = "0.0.0.0") -> in
     raise RuntimeError("Không tìm thấy cổng mạng khả dụng cho máy chủ ExamGuard.")
 
 
+def allow_many_open_files() -> None:
+    """macOS gives an app opened from Finder 256 files; a whole class loading the page at once needs more."""
+    if sys.platform == "win32":
+        return
+    import resource
+
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    wanted = MIN_OPEN_FILES if hard == resource.RLIM_INFINITY else min(MIN_OPEN_FILES, hard)
+    if soft != resource.RLIM_INFINITY and soft < wanted:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
+
+
+def claim_data_dir(data_dir: Path) -> IO[bytes] | None:
+    """Lock the data folder for this process, or return None when another ExamGuard is using it.
+
+    Keep the returned file open: the system releases the lock when the process ends, even after a crash.
+    """
+    lock_file = (data_dir / "server.lock").open("a+b")
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            lock_file.seek(0)
+            msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (BlockingIOError, PermissionError):
+        lock_file.close()
+        return None
+    return lock_file
+
+
+def _show_running_server(data_dir: Path, open_browser: bool) -> None:
+    try:
+        port = int((data_dir / "server.port").read_text(encoding="ascii"))
+    except (OSError, ValueError):
+        print("ExamGuard đang chạy trên thư mục dữ liệu này.")
+        return
+    url = f"http://127.0.0.1:{port}/"
+    print(f"ExamGuard đang chạy sẵn tại {url}")
+    if open_browser:
+        webbrowser.open(url)
+
+
 def run_safe_migrations(settings: Settings) -> None:
     """Upgrade the database, backing it up first when the schema changes."""
     _ensure_backend_on_path()
@@ -121,9 +169,20 @@ def launch_server(
         port=chosen_port,
         static_dir=paths.static_dir,
     )
-    run_safe_migrations(settings)
+    settings.ensure_data_dirs()
+    # A second server on the same data would pause the running exam and break the one-writer rule.
+    lock_file = claim_data_dir(resolved_data)
+    if lock_file is None:
+        _show_running_server(resolved_data, open_browser)
+        return
+    with lock_file:
+        (resolved_data / "server.port").write_text(str(chosen_port), encoding="ascii")
+        allow_many_open_files()
+        run_safe_migrations(settings)
+        _serve(create_app(settings), host, chosen_port, resolved_data, open_browser)
 
-    app = create_app(settings)
+
+def _serve(app: FastAPI, host: str, chosen_port: int, data_dir: Path, open_browser: bool) -> None:
     config = uvicorn.Config(
         app,
         host=host,
@@ -153,7 +212,7 @@ def launch_server(
 
     print(
         f"ExamGuard {APP_RELEASE_VERSION} đang chạy tại http://127.0.0.1:{chosen_port}/ "
-        f"(Dữ liệu: {resolved_data}) — Ctrl+C để dừng an toàn."
+        f"(Dữ liệu: {data_dir}) — Ctrl+C để dừng an toàn."
     )
     server.run()
 

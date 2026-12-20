@@ -69,6 +69,7 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Context: `synchronous=NORMAL` cho phép mất các lần ghi cuối khi mất điện dù học sinh đã thấy "Đã lưu". Heartbeat của 45 máy ghi đĩa liên tục và tranh chỗ với đáp án. Đo tải còn cho thấy 45 máy tải đề cùng lúc làm máy chủ đứng đến 30 giây: kho kết nối CSDL hết, trong khi có lệnh chờ kết nối ngay trên vòng lặp chính.
 - Decision: `synchronous=FULL`, thêm `fullfsync` trên macOS. Heartbeat giữ trong bộ nhớ, ghi gộp khoảng 10 giây một lần; thay đổi trạng thái vẫn ghi ngay. Kho kết nối không giới hạn. Việc ghi CSDL và chờ khóa chạy ở luồng phụ. Bảng giám sát được dựng lại một lần cho cả đợt, sau khi đã trả lời học sinh.
 - Alternatives considered: giữ `NORMAL` (nhanh hơn nhưng có thể mất đáp án đã xác nhận); gộp nhiều đáp án vào một lần ghi đĩa (nhanh hơn khi quá tải, phức tạp hơn, chưa cần ở nhịp lớp học).
+- Mỗi thư mục dữ liệu chỉ có một máy chủ, vì khóa ghi nằm trong tiến trình. Mở ứng dụng lần hai chỉ mở lại địa chỉ đang chạy. Ứng dụng tự nâng giới hạn tệp mở lên 4096, vì mức 256 mặc định của macOS không đủ khi cả lớp mở trang cùng lúc.
 - Consequences: mỗi lần lưu chờ đĩa thật, nên ổ đĩa chậm làm lưu chậm chứ không làm mất. Nếu máy chủ bị tắt ngang, thời điểm "còn kết nối" cuối có thể cũ khoảng 10 giây.
 - Migration and test plan: `test_v02_durability.py`, `test_v02_state_lock.py`, `tools/load_test.py` (đối chiếu từng xác nhận với CSDL).
 - Approval/evidence: số đo ở README mục 5. Chưa thử rút nguồn thật.
@@ -85,7 +86,7 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 
 - Date / owner: 2026-12-20, người dùng chốt.
 - Context: đáp án chọn trong giờ nhưng chỉ tới máy chủ sau khi hết giờ hoặc đóng phòng từng bị từ chối và mất.
-- Decision: lưu riêng trong `late_answers`, không chạm vào bài nộp gốc. Giáo viên nhận hoặc không nhận theo từng học sinh, kèm lý do, trước khi duyệt kết quả. Nhận thì chấm lại riêng em đó bằng phiên bản điểm mới. Sau khi duyệt, máy chủ không nhận thêm.
+- Decision: lưu riêng trong `late_answers`, không chạm vào bài nộp gốc. Giáo viên nhận hoặc không nhận theo từng học sinh, đúng những đáp án đang hiện trên màn hình (có đáp án mới đến thì phải xem lại), kèm lý do, trước khi duyệt kết quả. Nhận thì chấm lại riêng em đó bằng phiên bản điểm mới. Sau khi duyệt, máy chủ không nhận thêm.
 - Alternatives considered: tự nhận trong một khoảng ân hạn; không an toàn vì giờ trên điện thoại chỉnh được.
 - Consequences: chưa xét hết thì chưa duyệt được kết quả.
 - Security/privacy/fairness impact: học sinh chỉ biết có mấy câu đến muộn, không biết quyết định trước khi công bố.
@@ -95,7 +96,7 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Date / owner: 2026-12-20, người dùng duyệt trong plan đợt 1.
 - Decision: mở lại ứng dụng giữa giờ thi, hoặc máy chủ im lặng quá 30 giây (laptop ngủ), thì buổi thi tạm dừng từ lúc gián đoạn. Giáo viên chọn bù hay không bù giờ cho cả lớp; lựa chọn được ghi audit.
 - Alternatives considered: tự bù giờ không hỏi; đồng hồ chạy tiếp.
-- Consequences: lớp phải chờ giáo viên trả lời. Sau khi laptop thức dậy còn tối đa khoảng 2 giây trước khi tạm dừng; trong lúc đó một điện thoại vừa hết giờ có thể tự nộp.
+- Consequences: lớp phải chờ giáo viên trả lời. Từ lúc laptop thức dậy đến khi tạm dừng (tối đa khoảng 2 giây), máy chủ chưa nhận đáp án hay bài tự nộp; điện thoại giữ lại và gửi sau.
 - Để điện thoại nối lại được, trên macOS/Linux ứng dụng mở lại đúng cổng cũ dù còn kết nối thừa.
 
 ## New ADR template

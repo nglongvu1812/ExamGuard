@@ -171,10 +171,19 @@ export function ResultsAuditPage() {
   };
 
   const handleDecideLate = async (attemptId: string, accept: boolean, reason: string) => {
+    const shown = overview?.late_answers.find(
+      (group) => group.attempt_id === attemptId && group.decision === "PENDING"
+    );
     try {
       setBusy(true);
       setError(null);
-      await resultsApi.decideLateAnswers(selectedExamId, attemptId, accept, reason);
+      await resultsApi.decideLateAnswers(
+        selectedExamId,
+        attemptId,
+        accept,
+        reason,
+        shown?.items.map((item) => item.late_answer_id) ?? []
+      );
       setNotice(
         accept
           ? "Đã nhận đáp án đến muộn và chấm lại bài của em này. Bài nộp gốc vẫn được giữ nguyên."
@@ -183,6 +192,7 @@ export function ResultsAuditPage() {
       await loadExamOverview(selectedExamId);
       await loadAuditVerification();
     } catch (err) {
+      await loadExamOverview(selectedExamId); // show what changed; this clears the error line first
       setError(err instanceof Error ? err.message : "Chưa lưu được quyết định.");
     } finally {
       setBusy(false);

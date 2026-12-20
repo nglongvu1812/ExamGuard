@@ -28,11 +28,29 @@ def _close_with_late_fix(room: Room, s: StudentSession) -> None:
     assert room.save(s, opt=_option(question, correct=True)).json()["status"] == "late"
 
 
-def _decide(room: Room, s: StudentSession, accept: bool, reason: str = "Mất Wi-Fi cuối giờ") -> Response:
+def _shown(room: Room, s: StudentSession) -> list[str]:
+    """What the teacher's screen lists as waiting for a decision."""
+    groups = room.teacher("GET", f"/results/exams/{room.exam_id}").json()["late_answers"]
+    return [
+        item["late_answer_id"]
+        for g in groups
+        if g["attempt_id"] == s.attempt_id and g["decision"] == "PENDING"
+        for item in g["items"]
+    ]
+
+
+def _decide(
+    room: Room,
+    s: StudentSession,
+    accept: bool,
+    reason: str = "Mất Wi-Fi cuối giờ",
+    shown: list[str] | None = None,
+) -> Response:
+    ids = _shown(room, s) if shown is None else shown
     return room.teacher(
         "POST",
         f"/results/exams/{room.exam_id}/attempts/{s.attempt_id}/late-answers/decision",
-        json={"accept": accept, "reason": reason},
+        json={"accept": accept, "reason": reason, "late_answer_ids": ids},
     )
 
 
@@ -193,3 +211,16 @@ def test_trace_shows_accepted_late_answer(room: Room) -> None:
     assert [(g["decision"], g["decision_reason"]) for g in trace["late_answers"]] == [
         ("ACCEPTED", "Mất Wi-Fi cuối giờ")
     ]
+
+
+def test_decision_covers_only_what_the_teacher_saw(room: Room) -> None:
+    s = room.students[0]
+    _close_with_late_fix(room, s)
+    shown = _shown(room, s)
+    assert room.save(s, q=1).json()["status"] == "late"  # arrives while the teacher is reading
+
+    stale = _decide(room, s, accept=True, shown=shown)
+
+    assert (stale.status_code, len(_scores(room, s))) == (409, 0)
+    assert "ACCEPT_LATE_ANSWERS" not in _audit_actions(room)
+    assert _decide(room, s, accept=True).json() == {"decided_count": 2}

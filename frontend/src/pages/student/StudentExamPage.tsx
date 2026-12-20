@@ -97,8 +97,20 @@ export function StudentExamPage({
 
   // Sync canonical state (timer, lock status, answers)
   const syncNow = useCallback(async () => {
+    const before = queue.getSnapshot();
     try {
       const sync = await studentExamApi.syncAttempt(studentToken, attemptId);
+      // Another tab may have changed an answer. Skip a reply that a choice made meanwhile has overtaken.
+      if (queue.getSnapshot() === before) {
+        setSelectedMap((prev) => {
+          const next = { ...prev };
+          for (const [question, entry] of Object.entries(sync.saved_answers)) {
+            if ((before.status[question] ?? "saved") === "saved") next[question] = entry.selected_option_ids;
+          }
+          for (const item of before.items) next[item.question_version_id] = item.selected_option_ids;
+          return next;
+        });
+      }
       setServerRemaining(sync.remaining_s);
       setIsPaused(sync.is_paused);
       setServerRev(sync.latest_revision);
@@ -121,7 +133,7 @@ export function StudentExamPage({
       setWsStatus("disconnected");
       if (err instanceof ApiError) setError(err.message);
     }
-  }, [attemptId, onSubmitted, studentToken, setServerRemaining]);
+  }, [attemptId, onSubmitted, queue, studentToken, setServerRemaining]);
 
   // Initial load of exam paper if not locked/ended
   useEffect(() => {
@@ -380,6 +392,8 @@ export function StudentExamPage({
     submittingRef.current = true;
     const submit = async () => {
       try {
+        await queue.flush(); // another tab may have left answers on the phone
+        if (queue.getSnapshot().items.length > 0) return;
         const res = await studentExamApi.submitAttempt(studentToken, attemptId, submitIntent);
         setSubmittedInfo(res);
         onSubmitted();
@@ -730,6 +744,7 @@ export function StudentExamPage({
                     key={opt.option_id}
                     type="button"
                     disabled={answersLocked}
+                    aria-pressed={isSelected}
                     onClick={() => handleSelectOption(currentQ.question_version_id, opt.option_id)}
                     className={`flex min-h-[48px] w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
                       isSelected

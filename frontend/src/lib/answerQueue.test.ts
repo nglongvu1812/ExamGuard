@@ -168,8 +168,45 @@ describe("answerQueue", () => {
     await settle();
     tab2.enqueue("q2", ["B"]);
     await tab2.flush();
-    expect(storedKeys()).toHaveLength(1);
-    expect(createAnswerQueue({ attemptId: "att", send: s2.send }).getSnapshot().items).toHaveLength(1);
+    expect(s2.choices()).toEqual(["A", "B"]); // the other tab's answer is sent, never just removed
+    expect(storedKeys()).toEqual([]);
+  });
+
+  it("tab cũ không gửi đè lựa chọn mới hơn của tab khác", async () => {
+    const s1 = server(offline());
+    const tab1 = createAnswerQueue({ attemptId: "att", send: s1.send });
+    tab1.enqueue("q0", ["X"]);
+    tab1.enqueue("q1", ["A"]);
+    await settle();
+    const s2 = server();
+    const tab2 = createAnswerQueue({ attemptId: "att", send: s2.send });
+    tab2.enqueue("q1", ["B"]);
+    await tab2.flush();
+    await tab1.flush();
+    expect(s2.choices().at(-1)).toBe("B");
+    expect(s1.choices()).toEqual(["X"]); // only the try that failed
+    expect(tab1.getSnapshot().items).toHaveLength(0);
+    expect(tab1.getSnapshot().status.q1).toBeUndefined();
+  });
+
+  it("thấy đáp án tab khác thêm sau khi mình đã mở", async () => {
+    const tab2 = createAnswerQueue({ attemptId: "att", send: server(offline()).send });
+    const tab1 = createAnswerQueue({ attemptId: "att", send: server(offline()).send });
+    tab1.enqueue("q1", ["A"]);
+    await settle();
+    await tab2.flush();
+    expect(tab2.getSnapshot()).toMatchObject({ items: [{ selected_option_ids: ["A"] }], status: { q1: "waiting" } });
+  });
+
+  it("dữ liệu trình duyệt bị xóa giữa giờ: câu đang chờ vẫn được gửi", async () => {
+    const s = server(offline());
+    const queue = createAnswerQueue({ attemptId: "att", send: s.send });
+    queue.enqueue("q1", ["A"]);
+    await settle();
+    localStorage.clear();
+    await queue.flush();
+    expect(s.choices()).toEqual(["A", "A"]);
+    expect(queue.getSnapshot().status.q1).toBe("saved");
   });
 
   it("tab thứ hai không gửi lại lựa chọn cũ mà tab đầu đã thay", async () => {

@@ -1042,6 +1042,7 @@ export interface LateAnswerGroupDTO {
   decision: "PENDING" | "ACCEPTED" | "REJECTED";
   decision_reason: string | null;
   items: {
+    late_answer_id: string;
     question_version_id: string;
     position: number;
     previous_option_ids: string[];
@@ -1263,11 +1264,12 @@ export const resultsApi = {
     examId: string,
     attemptId: string,
     accept: boolean,
-    reason: string
+    reason: string,
+    lateAnswerIds: string[]
   ): Promise<{ decided_count: number }> {
     return fetchJson(
       `/api/v1/results/exams/${examId}/attempts/${attemptId}/late-answers/decision`,
-      { method: "POST", body: JSON.stringify({ accept, reason }) },
+      { method: "POST", body: JSON.stringify({ accept, reason, late_answer_ids: lateAnswerIds }) },
       "teacher"
     );
   },

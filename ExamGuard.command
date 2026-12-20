@@ -52,13 +52,19 @@ if [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$REQ_HASH" ]; then
     echo "$REQ_HASH" > "$STAMP"
 fi
 
-# 3. Giao diện web đã build sẵn (frontend/dist). Nếu chưa có thì build bằng npm.
-if [ ! -f "$DIST_INDEX" ]; then
+# 3. Build giao diện web bằng npm khi chưa có, hoặc khi mã nguồn giao diện đã đổi sau lần build trước.
+#    Dùng lại bản build cũ sẽ làm mất các bản sửa trên điện thoại học sinh mà không ai biết.
+WEB_HASH="$(cd "$ROOT/frontend" && find . \( -path ./node_modules -o -path ./dist \) -prune -o \
+    -type f ! -name '.DS_Store' ! -name '*.tsbuildinfo' -print | LC_ALL=C sort |
+    while IFS= read -r f; do echo "$f"; cat "$f"; done | hash_file -)"
+WEB_STAMP="$ROOT/frontend/dist/.source.sha256"
+if [ ! -f "$DIST_INDEX" ] || [ ! -f "$WEB_STAMP" ] || [ "$(cat "$WEB_STAMP")" != "$WEB_HASH" ]; then
     command -v npm >/dev/null 2>&1 ||
-        fail "Chưa có frontend/dist và máy chưa cài Node.js 20+. Cài Node.js (brew install node) rồi chạy lại."
+        fail "Cần build lại giao diện web nhưng máy chưa cài Node.js 20+. Cài Node.js (brew install node) rồi chạy lại."
     echo "==> Build giao diện web (frontend) ..."
     (cd "$ROOT/frontend" && { [ -d node_modules ] || npm ci; } && npm run build) ||
         fail "Build frontend thất bại."
+    echo "$WEB_HASH" > "$WEB_STAMP"
 fi
 
 # 4. Khởi chạy máy chủ (Ctrl+C để dừng an toàn)

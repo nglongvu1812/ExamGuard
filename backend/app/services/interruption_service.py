@@ -24,6 +24,16 @@ def _last_known_alive(db: Session, exam: Exam, now: datetime) -> datetime:
     return min(now, ensure_aware(last or exam.start_at or now))
 
 
+def server_was_silent(db: Session, exam: Exam, now: datetime) -> bool:
+    """True from the moment the laptop wakes until the sweeper has paused the exam.
+
+    Nothing may be judged by the clock in between: the class has not had that time.
+    """
+    if exam.status != "RUNNING" or exam.paused_at is not None:
+        return False
+    return (now - _last_known_alive(db, exam, now)).total_seconds() > MAX_SILENCE_S
+
+
 def mark_alive_or_interrupted(db: Session, *, now: datetime, startup: bool) -> list[str]:
     """Record that running exams are being served, or pause the ones that were not; returns the latter."""
     with EXAM_WRITE_LOCK:

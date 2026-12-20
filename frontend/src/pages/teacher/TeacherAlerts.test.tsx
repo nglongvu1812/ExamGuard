@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ApiError,
   auditApi,
   examApi,
   monitoringApi,
@@ -325,6 +326,7 @@ function overview(pending: boolean): TeacherResultsOverviewDTO {
         decision_reason: pending ? null : "Mất Wi-Fi",
         items: [
           {
+            late_answer_id: "late-1",
             question_version_id: "q1",
             position: 1,
             previous_option_ids: ["a"],
@@ -403,8 +405,19 @@ describe("ResultsAuditPage", () => {
     vi.mocked(resultsApi.getExamResults).mockResolvedValue(overview(false));
     fireEvent.click(screen.getByRole("button", { name: "Nhận đáp án" }));
     expect(await screen.findByText("Đã nhận: Mất Wi-Fi")).toBeInTheDocument();
-    expect(decide).toHaveBeenCalledWith("ex", "att-1", true, "Mất Wi-Fi");
+    expect(decide).toHaveBeenCalledWith("ex", "att-1", true, "Mất Wi-Fi", ["late-1"]);
     expect(screen.getByRole("button", { name: /Duyệt kết quả/ })).toBeEnabled();
+  });
+
+  it("có đáp án mới đến lúc đang xét thì tải lại và nói rõ", async () => {
+    const message = "Vừa có thêm đáp án đến muộn.";
+    vi.spyOn(resultsApi, "decideLateAnswers").mockRejectedValue(new ApiError(message, 409, null));
+    await openResults(true);
+    fireEvent.change(await screen.findByLabelText("Lý do"), { target: { value: "Mất Wi-Fi" } });
+    const loads = vi.mocked(resultsApi.getExamResults).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Nhận đáp án" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(vi.mocked(resultsApi.getExamResults).mock.calls.length).toBe(loads + 1);
   });
 
   it("hiện buổi thi đã ẩn và khôi phục", async () => {

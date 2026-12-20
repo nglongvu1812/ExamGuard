@@ -148,6 +148,39 @@ describe("màn hình làm bài", () => {
     expect(screen.getByText("Bài làm đã được nộp lên máy chủ")).toBeInTheDocument();
   });
 
+  it("nộp bài thì gửi cả đáp án đang chờ ở tab khác trước", async () => {
+    await openExam();
+    const other = {
+      question_version_id: "q2",
+      selected_option_ids: ["q2-a"],
+      idempotency_key: "other-tab",
+      client_timestamp: "2026-12-20T00:00:00Z",
+      seq: 1,
+      attempted: true,
+    };
+    localStorage.setItem("eg_answer_att:other-tab", JSON.stringify(other));
+    fireEvent.click(screen.getByRole("button", { name: /Hoàn thành & Nộp bài/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận nộp" }));
+    await pass(0);
+    expect(calls).toEqual(["save q2-a", "submit student"]);
+  });
+
+  it("tab khác đổi đáp án thì màn hình hiện đúng lựa chọn máy chủ đang giữ", async () => {
+    await openExam();
+    fireEvent.click(option("Phương án a1"));
+    await pass(0);
+    expect(option("Phương án a1")).toHaveAttribute("aria-pressed", "true");
+    vi.mocked(studentExamApi.syncAttempt).mockImplementation(async () => ({
+      ...state(),
+      saved_answers: { q1: { selected_option_ids: ["q1-b"] } },
+      submitted_at: null,
+      snapshot_hash: null,
+    }) as unknown as CanonicalSyncResponse);
+    await pass(4100);
+    expect(option("Phương án b1")).toHaveAttribute("aria-pressed", "true");
+    expect(option("Phương án a1")).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("quay lại làm tiếp thì không tự nộp", async () => {
     save = offline;
     await openExam();

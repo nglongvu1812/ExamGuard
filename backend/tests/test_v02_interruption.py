@@ -141,6 +141,30 @@ def test_sleep_is_treated_as_interruption(room: Room) -> None:
         assert _aware(db.get(Exam, room.exam_id).interrupted_from) == now
 
 
+def test_nothing_is_judged_before_the_sleep_is_noticed(room: Room) -> None:
+    """The laptop wakes past the deadline and a phone gets through before the sweeper's next tick."""
+    s = room.students[0]
+    now = datetime.now(UTC)
+    with room.db() as db:
+        exam = db.get(Exam, room.exam_id)
+        exam.last_alive_at = now - timedelta(seconds=240)
+        exam.deadline_at = now - timedelta(seconds=60)
+        db.commit()
+
+    auto = room.client.post(
+        f"/api/v1/attempts/{s.attempt_id}/submit", headers=s.headers, json={"trigger": "deadline"}
+    )
+    saved = room.save(s)
+
+    assert (auto.status_code, auto.headers.get("X-ExamGuard-Code")) == (409, "TIME_REMAINING")
+    assert (saved.status_code, saved.headers.get("X-ExamGuard-Code")) == (409, "EXAM_PAUSED")
+    assert room.submission(s) is None
+    with room.db() as db:
+        mark_alive_or_interrupted(db, now=datetime.now(UTC), startup=False)
+    room.teacher("POST", f"/exams/{room.exam_id}/resume", json={"compensate_interruption": True})
+    assert room.save(s).json()["status"] == "saved"
+
+
 def test_database_from_old_version_uses_last_heartbeat(room: Room) -> None:
     """v0.1.1 data has no last_alive_at."""
     heartbeat = datetime.now(UTC) - timedelta(seconds=90)
@@ -240,3 +264,36 @@ def test_kill_server_keeps_every_ack(room: Room) -> None:
         }
         assert conn.execute("PRAGMA quick_check").fetchone()[0] == "ok"
     assert {key: stored.get(key) for key in acked} == acked
+
+
+def test_opening_the_app_twice_leaves_the_exam_alone(room: Room) -> None:
+    room.shutdown()
+    data_dir = room.settings.data_dir
+    port = find_available_port(0, "127.0.0.1")
+    base = f"http://127.0.0.1:{port}"
+    first = _launch(data_dir, port)
+    second: subprocess.Popen[bytes] | None = None
+    try:
+        _wait_until_ready(base, first)
+        with httpx.Client(base_url=base) as teacher:
+            token = teacher.post("/api/v1/auth/teacher/local-session").json()["token"]
+            headers = {"Authorization": f"Bearer {token}"}
+            assert teacher.post(f"/api/v1/exams/{room.exam_id}/resume", headers=headers).status_code == 200
+
+            second = _launch(data_dir, port)
+            assert second.wait(timeout=20) == 0
+
+            exam = teacher.get(f"/api/v1/exams/{room.exam_id}", headers=headers).json()
+            assert (exam["is_paused"], exam["interruption"]) == (False, None)
+    finally:
+        for proc in (first, second):
+            if proc is not None:
+                proc.kill()
+                proc.wait(timeout=10)
+    # A crash must not leave the folder locked
+    again = _launch(data_dir, port)
+    try:
+        _wait_until_ready(base, again)
+    finally:
+        again.kill()
+        again.wait(timeout=10)

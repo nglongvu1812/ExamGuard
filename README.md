@@ -202,7 +202,7 @@ Tải đồng thời và RAM đo ngày 21/12/2026 trên máy Intel Core i3-12100
 
 | Hạng mục kiểm thử | Công cụ / Kịch bản | Kết quả thực tế đạt được |
 | :--- | :--- | :--- |
-| **45 máy, nhịp lớp học** (trung bình 3 giây một câu) | `tools/load_test.py --clients 45 --questions 40 --rounds 12 --think-s 3`, 3 lượt | Lưu đáp án p95: **33, 34, 23 ms**<br>1.620/1.620 xác nhận có trong CSDL sau khi tắt máy chủ |
+| **45 máy, trung bình 3 giây một câu** (chỉ vào phòng, tải đề, lưu và nộp; không mở WebSocket hay màn hình giáo viên) | `tools/load_test.py --clients 45 --questions 40 --rounds 12 --think-s 3`, 3 lượt | Lưu đáp án p95: **33, 34, 23 ms**<br>1.620/1.620 xác nhận có trong CSDL sau khi tắt máy chủ |
 | **45 máy, gửi liên tục không nghỉ** | `tools/load_test.py --clients 45 --questions 40 --rounds 40`, 3 lượt | Lưu đáp án p95: **617, 1.020, 909 ms** (một lượt vượt mục tiêu 1 giây vì ổ đĩa của máy đo có lúc ghi chậm 70–360 ms)<br>5.400/5.400 xác nhận có trong CSDL |
 | **RAM đỉnh của máy chủ** | `getrusage` sau khi tiến trình dừng | **133–135 MB** |
 | **Kiểm toán mạng ngoại tuyến** | Phân tích socket tiến trình qua `Get-NetTCPConnection` | **0 socket WAN kết nối ra ngoài Internet** |

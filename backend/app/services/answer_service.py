@@ -28,6 +28,7 @@ from app.services.exam_service import (
     ensure_aware,
     ensure_student_permutation,
 )
+from app.services.interruption_service import server_was_silent
 from app.services.late_answer_service import store_late_answer
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -272,6 +273,8 @@ def _writable_or_late_reason(db: Session, *, attempt: Attempt, exam: Exam, now: 
         raise student_error(409, "EXAM_NOT_RUNNING", "Phòng thi đã đóng hoặc chưa bắt đầu.")
     if exam.paused_at is not None:
         raise student_error(409, "EXAM_PAUSED", "Phòng thi đang tạm dừng bởi giáo viên.")
+    if server_was_silent(db, exam, now):
+        raise student_error(409, "EXAM_PAUSED", "Máy chủ vừa hoạt động trở lại, em chờ một chút.")
     if exam.deadline_at is not None:
         # Authoritative server deadline (the phone's clock is never trusted)
         deadline = ensure_aware(exam.deadline_at) + timedelta(seconds=attempt.extra_time_s)
@@ -437,7 +440,11 @@ def submit_student_attempt(
         _refuse_if_locked(attempt)
         if exam.status not in {"RUNNING", "CLOSED"}:
             raise student_error(409, "EXAM_NOT_RUNNING", "Không thể nộp bài khi phòng thi chưa bắt đầu.")
-        if at_deadline and (exam.paused_at is not None or compute_remaining_seconds(exam, attempt) > 0):
+        if at_deadline and (
+            exam.paused_at is not None
+            or compute_remaining_seconds(exam, attempt) > 0
+            or server_was_silent(db, exam, datetime.now(UTC))
+        ):
             raise student_error(409, "TIME_REMAINING", "Em vẫn còn thời gian làm bài.")
 
         revs = (

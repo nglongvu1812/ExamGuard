@@ -47,6 +47,7 @@ class ReviewExamRequest(BaseModel):
 class LateAnswersDecisionRequest(BaseModel):
     accept: bool
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
+    late_answer_ids: list[str]
 
 
 class PublishExamRequest(BaseModel):
@@ -126,6 +127,7 @@ def post_late_answers_decision(
         attempt_id=attempt_id,
         accept=payload.accept,
         reason=payload.reason,
+        late_answer_ids=payload.late_answer_ids,
         teacher_id=teacher.teacher_id,
         settings=request.app.state.settings,
     )

@@ -44,6 +44,7 @@ from app.services.late_answer_service import (
     late_answer_groups,
     pending_late_attempt_ids,
     scored_answers,
+    shown_pending_ids,
 )
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
@@ -452,10 +453,14 @@ def decide_late_answers(
     attempt_id: str,
     accept: bool,
     reason: str,
+    late_answer_ids: list[str],
     teacher_id: int,
     settings: Settings,
 ) -> int:
-    """Accept or reject every pending late answer of one student, in one transaction."""
+    """Accept or reject every pending late answer of one student, in one transaction.
+
+    `late_answer_ids` is what the teacher was looking at; refused when something has arrived since.
+    """
     with EXAM_WRITE_LOCK:
         db.expire_all()
         exam = db.get(Exam, exam_id)
@@ -468,6 +473,11 @@ def decide_late_answers(
             )
         if attempt_id not in pending_late_attempt_ids(db, exam.id):
             raise HTTPException(status_code=404, detail="Em này không có đáp án đến muộn cần xử lý.")
+        if shown_pending_ids(db, attempt_id) != set(late_answer_ids):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Em này vừa có thêm đáp án đến muộn. Thầy/cô xem lại rồi quyết định.",
+            )
 
         has_run = db.execute(
             select(GradeRun.id).where(GradeRun.exam_id == exam.id).limit(1)

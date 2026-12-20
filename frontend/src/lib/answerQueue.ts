@@ -51,7 +51,8 @@ function parseStored(raw: string | null): QueuedAnswer | null {
 
 /**
  * The only path from a tapped option to the server. Answers are stored on the phone first and sent one
- * at a time, oldest first, so an old choice can never land on top of a newer one.
+ * at a time, oldest first, so an old choice can never land on top of a newer one. Tabs showing the same
+ * attempt share that storage: each one works on everything in it, whichever tab put it there.
  */
 export function createAnswerQueue(opts: {
   attemptId: string;
@@ -59,22 +60,17 @@ export function createAnswerQueue(opts: {
 }): AnswerQueue {
   const itemPrefix = `eg_answer_${opts.attemptId}:`;
   const latePrefix = `eg_late_${opts.attemptId}:`;
-  const probeKey = `eg_probe_${opts.attemptId}`;
+  const markerKey = `eg_queue_${opts.attemptId}`;
 
-  let items = listKeys(itemPrefix)
-    .map((key) => parseStored(readItem(key)))
-    .filter((item): item is QueuedAnswer => item !== null)
-    .sort((a, b) => a.seq - b.seq);
-  const foundInStorage = new Set(items.map((item) => item.idempotency_key));
+  let items: QueuedAnswer[] = [];
+  const onlyInMemory = new Set<string>();
 
   const status: Record<string, QuestionSaveStatus> = {};
   for (const key of listKeys(latePrefix)) status[key.slice(latePrefix.length)] = "late";
-  for (const item of items) status[item.question_version_id] = "waiting";
 
   let holdReason: string | null = null;
   let refusedReason: string | null = null;
-  let storageOk = writeItem(probeKey, "1");
-  removeItem(probeKey);
+  let storageOk = writeItem(markerKey, "1");
 
   const listeners = new Set<() => void>();
   let running: Promise<void> | null = null;
@@ -87,6 +83,37 @@ export function createAnswerQueue(opts: {
 
   const store = (item: QueuedAnswer) => {
     storageOk = writeItem(itemPrefix + item.idempotency_key, JSON.stringify(item));
+    if (storageOk) onlyInMemory.delete(item.idempotency_key);
+    else onlyInMemory.add(item.idempotency_key);
+  };
+
+  /** Take in what other tabs added, and let go of what they have already sent or replaced. */
+  const readShared = () => {
+    // No marker: the browser's data was cleared, so a missing answer does not mean another tab handled it.
+    if (readItem(markerKey) === null) {
+      writeItem(markerKey, "1");
+      items.forEach(store);
+    }
+    const shared = listKeys(itemPrefix)
+      .map((key) => parseStored(readItem(key)))
+      .filter((item): item is QueuedAnswer => item !== null);
+    const sharedKeys = new Set(shared.map((item) => item.idempotency_key));
+    const mine = items.filter(
+      (item) => onlyInMemory.has(item.idempotency_key) && !sharedKeys.has(item.idempotency_key)
+    );
+    const next = [...shared, ...mine].sort((a, b) => a.seq - b.seq);
+    if (JSON.stringify(next) === JSON.stringify(items)) return false;
+
+    const known = new Set(items.map((item) => item.idempotency_key));
+    const waiting = new Set(next.map((item) => item.question_version_id));
+    for (const { question_version_id: question } of items) {
+      if (!waiting.has(question)) delete status[question];
+    }
+    for (const item of next) {
+      if (!known.has(item.idempotency_key)) status[item.question_version_id] = "waiting";
+    }
+    items = next;
+    return true;
   };
 
   const drop = (item: QueuedAnswer) => {
@@ -106,18 +133,13 @@ export function createAnswerQueue(opts: {
   };
 
   const sendAll = async () => {
-    for (let item = items[0]; item; item = items[0]) {
-      // Found at load but gone now: another tab has already sent or replaced it.
-      if (foundInStorage.has(item.idempotency_key) && readItem(itemPrefix + item.idempotency_key) === null) {
-        const question = item.question_version_id;
-        drop(item);
-        if (!items.some((other) => other.question_version_id === question)) delete status[question];
-        publish();
-        continue;
-      }
+    for (;;) {
+      if (readShared()) publish();
+      let item = items[0];
+      if (!item) return;
       if (!item.attempted) {
         const attempted = { ...item, attempted: true };
-        items = items.map((other) => (other === item ? attempted : other));
+        items = [attempted, ...items.slice(1)];
         item = attempted;
         store(item);
         publish();
@@ -150,10 +172,12 @@ export function createAnswerQueue(opts: {
     return running;
   };
 
+  readShared();
   publish();
 
   return {
     enqueue(questionVersionId, optionIds) {
+      readShared();
       const replaced = items.find(
         (item) => item.question_version_id === questionVersionId && !item.attempted
       );

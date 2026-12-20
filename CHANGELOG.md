@@ -8,6 +8,8 @@
 - Laptop tắt hoặc ngủ giữa giờ: buổi thi tự dừng, giáo viên chọn có bù giờ hay không.
 - Không tự khóa bài khi mất kết nối, trừ khi giáo viên bật.
 - Buổi thi đã có học sinh chỉ ẩn được, không xóa được. Tự sao lưu trước khi bắt đầu và sau khi đóng phòng.
+- Mở cùng bài ở hai tab: không tab nào gửi đè lựa chọn mới hơn, và nộp bài thì gửi cả câu đang chờ ở tab kia.
+- Bấm mở ứng dụng lần hai không còn chạy thêm một máy chủ trên cùng dữ liệu.
 - Sửa lỗi có từ v0.1: cả lớp tải đề cùng lúc làm máy chủ đứng đến 30 giây; mở lại sau khi tắt ngang thì đổi cổng (macOS/Linux); rớt mạng một nhịp là học sinh bị đẩy về màn hình nhập mã; đồng hồ trên điện thoại sai sau khi tắt màn hình.
 
 ## `v0.1.0-beta.1` (2026-11-08)

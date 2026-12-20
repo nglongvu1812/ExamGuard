@@ -52,8 +52,9 @@ Tài liệu tóm tắt quy trình tổ chức kiểm tra 1 lớp trên Windows P
 ---
 
 ### Khi có sự cố trong giờ thi
-- **Laptop tắt hoặc ngủ:** mở lại ExamGuard trên cùng thư mục dữ liệu. Buổi thi đang tạm dừng và hiện câu hỏi "Bù giờ cho cả lớp?". Chọn **Bù giờ và tiếp tục** hoặc **Tiếp tục, không bù giờ**. Điện thoại tự nối lại.
+- **Laptop tắt hoặc ngủ:** mở lại ExamGuard trên cùng thư mục dữ liệu. Buổi thi đang tạm dừng và hiện câu hỏi "Bù giờ cho cả lớp?". Chọn **Bù giờ và tiếp tục** hoặc **Tiếp tục, không bù giờ**. Trên máy Mac, điện thoại tự nối lại. Trên Windows chưa thử; nếu địa chỉ phòng đổi, cho các em mở lại địa chỉ mới.
 - **Cần chú ý:** danh sách em đang mất kết nối và bao lâu. Đây là tín hiệu kỹ thuật, thầy/cô chỉ cần hỏi thăm em đó.
+- **Muốn cộng giờ cho một em:** cộng trước khi đồng hồ của em về 0. Hết giờ, điện thoại tự nộp bài và không cộng thêm được nữa. Em mất mạng vẫn làm bài tiếp được trên điện thoại.
 - **Đã hết giờ, còn em chưa nộp được:** chờ các em có mạng lại, hoặc bấm **Đóng phòng thu bài**. Đáp án tới sau đó vẫn được giữ để thầy/cô xét.
 
 ---
@@ -79,6 +80,6 @@ Tài liệu tóm tắt quy trình tổ chức kiểm tra 1 lớp trên Windows P
 
 ## 5. Xử lý nhanh sự cố hay gặp
 
-- **Cúp điện đột ngột / Tắt nhầm máy chủ:** Chạy lại `ExamGuard.exe` trên **cùng thư mục dữ liệu cũ** (`ExamGuardData`). Tất cả đáp án học sinh đã thấy badge **`Đã lưu`** đã nằm trên đĩa. Buổi thi sẽ tạm dừng và hỏi có bù giờ không; học sinh không cần tải lại trang.
+- **Mất điện hoặc tắt đột ngột:** mở lại ExamGuard trên cùng thư mục dữ liệu. Các câu đã báo "Đã lưu" được ghi xuống đĩa trước khi báo. Buổi thi sẽ tạm dừng và hỏi có bù giờ không. Nhóm phát triển mới thử bằng cách tắt ngang ứng dụng, chưa thử rút điện thật.
 - **Ổ đĩa báo đầy (`507` / không ghi được):** Giải phóng dung lượng ổ đĩa trước khi sao lưu tiếp; CSDL thi đang mở không bị hỏng.
 - **Phát hành thử nghiệm (`Beta`):** Mọi kết quả sử dụng điểm chính thức cần tuân thủ quy chế kiểm tra hiện hành của nhà trường và Bộ GD&ĐT.

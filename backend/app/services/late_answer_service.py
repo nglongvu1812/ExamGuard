@@ -87,6 +87,14 @@ def pending_late_attempt_ids(db: Session, exam_id: str) -> set[str]:
     return {row.attempt_id for row in rows}
 
 
+def shown_pending_ids(db: Session, attempt_id: str) -> set[str]:
+    """The pending late answers on the teacher's screen: the newest of each question."""
+    rows = _late_answers_that_matter(
+        db, LateAnswer.attempt_id == attempt_id, LateAnswer.decision == "PENDING"
+    )
+    return set({row.question_version_id: row.id for row in rows}.values())
+
+
 def late_answer_groups(
     db: Session, *, exam_id: str, student_id: str | None = None
 ) -> list[dict[str, Any]]:
@@ -123,6 +131,7 @@ def late_answer_groups(
                 "decision_reason": rows[0].decision_reason,
                 "items": [
                     {
+                        "late_answer_id": row.id,
                         "question_version_id": row.question_version_id,
                         "position": positions.get(row.question_version_id, 0),
                         "previous_option_ids": previous.get(row.question_version_id, []),

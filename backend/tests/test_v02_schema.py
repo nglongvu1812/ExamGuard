@@ -107,6 +107,28 @@ def _assert_evidence_intact(s: Settings) -> None:
         engine.dispose()
 
 
+def test_upgrade_continues_after_being_cut_off(tmp_path: Path) -> None:
+    """SQLite keeps each step, so a power cut can leave some columns added but the old version recorded."""
+    s = _settings(tmp_path)
+    _v011_database(s)
+    upgrade_to_head(s)
+    with sqlite3.connect(s.db_path) as conn:
+        conn.execute("DROP INDEX ix_late_answers_question_version_id")
+        conn.execute("ALTER TABLE exams DROP COLUMN interrupted_at")
+        conn.execute("UPDATE alembic_version SET version_num = ?", (V011,))
+
+    upgrade_to_head(s)
+
+    assert _version(s) == HEAD
+    _assert_evidence_intact(s)
+    engine = create_sqlite_engine(s)
+    try:
+        with engine.connect() as conn2:
+            assert compare_metadata(MigrationContext.configure(conn2), Base.metadata) == []
+    finally:
+        engine.dispose()
+
+
 def test_models_match_migrations(tmp_path: Path) -> None:
     s = _settings(tmp_path)
     upgrade_to_head(s)

@@ -19,8 +19,12 @@ EXAM_COLUMNS = ("archived_at", "last_alive_at", "interrupted_from", "interrupted
 
 
 def upgrade() -> None:
+    # SQLite keeps each step at once, so after a power cut some of them may already be done.
+    existing = sa.inspect(op.get_bind())
+    exam_columns = {column["name"] for column in existing.get_columns("exams")}
     for name in EXAM_COLUMNS:
-        op.add_column("exams", sa.Column(name, sa.DateTime(timezone=True), nullable=True))
+        if name not in exam_columns:
+            op.add_column("exams", sa.Column(name, sa.DateTime(timezone=True), nullable=True))
     op.create_table(
         "late_answers",
         sa.Column("id", sa.String(length=36), primary_key=True),
@@ -42,9 +46,10 @@ def upgrade() -> None:
         sa.Column("decided_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("decision_reason", sa.String(length=300), nullable=True),
         sa.UniqueConstraint("attempt_id", "idempotency_key", name="uq_late_attempt_idempotency"),
+        if_not_exists=True,
     )
     for column in ("exam_id", "attempt_id", "question_version_id"):
-        op.create_index(f"ix_late_answers_{column}", "late_answers", [column])
+        op.create_index(f"ix_late_answers_{column}", "late_answers", [column], if_not_exists=True)
 
 
 def downgrade() -> None:
