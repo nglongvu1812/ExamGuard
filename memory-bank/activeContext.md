@@ -2,7 +2,7 @@
 
 ## Current focus (2026-12-21)
 
-- Đang làm v0.2 theo spec `docs/superpowers/specs/2026-12-20-examguard-remaster-design.md`. Đợt 1 "Không mất bài" đã code xong trên nhánh `feat/v02-khong-mat-bai`, trạng thái `REVIEW`, chưa gộp vào `master`.
+- Đang làm v0.2 theo spec `docs/superpowers/specs/2026-12-20-examguard-remaster-design.md`. Đợt 1 "Không mất bài" đã code xong, trạng thái `REVIEW`, đã gộp vào `master` trên máy, chưa push.
 - Tiếp theo: thử iPhone thật và rút nguồn laptop thật; sau đó đợt 2 (ứng dụng Tauri cho giáo viên, bỏ PIN, cổng học sinh cố định). Đợt 3 đến 5 xem spec.
 - Đã chốt: không tự khóa bài (ADR-014), đáp án đến muộn do giáo viên xét (ADR-015), gián đoạn thì hỏi bù giờ (ADR-016), giữ máy chủ Python, thử trên Mac Intel và iPhone trước.
 - Mã tham gia cá nhân và PIN vẫn còn ở đợt này.
