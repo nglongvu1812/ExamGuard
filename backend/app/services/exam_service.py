@@ -39,6 +39,14 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+DEFAULT_MONITORING_POLICY: dict[str, int] = {
+    "heartbeat_s": 3,
+    "suspected_s": 5,
+    "disconnect_s": 15,
+    "lock_after_s": 0,  # never lock a student out just because the connection dropped
+    "grace_submit_s": 30,
+}
+
 ALLOWED_EXAM_TRANSITIONS: dict[str, set[str]] = {
     "DRAFT": {"READY", "WAITING", "CANCELLED"},
     "READY": {"WAITING", "CANCELLED"},
@@ -152,13 +160,7 @@ def create_configured_exam(
         )
 
     final_seed = seed if (seed is not None and seed > 0) else secrets.randbelow(2_147_483_647) + 1
-    default_policy: dict[str, int] = {
-        "heartbeat_s": 3,
-        "suspected_s": 5,
-        "disconnect_s": 15,
-        "lock_after_s": 30,
-        "grace_submit_s": 30,
-    }
+    default_policy = dict(DEFAULT_MONITORING_POLICY)
     if policy:
         default_policy.update({k: int(v) for k, v in policy.items()})
     exam = Exam(

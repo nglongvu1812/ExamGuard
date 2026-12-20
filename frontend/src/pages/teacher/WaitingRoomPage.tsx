@@ -60,7 +60,7 @@ export function WaitingRoomPage() {
     heartbeat_s: 3,
     suspected_s: 5,
     disconnect_s: 15,
-    lock_after_s: 30,
+    lock_after_s: 0,
     grace_submit_s: 30,
   });
 

@@ -128,7 +128,7 @@ class Exam(Base):
         nullable=False,
         default=(
             '{"heartbeat_s": 3, "suspected_s": 5, '
-            '"disconnect_s": 15, "lock_after_s": 30, "grace_submit_s": 30}'
+            '"disconnect_s": 15, "lock_after_s": 0, "grace_submit_s": 30}'
         ),
     )
     created_at: Mapped[datetime] = mapped_column(

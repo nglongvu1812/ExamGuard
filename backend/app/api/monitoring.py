@@ -11,6 +11,7 @@ from app.security.auth import (
     require_student,
     require_teacher,
 )
+from app.services.exam_service import DEFAULT_MONITORING_POLICY
 from app.services.monitoring_service import (
     get_attempt_timeline,
     get_room_monitoring_snapshot,
@@ -29,11 +30,11 @@ router = APIRouter(prefix="/api/v1", tags=["monitoring"])
 
 
 class UpdatePolicyRequest(BaseModel):
-    heartbeat_s: int = Field(default=3, ge=1, le=30)
-    suspected_s: int = Field(default=5, ge=2, le=120)
-    disconnect_s: int = Field(default=15, ge=5, le=300)
-    lock_after_s: int = Field(default=30, ge=0, le=600)
-    grace_submit_s: int = Field(default=30, ge=0, le=300)
+    heartbeat_s: int = Field(default=DEFAULT_MONITORING_POLICY["heartbeat_s"], ge=1, le=30)
+    suspected_s: int = Field(default=DEFAULT_MONITORING_POLICY["suspected_s"], ge=2, le=120)
+    disconnect_s: int = Field(default=DEFAULT_MONITORING_POLICY["disconnect_s"], ge=5, le=300)
+    lock_after_s: int = Field(default=DEFAULT_MONITORING_POLICY["lock_after_s"], ge=0, le=600)
+    grace_submit_s: int = Field(default=DEFAULT_MONITORING_POLICY["grace_submit_s"], ge=0, le=300)
 
 
 class LockAttemptRequest(BaseModel):

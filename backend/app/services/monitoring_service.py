@@ -22,21 +22,13 @@ from app.db.models import (
 )
 from app.security.auth import StudentPrincipal, sign_token
 from app.services.audit_service import record_audit_event
-from app.services.exam_service import compute_remaining_seconds, ensure_aware
+from app.services.exam_service import DEFAULT_MONITORING_POLICY, compute_remaining_seconds, ensure_aware
 from app.services.interruption_service import interruption_payload
 from app.services.presence_memory import PRESENCE
 from app.services.roster_service import list_classroom_students
 from fastapi import HTTPException, status
 from sqlalchemy import CursorResult, func, or_, select, update
 from sqlalchemy.orm import Session
-
-DEFAULT_MONITORING_POLICY: dict[str, int] = {
-    "heartbeat_s": 3,
-    "suspected_s": 5,
-    "disconnect_s": 15,
-    "lock_after_s": 30,
-    "grace_submit_s": 30,
-}
 
 ALLOWED_CLIENT_SIGNAL_TYPES = {
     "APP_HIDDEN",
@@ -723,6 +715,9 @@ def get_room_monitoring_snapshot(
         ).all()
         answered_counts = {att_id: int(cnt) for att_id, cnt in rows}
 
+    clock_running = exam.status == "RUNNING" and exam.paused_at is None
+    class_time_up = clock_running and compute_remaining_seconds(exam, now=ts) == 0
+    time_up_cnt = extra_time_cnt = 0
     entries: list[dict[str, Any]] = []
     active_cnt = submitted_cnt = pending_cnt = suspected_cnt = disconnected_cnt = locked_cnt = 0
 
@@ -738,6 +733,12 @@ def get_room_monitoring_snapshot(
                 locked_cnt += 1
             elif att.state == "ACTIVE":
                 active_cnt += 1
+
+            if class_time_up and att.state in {"ACTIVE", "LOCKED_PENDING_REVIEW"}:
+                if compute_remaining_seconds(exam, att, ts) > 0:
+                    extra_time_cnt += 1
+                else:
+                    time_up_cnt += 1
 
             if att.state == "ACTIVE" and att.presence_state == "SUSPECTED":
                 suspected_cnt += 1
@@ -811,6 +812,8 @@ def get_room_monitoring_snapshot(
             "disconnected_count": disconnected_cnt,
             "locked_count": locked_cnt,
             "open_incidents_count": len(open_incidents),
+            "time_up_unsubmitted_count": time_up_cnt,
+            "extra_time_running_count": extra_time_cnt,
         },
         "open_incidents": incidents_payload,
         "roster": entries,
