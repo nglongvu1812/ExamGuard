@@ -14,6 +14,7 @@ from app.main import create_app
 from app.services.audit_service import verify_audit_chain
 from app.services.monitoring_service import evaluate_room_presence
 from docx import Document
+from app.services.presence_memory import PRESENCE
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from starlette.websockets import WebSocketDisconnect
@@ -230,6 +231,7 @@ def test_grace_thresholds_auto_lock_and_teacher_resolution_flows(tmp_path: Path)
             a1 = db.get(Attempt, att1_id)
             assert a1 is not None
             a1.last_heartbeat_at = base_now - timedelta(seconds=22)
+            PRESENCE.record(att1_id, base_now - timedelta(seconds=22))
             db.commit()
             evaluate_room_presence(db, exam_id=exam_id, now=base_now)
 

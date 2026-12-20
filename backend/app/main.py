@@ -34,9 +34,16 @@ from app.db.migrate import upgrade_to_head
 from app.db.models import Exam
 from app.db.session import create_session_factory, create_sqlite_engine
 from app.security.auth import SlidingWindowRateLimiter, is_loopback_client, load_or_create_server_secret
-from app.services.monitoring_service import evaluate_room_presence, get_room_monitoring_snapshot
+from app.services.monitoring_service import (
+    evaluate_room_presence,
+    flush_presence,
+    get_room_monitoring_snapshot,
+)
+from app.services.presence_memory import PRESENCE
 
 logger = logging.getLogger("examguard.app")
+
+PRESENCE_FLUSH_TICKS = 5  # sweeper ticks every 2 s, so signals reach the disk every 10 s
 
 
 def _resolve_static_dir(settings: Settings) -> Path | None:
@@ -77,16 +84,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.ws_manager = RoomConnectionManager()
         app.state.bound_port = resolved_settings.port
 
+        PRESENCE.clear()
         stop_event = asyncio.Event()
 
         async def _presence_sweeper() -> None:
+            ticks = 0
             while not stop_event.is_set():
+                ticks += 1
                 try:
                     await asyncio.wait_for(stop_event.wait(), timeout=2.0)
                     break
                 except TimeoutError:
                     pass
                 try:
+                    if ticks % PRESENCE_FLUSH_TICKS == 0:
+                        with session_factory() as db:
+                            flush_presence(db)
                     with session_factory() as db:
                         running_ids = (
                             db.execute(select(Exam.id).where(Exam.status == "RUNNING"))
@@ -111,6 +124,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             sweeper_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await sweeper_task
+            with session_factory() as db:
+                flush_presence(db)
             engine.dispose()
             logger.info("ExamGuard backend stopped cleanly")
 

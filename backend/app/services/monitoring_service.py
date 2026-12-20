@@ -6,7 +6,7 @@ import hashlib
 import json
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from app.db.locks import EXAM_WRITE_LOCK
 from app.db.models import (
@@ -23,9 +23,10 @@ from app.db.models import (
 from app.security.auth import StudentPrincipal, sign_token
 from app.services.audit_service import record_audit_event
 from app.services.exam_service import compute_remaining_seconds, ensure_aware
+from app.services.presence_memory import PRESENCE
 from app.services.roster_service import list_classroom_students
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import CursorResult, func, or_, select, update
 from sqlalchemy.orm import Session
 
 DEFAULT_MONITORING_POLICY: dict[str, int] = {
@@ -162,66 +163,87 @@ def record_student_heartbeat(
 ) -> dict[str, Any]:
     """Update last heartbeat timestamp & recover presence if healthy (never unlocks teacher/incident lock)."""
     ts = now or datetime.now(UTC)
+    attempt, exam = _validate_student_ownership(db, attempt_id=attempt_id, student=student)
+    PRESENCE.record(attempt.id, ts)
+    state_changed = False
+    if attempt.state in {"READY", "ACTIVE"} and attempt.presence_state != "ACTIVE":
+        with EXAM_WRITE_LOCK:
+            db.expire_all()
+            attempt, exam = _validate_student_ownership(db, attempt_id=attempt_id, student=student)
+            state_changed = _mark_present(db, attempt=attempt, exam=exam, ts=ts)
+            db.commit()
+
+    open_inc = db.execute(
+        select(Incident)
+        .where(Incident.attempt_id == attempt.id, Incident.state == "OPEN")
+        .order_by(Incident.opened_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+    return {
+        "attempt_id": attempt.id,
+        "exam_id": exam.id,
+        "exam_status": exam.status,
+        "is_paused": exam.paused_at is not None,
+        "attempt_state": attempt.state,
+        "presence_state": attempt.presence_state,
+        "remaining_s": compute_remaining_seconds(exam, attempt, ts),
+        "extra_time_s": attempt.extra_time_s,
+        "server_time_utc": ts.isoformat(),
+        "heartbeat_s": parse_exam_policy(exam)["heartbeat_s"],
+        "incident_reason": open_inc.summary if open_inc else None,
+        "state_changed": state_changed,
+    }
+
+
+def _mark_present(db: Session, *, attempt: Attempt, exam: Exam, ts: datetime) -> bool:
+    """Write the return of a student who was not shown as present."""
+    previous = attempt.presence_state
+    if attempt.state not in {"READY", "ACTIVE"} or previous == "ACTIVE":
+        return False
+    attempt.presence_state = "ACTIVE"
+    attempt.last_seen = ts
+    attempt.last_heartbeat_at = ts
+    event_type = {"DISCONNECTED": "RECONNECTED", "OFFLINE": "ACTIVE"}.get(previous)
+    if previous == "DISCONNECTED":
+        attempt.reconnect_count += 1
+    if event_type is not None:
+        db.add(
+            PresenceEvent(
+                id=str(uuid.uuid4()),
+                exam_id=exam.id,
+                attempt_id=attempt.id,
+                event_type=event_type,
+                server_time=ts,
+                details_json=json.dumps({"previous_state": previous}),
+            )
+        )
+    return True
+
+
+def flush_presence(db: Session) -> int:
+    """Write signals collected in memory; returns how many attempts moved forward."""
     with EXAM_WRITE_LOCK:
-        attempt, exam = _validate_student_ownership(db, attempt_id=attempt_id, student=student)
-        policy = parse_exam_policy(exam)
-        prev_presence = attempt.presence_state
-        state_changed = False
-
-        attempt.last_seen = ts
-        attempt.last_heartbeat_at = ts
-
-        if attempt.state in {"READY", "ACTIVE"}:
-            if prev_presence == "DISCONNECTED":
-                attempt.reconnect_count += 1
-                db.add(
-                    PresenceEvent(
-                        id=str(uuid.uuid4()),
-                        exam_id=exam.id,
-                        attempt_id=attempt.id,
-                        event_type="RECONNECTED",
-                        server_time=ts,
-                        details_json=json.dumps({"previous_state": prev_presence}),
-                    )
+        moved = 0
+        for attempt_id, ts in PRESENCE.drain().items():
+            result = db.execute(
+                update(Attempt)
+                .where(
+                    Attempt.id == attempt_id,
+                    or_(Attempt.last_heartbeat_at.is_(None), Attempt.last_heartbeat_at < ts),
                 )
-                state_changed = True
-            elif prev_presence != "ACTIVE":
-                if prev_presence == "OFFLINE":
-                    db.add(
-                        PresenceEvent(
-                            id=str(uuid.uuid4()),
-                            exam_id=exam.id,
-                            attempt_id=attempt.id,
-                            event_type="ACTIVE",
-                            server_time=ts,
-                            details_json="{}",
-                        )
-                    )
-                state_changed = True
-            attempt.presence_state = "ACTIVE"
-
+                .values(last_heartbeat_at=ts, last_seen=ts)
+                .execution_options(synchronize_session=False)
+            )
+            moved += cast(CursorResult[Any], result).rowcount
         db.commit()
-        open_inc = db.execute(
-            select(Incident)
-            .where(Incident.attempt_id == attempt.id, Incident.state == "OPEN")
-            .order_by(Incident.opened_at.desc())
-            .limit(1)
-        ).scalar_one_or_none()
+        return moved
 
-        return {
-            "attempt_id": attempt.id,
-            "exam_id": exam.id,
-            "exam_status": exam.status,
-            "is_paused": exam.paused_at is not None,
-            "attempt_state": attempt.state,
-            "presence_state": attempt.presence_state,
-            "remaining_s": compute_remaining_seconds(exam, attempt, ts),
-            "extra_time_s": attempt.extra_time_s,
-            "server_time_utc": ts.isoformat(),
-            "heartbeat_s": policy["heartbeat_s"],
-            "incident_reason": open_inc.summary if open_inc else None,
-            "state_changed": state_changed,
-        }
+
+def _last_signal(attempt: Attempt) -> datetime | None:
+    stored = ensure_aware(attempt.last_heartbeat_at) if attempt.last_heartbeat_at else None
+    in_memory = PRESENCE.last(attempt.id)
+    return max(filter(None, (stored, in_memory)), default=None)
 
 
 def record_student_client_event(
@@ -310,7 +332,7 @@ def evaluate_room_presence(
 
         changed = False
         for att in attempts:
-            ref_ts = att.last_heartbeat_at or att.started_at or att.created_at
+            ref_ts = _last_signal(att) or att.started_at or att.created_at
             silence_s = max(0.0, (ts - ensure_aware(ref_ts)).total_seconds())
 
             if lock_after_s > 0 and silence_s >= lock_after_s:
@@ -722,8 +744,9 @@ def get_room_monitoring_snapshot(
                 disconnected_cnt += 1
 
         hb_age_s: int | None = None
-        if att and att.last_heartbeat_at is not None:
-            hb_age_s = max(0, int((ts - ensure_aware(att.last_heartbeat_at)).total_seconds()))
+        last_signal = _last_signal(att) if att else None
+        if last_signal is not None:
+            hb_age_s = max(0, int((ts - last_signal).total_seconds()))
 
         entries.append(
             {
@@ -736,9 +759,7 @@ def get_room_monitoring_snapshot(
                 "device_bound": (att is not None and att.id in bound_attempt_ids),
                 "latest_revision": att.latest_revision if att else 0,
                 "answered_count": answered_counts.get(att.id, 0) if att else 0,
-                "last_heartbeat_at": att.last_heartbeat_at.isoformat()
-                if (att and att.last_heartbeat_at)
-                else None,
+                "last_heartbeat_at": last_signal.isoformat() if last_signal else None,
                 "heartbeat_age_s": hb_age_s,
                 "reconnect_count": att.reconnect_count if att else 0,
                 "hidden_event_count": att.hidden_event_count if att else 0,

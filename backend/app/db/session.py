@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import sqlite3
+import sys
 from collections.abc import Generator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -29,7 +30,10 @@ def create_sqlite_engine(settings: Settings) -> Engine:
     def _set_sqlite_pragmas(dbapi_connection: Any, _connection_record: Any) -> None:
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA journal_mode=WAL;")
-        cursor.execute("PRAGMA synchronous=NORMAL;")
+        # An answer reported as saved must survive a power cut.
+        cursor.execute("PRAGMA synchronous=FULL;")
+        if sys.platform == "darwin":
+            cursor.execute("PRAGMA fullfsync=ON;")
         cursor.execute("PRAGMA foreign_keys=ON;")
         cursor.execute(f"PRAGMA busy_timeout={settings.sqlite_busy_timeout_ms};")
         cursor.close()
