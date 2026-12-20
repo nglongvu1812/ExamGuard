@@ -326,7 +326,12 @@ def test_five_student_e2e_pause_resume_restart_and_no_key_leak(tmp_path: Path) -
             },
             headers={"Authorization": f"Bearer {tok0}"},
         )
-        assert expired_write.status_code == 409
+        # Kept apart for the teacher to decide; the student's own answers do not change
+        assert expired_write.status_code == 200
+        assert expired_write.json()["status"] == "late"
+        with restarted_app.state.session_factory() as db:
+            revisions = db.execute(select(AnswerRevision).where(AnswerRevision.attempt_id == att0_id))
+            assert len(revisions.scalars().all()) == 1
 
 
 def test_concurrent_double_submit_and_close_race(tmp_path: Path) -> None:

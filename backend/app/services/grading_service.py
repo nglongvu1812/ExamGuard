@@ -612,6 +612,8 @@ def _status_label_vi(attempt: Attempt | None, submission: Submission | None) -> 
     if submission is not None:
         if submission.submission_mode == "teacher_close_auto":
             return "Khóa tự động khi đóng phòng"
+        if submission.submission_mode == "deadline_auto":
+            return "Tự nộp khi hết giờ"
         if submission.submission_mode == "teacher_terminate_review":
             return "Kết thúc sau xác minh"
         if submission.submission_mode == "paper_omr_confirmed":

@@ -17,6 +17,7 @@ from app.db.models import (
     Exam,
     ExamQuestion,
     Incident,
+    LateAnswer,
     QuestionVersion,
     Submission,
 )
@@ -27,12 +28,16 @@ from app.services.exam_service import (
     ensure_aware,
     ensure_student_permutation,
 )
+from app.services.late_answer_service import store_late_answer
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 OPTION_LETTERS = "ABCDEFGHIJ"
+IN_FLIGHT_TOLERANCE = timedelta(seconds=5)
+# The student did not choose to hand these in, so answers still on the phone may follow as late answers.
+AUTO_SUBMISSION_MODES = {"teacher_close_auto", "deadline_auto"}
 
 
 @dataclass(frozen=True)
@@ -44,6 +49,7 @@ class AnswerAckResult:
     idempotency_key: str
     committed_at: datetime
     duplicate: bool
+    late: bool = False
 
 
 @dataclass(frozen=True)
@@ -224,6 +230,19 @@ def _ack(rev: AnswerRevision, *, duplicate: bool) -> AnswerAckResult:
     )
 
 
+def _late_ack(late: LateAnswer, attempt: Attempt, *, duplicate: bool) -> AnswerAckResult:
+    return AnswerAckResult(
+        attempt_id=late.attempt_id,
+        question_version_id=late.question_version_id,
+        selected_option_ids=list(json.loads(late.selected_option_ids_json)),
+        server_revision=attempt.latest_revision,
+        idempotency_key=late.idempotency_key,
+        committed_at=late.received_at,
+        duplicate=duplicate,
+        late=True,
+    )
+
+
 def _refuse_if_locked(attempt: Attempt) -> None:
     if attempt.state == "PENDING_APPROVAL":
         raise student_error(403, "NOT_APPROVED", "Giáo viên chưa duyệt em vào phòng thi.")
@@ -231,6 +250,34 @@ def _refuse_if_locked(attempt: Attempt) -> None:
         raise student_error(403, "ATTEMPT_LOCKED", "Bài thi đang tạm khóa chờ giáo viên xác minh.")
     if attempt.state == "ENDED_WITH_REVIEW":
         raise student_error(403, "ATTEMPT_ENDED", "Giáo viên đã kết thúc bài làm này.")
+
+
+def _writable_or_late_reason(db: Session, *, attempt: Attempt, exam: Exam, now: datetime) -> str | None:
+    """None when the answer may be saved normally, otherwise why it is late. Raises when it is refused."""
+    _refuse_if_locked(attempt)
+    if exam.status in {"REVIEWED", "PUBLISHED"}:
+        raise student_error(
+            409,
+            "EXAM_REVIEWED",
+            "Kết quả đã được duyệt nên máy chủ không nhận thêm đáp án. Em hãy báo giáo viên.",
+        )
+    if attempt.state == "SUBMITTED":
+        mode = db.execute(
+            select(Submission.submission_mode).where(Submission.attempt_id == attempt.id)
+        ).scalar_one_or_none()
+        if mode not in AUTO_SUBMISSION_MODES:
+            raise student_error(409, "ATTEMPT_SUBMITTED", "Bài làm đã được nộp, không thể thay đổi đáp án.")
+        return "EXAM_CLOSED" if exam.status == "CLOSED" else "AFTER_DEADLINE"
+    if exam.status != "RUNNING":
+        raise student_error(409, "EXAM_NOT_RUNNING", "Phòng thi đã đóng hoặc chưa bắt đầu.")
+    if exam.paused_at is not None:
+        raise student_error(409, "EXAM_PAUSED", "Phòng thi đang tạm dừng bởi giáo viên.")
+    if exam.deadline_at is not None:
+        # Authoritative server deadline (the phone's clock is never trusted)
+        deadline = ensure_aware(exam.deadline_at) + timedelta(seconds=attempt.extra_time_s)
+        if now > deadline + IN_FLIGHT_TOLERANCE:
+            return "AFTER_DEADLINE"
+    return None
 
 
 def _validate_selection(
@@ -286,27 +333,30 @@ def save_answer_revision(
         if existing is not None:
             return _ack(existing, duplicate=True)
 
-        _refuse_if_locked(attempt)
-        if attempt.state == "SUBMITTED":
-            raise student_error(409, "ATTEMPT_SUBMITTED", "Bài làm đã được nộp, không thể thay đổi đáp án.")
-        if exam.status != "RUNNING":
-            raise student_error(409, "EXAM_NOT_RUNNING", "Phòng thi đã đóng hoặc chưa bắt đầu.")
-        if exam.paused_at is not None:
-            raise student_error(409, "EXAM_PAUSED", "Phòng thi đang tạm dừng bởi giáo viên.")
-
-        # Authoritative server deadline (the phone's clock is never trusted)
-        now = datetime.now(UTC)
-        if exam.deadline_at is not None:
-            effective_deadline = (
-                ensure_aware(exam.deadline_at)
-                + timedelta(seconds=attempt.extra_time_s)
-                + timedelta(seconds=5)  # bounded in-flight network tolerance
+        existing_late = db.execute(
+            select(LateAnswer).where(
+                LateAnswer.attempt_id == attempt.id,
+                LateAnswer.idempotency_key == idempotency_key,
             )
-            if now > effective_deadline:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="Đã hết thời gian làm bài theo đồng hồ máy chủ.",
-                )
+        ).scalar_one_or_none()
+        if existing_late is not None:
+            return _late_ack(existing_late, attempt, duplicate=True)
+
+        now = datetime.now(UTC)
+        late_reason = _writable_or_late_reason(db, attempt=attempt, exam=exam, now=now)
+        if late_reason is not None:
+            late = store_late_answer(
+                db,
+                attempt=attempt,
+                exam=exam,
+                question_version_id=question_version_id,
+                selected_option_ids=clean_selected,
+                idempotency_key=idempotency_key,
+                client_timestamp=client_timestamp,
+                reason=late_reason,
+                now=now,
+            )
+            return _late_ack(late, attempt, duplicate=False)
 
         attempt.state = "ACTIVE"
         attempt.presence_state = "ACTIVE"
@@ -371,7 +421,9 @@ def submit_student_attempt(
     *,
     attempt_id: str,
     student: StudentPrincipal,
+    at_deadline: bool = False,
 ) -> SubmitAttemptResult:
+    """Freeze the saved answers. `at_deadline` is the phone handing in on its own when time is up."""
     with EXAM_WRITE_LOCK:
         db.expire_all()
         attempt, exam = _validate_student_attempt_ownership(db, attempt_id=attempt_id, student=student)
@@ -385,6 +437,8 @@ def submit_student_attempt(
         _refuse_if_locked(attempt)
         if exam.status not in {"RUNNING", "CLOSED"}:
             raise student_error(409, "EXAM_NOT_RUNNING", "Không thể nộp bài khi phòng thi chưa bắt đầu.")
+        if at_deadline and (exam.paused_at is not None or compute_remaining_seconds(exam, attempt) > 0):
+            raise student_error(409, "TIME_REMAINING", "Em vẫn còn thời gian làm bài.")
 
         revs = (
             db.execute(
@@ -410,7 +464,7 @@ def submit_student_attempt(
             student_id=attempt.student_id,
             answer_snapshot_json=canon_json,
             snapshot_hash=snap_hash,
-            submission_mode="student_submit",
+            submission_mode="deadline_auto" if at_deadline else "student_submit",
             submitted_at=now,
         )
         try:

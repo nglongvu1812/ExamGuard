@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Literal
 
 from app.api.deps import get_db
 from app.db.models import Exam, ExamQuestion
@@ -92,7 +92,7 @@ class SaveAnswerRequest(BaseModel):
 
 
 class SaveAnswerResponse(BaseModel):
-    status: str
+    status: Literal["saved", "late"]
     attempt_id: str
     question_version_id: str
     selected_option_ids: list[str]
@@ -100,6 +100,10 @@ class SaveAnswerResponse(BaseModel):
     idempotency_key: str
     committed_at: str
     duplicate: bool
+
+
+class SubmitAttemptRequest(BaseModel):
+    trigger: Literal["student", "deadline"] = "student"
 
 
 class SubmitAttemptResponse(BaseModel):
@@ -404,7 +408,7 @@ def post_save_answer(
         client_timestamp=payload.client_timestamp,
     )
     return SaveAnswerResponse(
-        status="saved",
+        status="late" if ack.late else "saved",
         attempt_id=ack.attempt_id,
         question_version_id=ack.question_version_id,
         selected_option_ids=ack.selected_option_ids,
@@ -428,10 +432,16 @@ def get_attempt_sync(
 async def post_submit_attempt(
     attempt_id: str,
     request: Request,
+    payload: SubmitAttemptRequest | None = None,
     student: StudentPrincipal = Depends(require_student),
     db: Session = Depends(get_db),
 ) -> SubmitAttemptResponse:
-    res = submit_student_attempt(db, attempt_id=attempt_id, student=student)
+    res = submit_student_attempt(
+        db,
+        attempt_id=attempt_id,
+        student=student,
+        at_deadline=payload is not None and payload.trigger == "deadline",
+    )
     ws_manager = getattr(request.app.state, "ws_manager", None)
     if ws_manager is not None and not res.already_submitted:
         snap = get_room_monitoring_snapshot(db, exam_id=student.exam_id)
