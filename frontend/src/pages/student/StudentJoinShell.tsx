@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Clock, ShieldCheck, Wifi, WifiOff } from "lucide-react";
 import { roomApi, type AttemptStatusResponse, type HealthResponse } from "../../api/client";
+import { readItem, writeItem } from "../../lib/safeStorage";
 import { StatusBadge } from "../../components/StatusBadge";
 import { StudentExamPage } from "./StudentExamPage";
 import { StudentResultPage } from "./StudentResultPage";
@@ -10,15 +11,17 @@ interface StudentJoinShellProps {
   healthError: string | null;
 }
 
+let browserKeyWithoutStorage: string | null = null;
+
 function getOrCreateBrowserKey(): string {
   const storageKey = "eg_browser_key";
-  const existing = window.localStorage.getItem(storageKey);
+  const existing = readItem(storageKey) ?? browserKeyWithoutStorage;
   if (existing && existing.length >= 8) return existing;
   const generated =
     typeof crypto !== "undefined" && "randomUUID" in crypto
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
-  window.localStorage.setItem(storageKey, generated);
+  if (!writeItem(storageKey, generated)) browserKeyWithoutStorage = generated;
   return generated;
 }
 
