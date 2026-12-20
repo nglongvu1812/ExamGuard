@@ -172,6 +172,18 @@ export async function ensureTeacherToken(): Promise<string> {
   throw new Error("Phiên làm việc giáo viên chưa đăng nhập. Vui lòng nhập mã PIN.");
 }
 
+/** An answer from the server that is not a success; a lost connection throws something else. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string | null
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit, authMode?: "teacher" | "student", studentToken?: string): Promise<T> {
   const headers = new Headers(init?.headers);
   if (!(init?.body instanceof FormData) && !headers.has("Content-Type")) {
@@ -196,12 +208,12 @@ async function fetchJson<T>(url: string, init?: RequestInit, authMode?: "teacher
   if (!response.ok) {
     let detail = `Lỗi máy chủ (${response.status})`;
     try {
-      const data = (await response.json()) as { detail?: string };
-      if (data.detail) detail = data.detail;
+      const data = (await response.json()) as { detail?: unknown };
+      if (typeof data.detail === "string" && data.detail) detail = data.detail;
     } catch {
       // ignore json parse failure
     }
-    throw new Error(detail);
+    throw new ApiError(detail, response.status, response.headers.get("X-ExamGuard-Code"));
   }
   return (await response.json()) as T;
 }
@@ -531,7 +543,7 @@ export interface StudentPaperResponse {
 }
 
 export interface SaveAnswerAckResponse {
-  status: string;
+  status: "saved" | "late";
   attempt_id: string;
   question_version_id: string;
   selected_option_ids: string[];
@@ -629,11 +641,14 @@ export const examApi = {
   },
 };
 
+/** Weak Wi-Fi can leave a request hanging for minutes; the queue retries with the same key instead. */
+const SAVE_TIMEOUT_MS = 8000;
+
 export const studentExamApi = {
   getPaper(studentToken: string): Promise<StudentPaperResponse> {
     return fetchJson<StudentPaperResponse>("/api/v1/attempts/me/paper", undefined, "student", studentToken);
   },
-  saveAnswer(
+  async saveAnswer(
     studentToken: string,
     attemptId: string,
     payload: {
@@ -643,12 +658,18 @@ export const studentExamApi = {
       client_timestamp: string;
     }
   ): Promise<SaveAnswerAckResponse> {
-    return fetchJson<SaveAnswerAckResponse>(
-      `/api/v1/attempts/${attemptId}/answers`,
-      { method: "POST", body: JSON.stringify(payload) },
-      "student",
-      studentToken
-    );
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SAVE_TIMEOUT_MS);
+    try {
+      return await fetchJson<SaveAnswerAckResponse>(
+        `/api/v1/attempts/${attemptId}/answers`,
+        { method: "POST", body: JSON.stringify(payload), signal: controller.signal },
+        "student",
+        studentToken
+      );
+    } finally {
+      clearTimeout(timer);
+    }
   },
   syncAttempt(studentToken: string, attemptId: string): Promise<CanonicalSyncResponse> {
     return fetchJson<CanonicalSyncResponse>(
