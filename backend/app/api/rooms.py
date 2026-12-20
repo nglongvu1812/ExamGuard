@@ -30,6 +30,7 @@ from app.services.room_service import (
 )
 from app.services.roster_service import list_classroom_students
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -299,7 +300,9 @@ async def post_approve_attempt(
     teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
-    att = approve_attempt(db, exam_id=exam_id, attempt_id=attempt_id, teacher_id=teacher.teacher_id)
+    att = await run_in_threadpool(
+        approve_attempt, db, exam_id=exam_id, attempt_id=attempt_id, teacher_id=teacher.teacher_id
+    )
     ws_manager = getattr(request.app.state, "ws_manager", None)
     if ws_manager is not None:
         await ws_manager.send_to_attempt(
@@ -307,7 +310,7 @@ async def post_approve_attempt(
             att.id,
             {"type": "attempt_update", "attempt_id": att.id, "attempt_state": att.state},
         )
-        snap = get_room_monitoring_snapshot(db, exam_id=exam_id)
+        snap = await run_in_threadpool(get_room_monitoring_snapshot, db, exam_id=exam_id)
         await ws_manager.broadcast_teacher_snapshot(exam_id, snap)
     return {"attempt_id": att.id, "state": att.state}
 
@@ -319,10 +322,10 @@ async def post_approve_all(
     teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> dict[str, int]:
-    count = approve_all_pending(db, exam_id=exam_id, teacher_id=teacher.teacher_id)
+    count = await run_in_threadpool(approve_all_pending, db, exam_id=exam_id, teacher_id=teacher.teacher_id)
     ws_manager = getattr(request.app.state, "ws_manager", None)
     if ws_manager is not None and count > 0:
-        snap = get_room_monitoring_snapshot(db, exam_id=exam_id)
+        snap = await run_in_threadpool(get_room_monitoring_snapshot, db, exam_id=exam_id)
         await ws_manager.broadcast_teacher_snapshot(exam_id, snap)
     return {"approved_count": count}
 
@@ -336,7 +339,8 @@ async def post_reset_device(
     teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
-    att = reset_attempt_device(
+    att = await run_in_threadpool(
+        reset_attempt_device,
         db,
         exam_id=exam_id,
         attempt_id=attempt_id,
@@ -346,7 +350,7 @@ async def post_reset_device(
     ws_manager = getattr(request.app.state, "ws_manager", None)
     if ws_manager is not None:
         await ws_manager.revoke_attempt_sockets(exam_id, att.id, "Thiết bị đã bị giáo viên đặt lại.")
-        snap = get_room_monitoring_snapshot(db, exam_id=exam_id)
+        snap = await run_in_threadpool(get_room_monitoring_snapshot, db, exam_id=exam_id)
         await ws_manager.broadcast_teacher_snapshot(exam_id, snap)
     return {"attempt_id": att.id, "status": "device_reset"}
 

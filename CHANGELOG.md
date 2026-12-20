@@ -1,5 +1,15 @@
 # Changelog — ExamGuard
 
+## v0.2, đợt 1: Không mất bài (chưa phát hành)
+
+- Câu đã báo "Đã lưu" được ghi chắc xuống đĩa. Điện thoại giữ mọi câu chưa gửi và tự gửi lại, kể cả sau khi tải lại trang.
+- Không nộp bài khi còn câu chưa gửi. Hết giờ thì tự gửi nốt rồi nộp.
+- Đáp án tới sau khi hết giờ không bị bỏ; giáo viên xem và quyết định.
+- Laptop tắt hoặc ngủ giữa giờ: buổi thi tự dừng, giáo viên chọn có bù giờ hay không.
+- Không tự khóa bài khi mất kết nối, trừ khi giáo viên bật.
+- Buổi thi đã có học sinh chỉ ẩn được, không xóa được. Tự sao lưu trước khi bắt đầu và sau khi đóng phòng.
+- Sửa lỗi có từ v0.1: cả lớp tải đề cùng lúc làm máy chủ đứng đến 30 giây; mở lại sau khi tắt ngang thì đổi cổng (macOS/Linux); rớt mạng một nhịp là học sinh bị đẩy về màn hình nhập mã; đồng hồ trên điện thoại sai sau khi tắt màn hình.
+
 ## `v0.1.0-beta.1` (2026-11-08)
 
 Bản phát hành thử nghiệm đầu tiên (Beta) đầy đủ chu trình từ P0 đến P7 theo mô hình **Classroom Mode Offline-First LAN**:

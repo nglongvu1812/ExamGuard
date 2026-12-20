@@ -74,4 +74,4 @@ Tài liệu rà soát điều kiện kỹ thuật, bản quyền phụ thuộc, 
   - `save_p95`: **727.9 ms** (< 1.0s theo mục tiêu `NFR-03`)
   - `submit_p50`: **99.0 ms**
   - `submit_p95`: **423.5 ms**
-- **Đỉnh RAM bộ nhớ máy chủ (Working Set):** **5.21 MB** (tiến trình Uvicorn).
+- **Đỉnh RAM bộ nhớ máy chủ (Working Set):** ~~5.21 MB~~ (số sai; đo lại ở bản v0.2 là 133–135 MB, xem README).

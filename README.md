@@ -198,12 +198,13 @@ powershell -ExecutionPolicy Bypass -File tools\verify.ps1
 
 ## 5. Kết quả đo kiểm & Benchmark thực tế
 
-Toàn bộ các tiêu chí kỹ thuật đã được đo kiểm thực nghiệm trên môi trường máy tính Windows 11 Pro:
+Tải đồng thời và RAM đo ngày 21/12/2026 trên máy Intel Core i3-12100F, 16 GB RAM, SSD SATA, macOS 15.8.3. Các mục còn lại đo trên Windows 11 Pro ở bản v0.1; bản này chưa đo lại trên Windows.
 
 | Hạng mục kiểm thử | Công cụ / Kịch bản | Kết quả thực tế đạt được |
 | :--- | :--- | :--- |
-| **Kiểm tra tải đồng thời** | `tools/load_test.py` (45 học sinh ảo, 3 lượt chạy độc lập) | **45/45 bài nộp bền vững vào CSDL (100%)**<br>**0/135 mất hoặc lệch ACK (0%)**<br>Thời gian lưu đáp án `p95 = 727.9 ms` (< 1.0s) |
-| **Mức tiêu thụ RAM máy chủ** | Windows OS Peak Working Set RSS | **5.21 MB** (tiến trình Uvicorn) |
+| **45 máy, nhịp lớp học** (trung bình 3 giây một câu) | `tools/load_test.py --clients 45 --questions 40 --rounds 12 --think-s 3`, 3 lượt | Lưu đáp án p95: **33, 34, 23 ms**<br>1.620/1.620 xác nhận có trong CSDL sau khi tắt máy chủ |
+| **45 máy, gửi liên tục không nghỉ** | `tools/load_test.py --clients 45 --questions 40 --rounds 40`, 3 lượt | Lưu đáp án p95: **617, 1.020, 909 ms** (một lượt vượt mục tiêu 1 giây vì ổ đĩa của máy đo có lúc ghi chậm 70–360 ms)<br>5.400/5.400 xác nhận có trong CSDL |
+| **RAM đỉnh của máy chủ** | `getrusage` sau khi tiến trình dừng | **133–135 MB** |
 | **Kiểm toán mạng ngoại tuyến** | Phân tích socket tiến trình qua `Get-NetTCPConnection` | **0 socket WAN kết nối ra ngoài Internet** |
 | **Kiểm toán tài nguyên CDN** | Quét tĩnh mã nguồn HTML/CSS/JS gói `dist/` | **100% tài nguyên nội bộ, 0 thẻ CDN ngoài** |
 | **Khả năng phục hồi sự cố** | Sập tiến trình máy chủ đột ngột giữa giờ thi | **100% câu trả lời đã ACK phục hồi nguyên vẹn qua WAL** |

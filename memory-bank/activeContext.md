@@ -1,6 +1,13 @@
 # Active Context — Agent cập nhật sau mọi phiên
 
-## Current focus
+## Current focus (2026-12-21)
+
+- Đang làm v0.2 theo spec `docs/superpowers/specs/2026-12-20-examguard-remaster-design.md`. Đợt 1 "Không mất bài" đã code xong trên nhánh `feat/v02-khong-mat-bai`, trạng thái `REVIEW`, chưa gộp vào `master`.
+- Tiếp theo: thử iPhone thật và rút nguồn laptop thật; sau đó đợt 2 (ứng dụng Tauri cho giáo viên, bỏ PIN, cổng học sinh cố định). Đợt 3 đến 5 xem spec.
+- Đã chốt: không tự khóa bài (ADR-014), đáp án đến muộn do giáo viên xét (ADR-015), gián đoạn thì hỏi bù giờ (ADR-016), giữ máy chủ Python, thử trên Mac Intel và iPhone trước.
+- Mã tham gia cá nhân và PIN vẫn còn ở đợt này.
+
+## Trước đó: v0.1
 
 - Phase: Toàn bộ Phase P0–P7 đã hoàn thành triển khai và nghiệm thu (`v0.1.0-beta.1`).
 - Objective: Duy trì trạng thái ổn định của toàn bộ 33 bài kiểm thử tự động, gói phát hành Portable Windows `ExamGuard-v0.1.0-beta.1-win64-portable.zip` (47.55 MB, SHA-256 xác thực), kết quả đo tải dồn dập 45 học sinh ảo (3 lượt lặp, p95=727.9ms, 0 mất ACK), và trọn bộ tài liệu vận hành ngoại tuyến. Sẵn sàng cho giai đoạn thử nghiệm thực địa (`Field Pilot`).

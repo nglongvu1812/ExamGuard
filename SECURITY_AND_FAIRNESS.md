@@ -22,7 +22,7 @@
 | API truy xuất đáp án sớm | server auth + status gates + negative tests | phải test cả error response, WebSocket payload |
 | Sửa điểm trong UI | immutable submissions, score versions, audit, reason | Full admin disk access vẫn sửa được cả chain |
 | AI đổi nội dung câu hỏi | compare source, review, content snapshot/version | human review cũng có sai sót |
-| Sập server/mất điện | commit before ACK, consistent backup, resume | pending chưa ACK có thể mất; phải hiển thị rõ |
+| Sập server/mất điện | commit before ACK, consistent backup, resume | câu chưa ACK nằm trên điện thoại và tự gửi lại; mất nếu xóa dữ liệu trình duyệt hoặc hỏng máy; luôn hiển thị số câu chờ |
 | XSS/CSRF/file injection | CSP, strict sanitization, MIME/size checks, safe filenames | phụ thuộc implementation/test |
 | Chiếm token qua HTTP LAN | network segregation, token scope/TTL, HTTPS plan | plain HTTP không mã hóa; rủi ro có thật |
 
@@ -30,19 +30,23 @@
 
 Phân biệt events `APP_HIDDEN`, `PAGE_UNLOADED`, `HEARTBEAT_TIMEOUT`, `NETWORK_LOST`, `CLIENT_RELOAD`, `DUPLICATE_ATTEMPT`, `TEACHER_REBIND`.
 
-Đề xuất mốc mặc định để **thử nghiệm**: heartbeat 3s, nghi mất 5s, xác nhận disconnected 15s. Không hardcode: cấu hình ở UI, theo dõi false positive trên iPhone/Android. Nếu lỗi kỹ thuật, giáo viên có lựa chọn resume, extend time, paper fallback, invalidate/retest. Không thể định tội gian lận bằng một event.
+Đề xuất mốc mặc định để **thử nghiệm**: heartbeat 3s, nghi mất 5s, xác nhận disconnected 15s, tự khóa tắt (`lock_after_s = 0`, ADR-014). Không hardcode: cấu hình ở UI, theo dõi false positive trên iPhone/Android. Nếu lỗi kỹ thuật, giáo viên có lựa chọn resume, extend time, paper fallback, invalidate/retest. Không thể định tội gian lận bằng một event.
 
 Luồng lock:
 
 ```text
 ACTIVE --missed heartbeats--> SUSPECTED --> DISCONNECTED
                                          \-> RECONNECTED (healthy)
-DISCONNECTED --policy threshold--> LOCKED_PENDING_REVIEW
+DISCONNECTED --policy threshold (mặc định tắt)--> LOCKED_PENDING_REVIEW
 LOCKED_PENDING_REVIEW --teacher approve--> ACTIVE
 LOCKED_PENDING_REVIEW --teacher terminate--> ENDED_WITH_REVIEW
 ```
 
 Student view giải thích nguyên nhân, giờ server, trạng thái lưu đáp án, cách báo giáo viên; teacher view hiển thị evidence và nút phân giải. Không làm silent auto-fail.
+
+**Đáp án đến muộn (ADR-015):** lưu riêng, không sửa bài nộp gốc. Giờ trên điện thoại chỉ để tham khảo. Giáo viên quyết định kèm lý do và audit. Học sinh không biết quyết định trước khi công bố.
+
+**Gián đoạn do máy chủ (ADR-016):** không tính vào lỗi của học sinh; buổi thi tự dừng và giáo viên chọn bù giờ cho cả lớp.
 
 ## 4. Identity và privacy
 
@@ -63,7 +67,7 @@ Chỉ server chấm từ snapshots; không gửi answer key đến client trư�
 1. Student GET key ở DRAFT/RUNNING/CLOSED/REVIEWED -> 403/404 không rò qua body/log.
 2. Student A GET receipt B -> từ chối.
 3. Submit cùng idempotency 20 lần -> một submission.
-4. Attempt đến hạn do server -> không nhận answer sau cutoff ngoài recovery policy.
+4. Attempt đến hạn do server -> đáp án sau đó chỉ vào mục đến muộn, không tự tính điểm.
 5. Double join/cross-device/revoked token -> từ chối rõ; teacher rebind có audit.
 6. Upload zip bomb, malformed DOCX, HTML injected MathML, formula injected Excel -> an toàn.
 7. DB rollback/crash sau ACK -> đáp án tồn tại khi restart.

@@ -115,6 +115,27 @@ Các task ban đầu đều `TODO`, trừ khi agent đã thực sự code/test v
 | EG-711 | REVIEW | Pilot protocol with 1–2 teachers prepared in runbook; real classroom feedback pending field trial |
 | EG-712 | DONE | Release checklist license audit (59 libs, 0 AGPL), privacy review & Beta status established (`docs/RELEASE_CHECKLIST.md`) |
 
+## v0.2, đợt 1 — Không mất bài
+
+Plan: `docs/superpowers/plans/2026-12-20-dot-1-khong-mat-bai.md`. Gộp luôn EG-801, EG-802, EG-807.
+
+| ID | Status | Definition of Done |
+| --- | --- | --- |
+| V2-101 | REVIEW | Bộ nhớ trình duyệt bị chặn hoặc đầy không làm hỏng trang |
+| V2-102 | REVIEW | Chỉ dùng Alembic; migration 0009 thêm cột/bảng, có sao lưu và hạ cấp được |
+| V2-103 | REVIEW | Ghi chắc xuống đĩa; heartbeat trong bộ nhớ; chuỗi audit không rẽ nhánh |
+| V2-104 | REVIEW | Đóng, tạm dừng và lưu không chồng lên nhau |
+| V2-105 | REVIEW | Đáp án đến muộn được lưu riêng |
+| V2-106 | REVIEW | Giáo viên nhận hoặc không nhận đáp án đến muộn; chấm lại riêng em đó |
+| V2-107 | REVIEW | Ẩn thay vì xóa bài làm; tự sao lưu trước và sau buổi thi |
+| V2-108 | REVIEW | Phát hiện gián đoạn, hỏi bù giờ |
+| V2-109 | REVIEW | Mặc định không tự khóa bài |
+| V2-110 | REVIEW | Một hàng đợi duy nhất cho mọi đáp án trên điện thoại |
+| V2-111 | REVIEW | Không nộp khi còn câu chưa gửi; tự nộp khi hết giờ; mất mạng không bị đẩy ra ngoài |
+| V2-112 | REVIEW | Màn hình giáo viên cho gián đoạn, hết giờ, mất kết nối, đáp án đến muộn |
+| V2-113 | REVIEW | Đo tải đối chiếu từng xác nhận; sửa máy chủ đứng khi cả lớp tải đề cùng lúc |
+| V2-114 | BLOCKED | Thử iPhone thật, rút nguồn laptop thật, Windows: cần thiết bị |
+
 ## Quy tắc cập nhật
 
 Agent bắt đầu một task -> `IN_PROGRESS` + ghi `activeContext`; hoàn tất test và báo cáo -> `REVIEW`; người dùng chấp thuận/gate pass -> `DONE`. Nếu không chạy được test (thiếu Windows/AP/điện thoại), ghi `BLOCKED`, không tự đánh dấu DONE.

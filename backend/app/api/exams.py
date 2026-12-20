@@ -317,7 +317,7 @@ async def broadcast_exam_transition(app: FastAPI, db: Session, exam: Exam) -> No
             "remaining_s": compute_remaining_seconds(exam),
         },
     )
-    snap = get_room_monitoring_snapshot(db, exam_id=exam.id)
+    snap = await run_in_threadpool(get_room_monitoring_snapshot, db, exam_id=exam.id)
     await ws_manager.broadcast_teacher_snapshot(exam.id, snap)
 
 
@@ -354,7 +354,9 @@ async def post_pause_exam(
     teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> ExamDetailDTO:
-    exam = pause_exam_session(db, exam_id=exam_id, reason=payload.reason, teacher_id=teacher.teacher_id)
+    exam = await run_in_threadpool(
+        pause_exam_session, db, exam_id=exam_id, reason=payload.reason, teacher_id=teacher.teacher_id
+    )
     await broadcast_exam_transition(request.app, db, exam)
     return _exam_to_dto(db, exam)
 
@@ -367,7 +369,8 @@ async def post_resume_exam(
     teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> ExamDetailDTO:
-    exam = resume_exam_session(
+    exam = await run_in_threadpool(
+        resume_exam_session,
         db,
         exam_id=exam_id,
         teacher_id=teacher.teacher_id,
@@ -409,7 +412,9 @@ async def post_cancel_exam(
     db: Session = Depends(get_db),
 ) -> ExamDetailDTO:
     reason = payload.reason if payload else "Giáo viên hủy phòng chờ"
-    exam = cancel_exam_session(db, exam_id=exam_id, reason=reason, teacher_id=teacher.teacher_id)
+    exam = await run_in_threadpool(
+        cancel_exam_session, db, exam_id=exam_id, reason=reason, teacher_id=teacher.teacher_id
+    )
     await broadcast_exam_transition(request.app, db, exam)
     return _exam_to_dto(db, exam)
 
@@ -501,7 +506,8 @@ async def post_submit_attempt(
     student: StudentPrincipal = Depends(require_student),
     db: Session = Depends(get_db),
 ) -> SubmitAttemptResponse:
-    res = submit_student_attempt(
+    res = await run_in_threadpool(
+        submit_student_attempt,
         db,
         attempt_id=attempt_id,
         student=student,
@@ -509,8 +515,7 @@ async def post_submit_attempt(
     )
     ws_manager = getattr(request.app.state, "ws_manager", None)
     if ws_manager is not None and not res.already_submitted:
-        snap = get_room_monitoring_snapshot(db, exam_id=student.exam_id)
-        await ws_manager.broadcast_teacher_snapshot(student.exam_id, snap)
+        ws_manager.refresh_teacher_soon(request.app.state.session_factory, student.exam_id)
     return SubmitAttemptResponse(
         submission_id=res.submission.id,
         attempt_id=res.submission.attempt_id,

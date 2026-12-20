@@ -29,7 +29,7 @@ Tài liệu tóm tắt quy trình tổ chức kiểm tra 1 lớp trên Windows P
 - Câu hỏi nào thiếu đáp án chuẩn hoặc tệp PDF scan ít chữ (`ANSWER_NOT_FOUND`, `MULTIPLE_KEYS_DETECTED`, `PDF_LOW_TEXT_DENSITY_OCR_NEEDED`) hệ thống sẽ giữ ở trạng thái **chờ xác minh** (tuyệt đối không tự đoán). Giáo viên chỉnh tay/chọn đáp án đúng rồi bấm **Duyệt vào ngân hàng**.
 
 ### Bước 3 — Tạo kỳ thi & Mở phòng chờ (`/exams/new`)
-- Chọn Lớp, chọn các câu đã duyệt, cấu hình thời gian làm bài, chế độ trộn đề/đáp án, và ngưỡng cảnh báo mất kết nối (`heartbeat/suspected/disconnect/lock`).
+- Chọn Lớp, chọn các câu đã duyệt, cấu hình thời gian làm bài, chế độ trộn đề/đáp án, và ngưỡng cảnh báo mất kết nối. Ô **Tự khóa khi mất kết nối** mặc định là 0, tức là tắt.
 - Chọn **Mở phòng chờ**:
   - Hiện mã **QR + IP LAN + Mã phòng** phóng lớn cho cả lớp quét vào trình duyệt điện thoại (`/join`).
   - Mỗi học sinh có **Mã tham gia cá nhân** riêng — bấm **Tải/In danh sách mã** nếu cần phát cho lớp.
@@ -40,7 +40,7 @@ Tài liệu tóm tắt quy trình tổ chức kiểm tra 1 lớp trên Windows P
 - Bấm **Bắt đầu làm bài** — đồng hồ đếm ngược chạy chuẩn xác phía máy chủ.
 - Trong bảng giám sát:
   - Dữ liệu chuyển tab (`APP_HIDDEN`), mất kết nối tạm thời (`SUSPECTED` / `DISCONNECTED`) chỉ là **tín hiệu cần kiểm tra** — **không kết luận gian lận tự động**.
-  - Nếu học sinh bị tạm khóa do quá ngưỡng rớt mạng (`LOCKED_PENDING_REVIEW`), mở **Ngăn sự cố** xem lịch sử lưu bài cuối cùng rồi chọn **Mở khóa cho làm tiếp**, **Cộng thêm giờ**, hoặc **Kết thúc bài** kèm lý do.
+  - Nếu thầy/cô đã khóa một em hoặc bật tự khóa (`LOCKED_PENDING_REVIEW`), mở **Ngăn sự cố** xem lịch sử lưu bài cuối cùng rồi chọn **Mở khóa cho làm tiếp**, **Cộng thêm giờ**, hoặc **Kết thúc bài** kèm lý do.
   - Có thể **Tạm dừng cả phòng** hoặc **Đóng phòng thu bài** bất kỳ lúc nào.
 
 ### Bước 5 — Đề giấy dự phòng & Chấm phiếu OMR (`/paper`) — Tùy chọn công bằng
@@ -51,10 +51,18 @@ Tài liệu tóm tắt quy trình tổ chức kiểm tra 1 lớp trên Windows P
 
 ---
 
+### Khi có sự cố trong giờ thi
+- **Laptop tắt hoặc ngủ:** mở lại ExamGuard trên cùng thư mục dữ liệu. Buổi thi đang tạm dừng và hiện câu hỏi "Bù giờ cho cả lớp?". Chọn **Bù giờ và tiếp tục** hoặc **Tiếp tục, không bù giờ**. Điện thoại tự nối lại.
+- **Cần chú ý:** danh sách em đang mất kết nối và bao lâu. Đây là tín hiệu kỹ thuật, thầy/cô chỉ cần hỏi thăm em đó.
+- **Đã hết giờ, còn em chưa nộp được:** chờ các em có mạng lại, hoặc bấm **Đóng phòng thu bài**. Đáp án tới sau đó vẫn được giữ để thầy/cô xét.
+
+---
+
 ## 3. Chấm điểm, Sửa đáp án, Công bố & Phúc khảo (`/results`)
 
 1. Sau khi đóng phòng (`CLOSED`), bấm **Chấm điểm tự động**.
 2. Kiểm tra phổ điểm và rà soát bài chưa nộp hoàn tất. Nếu phát hiện câu sai đề cần chỉnh đáp án chuẩn, cập nhật đáp án kèm **lý do** — hệ thống tạo **phiên bản chấm mới (`ScoreVersion v2`)** và lưu vết đầy đủ, **không sửa đè dữ liệu nộp gốc**.
+   - Nếu có mục **Đáp án đến muộn**, xem từng em, ghi lý do rồi chọn **Nhận đáp án** hoặc **Không nhận**. Xét hết mới duyệt được kết quả. Sau khi duyệt, máy chủ không nhận thêm đáp án. Giờ trên điện thoại chỉ để tham khảo vì học sinh chỉnh được.
 3. Chỉ khi bấm **Duyệt kết quả (`REVIEWED`)** rồi **Công bố (`PUBLISHED`)**, học sinh mới được phép xem điểm, đáp án đúng và tải **Biên nhận PDF / Thẻ chia sẻ PNG đã che PII**.
 4. Khi học sinh cần đối chiếu, mở **Hồ sơ Phúc khảo** của từng em để kiểm tra mã đề đảo, lịch sử từng lần lưu bài, biến đổi đáp án/điểm và chuỗi chữ ký kiểm toán `AuditEvent`.
 
@@ -62,13 +70,15 @@ Tài liệu tóm tắt quy trình tổ chức kiểm tra 1 lớp trên Windows P
 
 ## 4. Sao lưu & Khôi phục thảm họa (`/settings`)
 
-- Trước và sau mỗi buổi thi quan trọng, bấm **Tạo bản sao lưu đầy đủ (.zip)** — chứa SQLite DB chuẩn + đề gốc + ảnh + biên nhận + đề/scan OMR có kiểm tra toàn vẹn `SHA-256`.
+- ExamGuard tự sao lưu trước khi bắt đầu và sau khi đóng phòng. Nếu không sao lưu được, trang giám sát hiện cảnh báo và buổi thi vẫn chạy. Các bản sao lưu không tự xóa, thỉnh thoảng thầy/cô nên dọn bớt.
+- Buổi thi đã có học sinh chỉ **Ẩn** được. Xem lại ở trang kết quả: đánh dấu **Hiện buổi thi đã ẩn**, rồi bấm **Khôi phục**.
+- Muốn tự tạo thêm, bấm **Tạo bản sao lưu đầy đủ (.zip)** — chứa SQLite DB chuẩn + đề gốc + ảnh + biên nhận + đề/scan OMR có kiểm tra toàn vẹn `SHA-256`.
 - Khi cần chuyển sang laptop mới: chép tệp `.zip` sang máy mới và chạy chức năng **Kiểm tra thử / Khôi phục** trong Cài đặt.
 
 ---
 
 ## 5. Xử lý nhanh sự cố hay gặp
 
-- **Cúp điện đột ngột / Tắt nhầm máy chủ:** Chạy lại `ExamGuard.exe` trên **cùng thư mục dữ liệu cũ** (`ExamGuardData`). Tất cả đáp án học sinh đã thấy badge **`Đã lưu`** đều đã nằm an toàn trong SQLite WAL và tự đồng bộ khi học sinh tải lại trang.
+- **Cúp điện đột ngột / Tắt nhầm máy chủ:** Chạy lại `ExamGuard.exe` trên **cùng thư mục dữ liệu cũ** (`ExamGuardData`). Tất cả đáp án học sinh đã thấy badge **`Đã lưu`** đã nằm trên đĩa. Buổi thi sẽ tạm dừng và hỏi có bù giờ không; học sinh không cần tải lại trang.
 - **Ổ đĩa báo đầy (`507` / không ghi được):** Giải phóng dung lượng ổ đĩa trước khi sao lưu tiếp; CSDL thi đang mở không bị hỏng.
 - **Phát hành thử nghiệm (`Beta`):** Mọi kết quả sử dụng điểm chính thức cần tuân thủ quy chế kiểm tra hiện hành của nhà trường và Bộ GD&ĐT.

@@ -63,6 +63,41 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Baseline prototype: isolated trusted Wi-Fi + HTTP LAN, short-lived tokens and scope; explicitly document sniffing risk.
 - Explore practical local HTTPS provisioning/certificate onboarding before official release; no self-signed warning bypass presented as secure.
 
+## ADR-013 — Ghi chắc xuống đĩa, không chờ trên vòng lặp chính — Accepted
+
+- Date / owner: 2026-12-21, nhóm phát triển; nằm trong plan đợt 1 người dùng đã duyệt.
+- Context: `synchronous=NORMAL` cho phép mất các lần ghi cuối khi mất điện dù học sinh đã thấy "Đã lưu". Heartbeat của 45 máy ghi đĩa liên tục và tranh chỗ với đáp án. Đo tải còn cho thấy 45 máy tải đề cùng lúc làm máy chủ đứng đến 30 giây: kho kết nối CSDL hết, trong khi có lệnh chờ kết nối ngay trên vòng lặp chính.
+- Decision: `synchronous=FULL`, thêm `fullfsync` trên macOS. Heartbeat giữ trong bộ nhớ, ghi gộp khoảng 10 giây một lần; thay đổi trạng thái vẫn ghi ngay. Kho kết nối không giới hạn. Việc ghi CSDL và chờ khóa chạy ở luồng phụ. Bảng giám sát được dựng lại một lần cho cả đợt, sau khi đã trả lời học sinh.
+- Alternatives considered: giữ `NORMAL` (nhanh hơn nhưng có thể mất đáp án đã xác nhận); gộp nhiều đáp án vào một lần ghi đĩa (nhanh hơn khi quá tải, phức tạp hơn, chưa cần ở nhịp lớp học).
+- Consequences: mỗi lần lưu chờ đĩa thật, nên ổ đĩa chậm làm lưu chậm chứ không làm mất. Nếu máy chủ bị tắt ngang, thời điểm "còn kết nối" cuối có thể cũ khoảng 10 giây.
+- Migration and test plan: `test_v02_durability.py`, `test_v02_state_lock.py`, `tools/load_test.py` (đối chiếu từng xác nhận với CSDL).
+- Approval/evidence: số đo ở README mục 5. Chưa thử rút nguồn thật.
+
+## ADR-014 — Không tự khóa bài khi mất kết nối — Accepted
+
+- Date / owner: 2026-12-20, người dùng chốt.
+- Decision: buổi thi mới có `lock_after_s = 0`. Giáo viên vẫn thấy ai mất kết nối và bao lâu, vẫn khóa tay được, vẫn bật lại được ngưỡng tự khóa.
+- Alternatives considered: giữ tự khóa sau 30 giây; điện thoại tắt màn hình đã đủ để bị khóa oan.
+- Consequences: giáo viên cần nhìn mục "Cần chú ý". Buổi thi cũ giữ nguyên ngưỡng đã lưu.
+- Security/privacy/fairness impact: giảm khóa oan; mất kết nối vẫn chỉ là tín hiệu kỹ thuật.
+
+## ADR-015 — Đáp án đến muộn do giáo viên quyết định — Accepted
+
+- Date / owner: 2026-12-20, người dùng chốt.
+- Context: đáp án chọn trong giờ nhưng chỉ tới máy chủ sau khi hết giờ hoặc đóng phòng từng bị từ chối và mất.
+- Decision: lưu riêng trong `late_answers`, không chạm vào bài nộp gốc. Giáo viên nhận hoặc không nhận theo từng học sinh, kèm lý do, trước khi duyệt kết quả. Nhận thì chấm lại riêng em đó bằng phiên bản điểm mới. Sau khi duyệt, máy chủ không nhận thêm.
+- Alternatives considered: tự nhận trong một khoảng ân hạn; không an toàn vì giờ trên điện thoại chỉnh được.
+- Consequences: chưa xét hết thì chưa duyệt được kết quả.
+- Security/privacy/fairness impact: học sinh chỉ biết có mấy câu đến muộn, không biết quyết định trước khi công bố.
+
+## ADR-016 — Gián đoạn thì tự tạm dừng và hỏi bù giờ — Accepted
+
+- Date / owner: 2026-12-20, người dùng duyệt trong plan đợt 1.
+- Decision: mở lại ứng dụng giữa giờ thi, hoặc máy chủ im lặng quá 30 giây (laptop ngủ), thì buổi thi tạm dừng từ lúc gián đoạn. Giáo viên chọn bù hay không bù giờ cho cả lớp; lựa chọn được ghi audit.
+- Alternatives considered: tự bù giờ không hỏi; đồng hồ chạy tiếp.
+- Consequences: lớp phải chờ giáo viên trả lời. Sau khi laptop thức dậy còn tối đa khoảng 2 giây trước khi tạm dừng; trong lúc đó một điện thoại vừa hết giờ có thể tự nộp.
+- Để điện thoại nối lại được, trên macOS/Linux ứng dụng mở lại đúng cổng cũ dù còn kết nối thừa.
+
 ## New ADR template
 
 ```text

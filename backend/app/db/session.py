@@ -23,6 +23,9 @@ def create_sqlite_engine(settings: Settings) -> Engine:
             "check_same_thread": False,
             "timeout": settings.sqlite_busy_timeout_ms / 1000.0,
         },
+        # Never make a request wait for a connection: handlers that query on the event loop would then block the
+        # very requests that have to give theirs back. A whole class opening the paper at once froze the server.
+        max_overflow=-1,
         future=True,
     )
 

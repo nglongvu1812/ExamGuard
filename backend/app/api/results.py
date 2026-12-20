@@ -27,6 +27,7 @@ from app.services.grading_service import (
     run_grading_for_exam,
 )
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -89,7 +90,8 @@ async def post_grade_or_regrade(
     teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    grade_run, scored_count, receipts_updated = run_grading_for_exam(
+    grade_run, scored_count, receipts_updated = await run_in_threadpool(
+        run_grading_for_exam,
         db,
         exam_id=exam_id,
         teacher_id=teacher.teacher_id,
@@ -163,7 +165,8 @@ async def post_publish_exam(
             status_code=400,
             detail="Vui lòng xác nhận công bố kết quả và đáp án.",
         )
-    exam, issued_count = publish_exam_results(
+    exam, issued_count = await run_in_threadpool(
+        publish_exam_results,
         db,
         exam_id=exam_id,
         teacher_id=teacher.teacher_id,

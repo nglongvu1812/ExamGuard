@@ -1,5 +1,11 @@
 # Progress Log — không được tự bịa trạng thái
 
+2026-12-21 — v0.2 đợt 1 "Không mất bài" (V2-101..V2-113): REVIEW
+- Kiểm tra tự động: `tools/verify.sh` đạt (105 pytest, 67 vitest, ruff, mypy, eslint, tsc, build).
+- Đo tải 45 máy (Core i3-12100F, SSD SATA, macOS 15.8.3), đối chiếu từng xác nhận với CSDL: 0 mất trong 7.020 lần lưu. p95 theo nhịp lớp học 23–34 ms; gửi liên tục không nghỉ 617, 1.020, 909 ms.
+- Đi thử trên trình duyệt với hai học sinh giả: lưu, tắt ngang máy chủ, mở lại, bù giờ, hết giờ, đóng phòng khi một máy mất mạng, xét đáp án muộn, duyệt, ẩn, khôi phục.
+- Chưa thử: iPhone thật, rút nguồn thật, Windows.
+
 ## Snapshot 2026-11-08
 
 | Phase | State | Note |

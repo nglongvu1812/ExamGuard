@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -108,11 +109,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     last_tick = now
                     if just_woke_up or ticks % PRESENCE_FLUSH_TICKS == 0:
                         with session_factory() as db:
-                            for ex_id in mark_alive_or_interrupted(db, now=now, startup=False):
+                            interrupted = await run_in_threadpool(
+                                mark_alive_or_interrupted, db, now=now, startup=False
+                            )
+                            for ex_id in interrupted:
                                 exam = db.get(Exam, ex_id)
                                 if exam is not None:
                                     await broadcast_exam_transition(app, db, exam)
-                            flush_presence(db)
+                            await run_in_threadpool(flush_presence, db)
                     with session_factory() as db:
                         running_ids = (
                             db.execute(select(Exam.id).where(Exam.status == "RUNNING"))
@@ -121,9 +125,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         )
                     for ex_id in running_ids:
                         with session_factory() as db:
-                            changed = evaluate_room_presence(db, exam_id=ex_id)
+                            changed = await run_in_threadpool(evaluate_room_presence, db, exam_id=ex_id)
                             if changed:
-                                snap = get_room_monitoring_snapshot(db, exam_id=ex_id)
+                                snap = await run_in_threadpool(get_room_monitoring_snapshot, db, exam_id=ex_id)
                                 await app.state.ws_manager.broadcast_teacher_snapshot(ex_id, snap)
                 except Exception:
                     logger.exception("Presence sweeper iteration error")
@@ -135,10 +139,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             stop_event.set()
             sweeper_task.cancel()
+            app.state.ws_manager.cancel_refreshes()
             with contextlib.suppress(asyncio.CancelledError):
                 await sweeper_task
             with session_factory() as db:
-                flush_presence(db)
+                await run_in_threadpool(flush_presence, db)
             engine.dispose()
             logger.info("ExamGuard backend stopped cleanly")
 

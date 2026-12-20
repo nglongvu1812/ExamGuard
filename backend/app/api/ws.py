@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Any
@@ -18,8 +19,11 @@ from app.services.monitoring_service import (
     record_student_heartbeat,
 )
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, WebSocketException, status
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy.orm import Session, sessionmaker
 
 router = APIRouter(tags=["websocket"])
+logger = logging.getLogger("examguard.ws")
 
 
 class RoomConnectionManager:
@@ -31,6 +35,7 @@ class RoomConnectionManager:
         self._student_sockets: dict[str, dict[str, set[WebSocket]]] = defaultdict(
             lambda: defaultdict(set)
         )
+        self._snapshots_due: dict[str, asyncio.Task[None]] = {}
 
     async def connect_teacher(self, exam_id: str, ws: WebSocket) -> None:
         async with self._lock:
@@ -70,6 +75,30 @@ class RoomConnectionManager:
             async with self._lock:
                 for ws in stale:
                     self._teacher_sockets[exam_id].discard(ws)
+
+    def refresh_teacher_soon(self, session_factory: sessionmaker[Session], exam_id: str) -> None:
+        """Refresh the teacher's screen shortly, once for a burst of students, without making them wait."""
+        if exam_id not in self._snapshots_due:
+            self._snapshots_due[exam_id] = asyncio.create_task(self._refresh_teacher(session_factory, exam_id))
+
+    async def _refresh_teacher(self, session_factory: sessionmaker[Session], exam_id: str) -> None:
+        try:
+            await asyncio.sleep(0.3)
+        finally:
+            # Anything that happens from here on needs another refresh
+            self._snapshots_due.pop(exam_id, None)
+        if not self._teacher_sockets.get(exam_id):
+            return
+        try:
+            with session_factory() as db:
+                snapshot = await run_in_threadpool(get_room_monitoring_snapshot, db, exam_id=exam_id)
+            await self.broadcast_teacher_snapshot(exam_id, snapshot)
+        except Exception:
+            logger.exception("Could not refresh the teacher's screen")
+
+    def cancel_refreshes(self) -> None:
+        for task in list(self._snapshots_due.values()):
+            task.cancel()
 
     async def send_to_attempt(self, exam_id: str, attempt_id: str, payload: dict[str, Any]) -> None:
         async with self._lock:
@@ -149,7 +178,7 @@ async def room_websocket(websocket: WebSocket, exam_id: str) -> None:
             exam = db.get(Exam, exam_id)
             if exam is None:
                 raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason="Không tìm thấy kỳ thi.")
-            snapshot = get_room_monitoring_snapshot(db, exam_id=exam_id)
+            snapshot = await run_in_threadpool(get_room_monitoring_snapshot, db, exam_id=exam_id)
 
         await websocket.accept()
         await ws_manager.connect_teacher(exam_id, websocket)
@@ -174,7 +203,7 @@ async def room_websocket(websocket: WebSocket, exam_id: str) -> None:
                     )
                 elif msg.get("type") == "request_snapshot":
                     with session_factory() as db:
-                        snap = get_room_monitoring_snapshot(db, exam_id=exam_id)
+                        snap = await run_in_threadpool(get_room_monitoring_snapshot, db, exam_id=exam_id)
                     await websocket.send_json({"type": "room_snapshot", "snapshot": snap})
         except WebSocketDisconnect:
             pass
@@ -249,17 +278,13 @@ async def room_websocket(websocket: WebSocket, exam_id: str) -> None:
                 elif mtype == "heartbeat":
                     try:
                         with session_factory() as db:
-                            ack = record_student_heartbeat(
+                            ack = await run_in_threadpool(
+                                record_student_heartbeat,
                                 db, attempt_id=attempt_id, student=principal
                             )
-                            room_snap: dict[str, Any] | None = (
-                                get_room_monitoring_snapshot(db, exam_id=exam_id)
-                                if ack["state_changed"]
-                                else None
-                            )
                         await websocket.send_json({"type": "heartbeat_ack", **ack})
-                        if room_snap is not None:
-                            await ws_manager.broadcast_teacher_snapshot(exam_id, room_snap)
+                        if ack["state_changed"]:
+                            ws_manager.refresh_teacher_soon(session_factory, exam_id)
                     except HTTPException as exc:
                         await websocket.send_json(
                             {"type": "auth_error", "detail": str(exc.detail)}
@@ -271,14 +296,14 @@ async def room_websocket(websocket: WebSocket, exam_id: str) -> None:
                     details = msg.get("details") if isinstance(msg.get("details"), dict) else {}
                     try:
                         with session_factory() as db:
-                            ev = record_student_client_event(
+                            ev = await run_in_threadpool(
+                                record_student_client_event,
                                 db,
                                 attempt_id=attempt_id,
                                 student=principal,
                                 event_type=ev_name,
                                 details=details,
                             )
-                            snap = get_room_monitoring_snapshot(db, exam_id=exam_id)
                         await websocket.send_json(
                             {
                                 "type": "event_ack",
@@ -287,7 +312,7 @@ async def room_websocket(websocket: WebSocket, exam_id: str) -> None:
                                 "server_time_utc": ev.server_time.isoformat(),
                             }
                         )
-                        await ws_manager.broadcast_teacher_snapshot(exam_id, snap)
+                        ws_manager.refresh_teacher_soon(session_factory, exam_id)
                     except HTTPException as exc:
                         await websocket.send_json(
                             {"type": "error", "detail": str(exc.detail)}

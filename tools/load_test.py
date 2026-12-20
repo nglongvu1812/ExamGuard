@@ -2,6 +2,8 @@
 
 Usage:
     backend\\.venv\\Scripts\\python.exe tools/load_test.py --clients 45 --questions 20 --rounds 3
+
+Every answer the server acknowledged is checked against the database file after the server has stopped.
 """
 
 from __future__ import annotations
@@ -13,11 +15,13 @@ import json
 import math
 import os
 import random
+import sqlite3
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -40,8 +44,8 @@ def _percentile(sorted_vals: list[float], pct: float) -> float:
     return round(sorted_vals[lo] * (1.0 - frac) + sorted_vals[hi] * frac, 2)
 
 
-def _get_process_rss_mb(pid: int) -> float | None:
-    """Read real OS Working Set RSS of server process cleanly on Windows/POSIX."""
+def _windows_peak_rss_mb(pid: int) -> float | None:
+    """Peak working set of a running process; only Windows reports it this way."""
     if sys.platform == "win32":
         import ctypes
         from ctypes import wintypes
@@ -75,12 +79,52 @@ def _get_process_rss_mb(pid: int) -> float | None:
     return None
 
 
+def _posix_peak_rss_mb() -> float | None:
+    """Peak memory of the server, readable only once it has exited. It is the only child of this process."""
+    if sys.platform == "win32":
+        return None
+    import resource
+
+    peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    return round(peak / (1024 * 1024 if sys.platform == "darwin" else 1024), 2)
+
+
+def _missing_acks(db_path: Path, acks: list[dict[str, Any]]) -> int:
+    """Count acknowledged answers that the stopped server's database does not hold exactly as acknowledged."""
+    with closing(sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True)) as db:
+        stored = {
+            (attempt, key): (question, json.loads(options), revision)
+            for attempt, key, question, options, revision in db.execute(
+                "SELECT attempt_id, idempotency_key, question_version_id, selected_option_ids_json, revision"
+                " FROM answer_revisions"
+            )
+        }
+        submitted = {
+            attempt: json.loads(snapshot)
+            for attempt, snapshot in db.execute("SELECT attempt_id, answer_snapshot_json FROM submissions")
+        }
+    missing = 0
+    final: dict[tuple[str, str], dict[str, Any]] = {}
+    for ack in acks:
+        if stored.get((ack["attempt"], ack["key"])) != (ack["question"], ack["options"], ack["revision"]):
+            missing += 1
+        latest = final.setdefault((ack["attempt"], ack["question"]), ack)
+        if ack["revision"] > latest["revision"]:
+            final[(ack["attempt"], ack["question"])] = ack
+    for (attempt, question), ack in final.items():
+        if submitted.get(attempt, {}).get(question) != ack["options"]:
+            missing += 1
+    return missing
+
+
 async def _drive_load_clients(
     *,
     base_url: str,
     clients: int,
     questions: int,
     rounds: int,
+    think_s: float,
+    acks: list[dict[str, Any]],
     server_log_path: Path | None = None,
 ) -> dict[str, Any]:
     async with httpx.AsyncClient(base_url=base_url, timeout=20.0) as http:
@@ -181,7 +225,14 @@ async def _drive_load_clients(
         errors = 0
         student_sessions: list[dict[str, str]] = []
 
+        # The server limits join attempts per address. Real phones each have their own; these clients share one.
+        join_slots = asyncio.Semaphore(10)
+
         async def _join_one(idx: int) -> None:
+            async with join_slots:
+                await _join(idx)
+
+        async def _join(idx: int) -> None:
             nonlocal errors
             code = f"HS{idx:03d}"
             t0 = time.perf_counter()
@@ -224,6 +275,7 @@ async def _drive_load_clients(
             rng = random.Random(1000 + s_idx)
 
             for rnd in range(1, rounds + 1):
+                await asyncio.sleep(rng.uniform(0, 2 * think_s))
                 q_pick = qs[rnd % len(qs)]
                 opt_pick = rng.choice(q_pick["options"])["option_id"]
                 t0 = time.perf_counter()
@@ -241,6 +293,15 @@ async def _drive_load_clients(
                     errors += 1
                 else:
                     last_ack[q_pick["question_version_id"]] = [opt_pick]
+                    acks.append(
+                        {
+                            "attempt": att_id,
+                            "key": f"load-{s_idx}-r{rnd}",
+                            "question": q_pick["question_version_id"],
+                            "options": [opt_pick],
+                            "revision": r_sv.json()["server_revision"],
+                        }
+                    )
 
                 t_h = time.perf_counter()
                 r_hb = await http.post(f"/api/v1/attempts/{att_id}/heartbeat", headers=s_hdrs)
@@ -290,6 +351,7 @@ async def _drive_load_clients(
         "clients": clients,
         "questions": questions,
         "save_rounds_per_client": rounds,
+        "think_s": think_s,
         "total_answer_saves": len(save_latencies),
         "total_heartbeats": len(hb_latencies),
         "total_submits": len(submit_latencies),
@@ -305,7 +367,7 @@ async def _drive_load_clients(
     }
 
 
-def run_benchmark(clients: int, questions: int, rounds: int) -> dict[str, Any]:
+def run_benchmark(clients: int, questions: int, rounds: int, think_s: float = 0.0) -> dict[str, Any]:
     if str(ROOT_DIR) not in sys.path:
         sys.path.insert(0, str(ROOT_DIR))
     if str(BACKEND_DIR) not in sys.path:
@@ -343,6 +405,7 @@ def run_benchmark(clients: int, questions: int, rounds: int) -> dict[str, Any]:
                 stderr=subprocess.STDOUT,
                 text=True,
             )
+        acks: list[dict[str, Any]] = []
         try:
             result = asyncio.run(
                 _drive_load_clients(
@@ -350,17 +413,23 @@ def run_benchmark(clients: int, questions: int, rounds: int) -> dict[str, Any]:
                     clients=clients,
                     questions=questions,
                     rounds=rounds,
+                    think_s=think_s,
+                    acks=acks,
                     server_log_path=server_log_path,
                 )
             )
-            result["peak_server_rss_mb"] = _get_process_rss_mb(proc.pid)
-            return result
+            peak_mb = _windows_peak_rss_mb(proc.pid)
         finally:
             proc.terminate()
             try:
                 proc.wait(timeout=8)
             except subprocess.TimeoutExpired:
                 proc.kill()
+                proc.wait()
+        result["peak_server_rss_mb"] = peak_mb or _posix_peak_rss_mb()
+        result["acks_checked"] = len(acks)
+        result["acks_missing"] = _missing_acks(data_dir / "examguard.db", acks)
+        return result
 
 
 def main() -> int:
@@ -368,13 +437,13 @@ def main() -> int:
     parser.add_argument("--clients", type=int, default=45)
     parser.add_argument("--questions", type=int, default=20)
     parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--think-s", type=float, default=0.0, help="average pause between answers; 0 = none")
     args = parser.parse_args()
 
-    result = run_benchmark(args.clients, args.questions, args.rounds)
+    result = run_benchmark(args.clients, args.questions, args.rounds, args.think_s)
     print("LOAD_BENCHMARK=" + json.dumps(result, ensure_ascii=False))
-    if result["lost_or_mismatched_acks"] != 0 or result["submitted_in_db"] != args.clients:
-        return 1
-    return 0
+    lost = result["acks_missing"] + result["lost_or_mismatched_acks"]
+    return 1 if lost or result["submitted_in_db"] != args.clients else 0
 
 
 if __name__ == "__main__":

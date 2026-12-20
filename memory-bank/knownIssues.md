@@ -1,5 +1,15 @@
 # Known Issues / Assumptions
 
+## v0.2 đợt 1 (2026-12-21)
+
+- Chưa thử iPhone thật, rút nguồn laptop thật, Windows. Kiểm thử mới giết tiến trình, chưa mô phỏng mất điện.
+- Trên Windows chưa kiểm tra việc mở lại đúng cổng sau khi tắt ngang.
+- Khi 45 máy gửi liên tục không nghỉ, p95 có lượt vượt 1 giây trên ổ SSD SATA của máy đo, vì ổ đĩa có lúc ghi chậm 70–360 ms. Không mất đáp án.
+- Bộ chống dò mã đếm theo địa chỉ IP (10 lần/60 giây). Nếu router làm mọi điện thoại mang chung một IP, hơn 10 em vào cùng lúc sẽ bị báo "Thử sai quá nhiều lần". Đợt 3 đổi cách vào phòng, cần xử lý luôn.
+- Laptop vừa thức dậy còn tối đa khoảng 2 giây trước khi buổi thi tự dừng.
+- Bản sao lưu tự động chưa có giới hạn số lượng: mỗi buổi thi thêm hai bản.
+- Màn hình "đã nộp" của học sinh còn hiện giờ dạng UTC thô; sửa ở đợt 4.
+
 ## Giới hạn kỹ thuật & Ràng buộc hiện tại (Cập nhật sau P6)
 
 - Chưa có dữ liệu chạy thực nghiệm ngoài lớp học trên nhiều điện thoại vật lý (`EG-008`, `EG-407`, `EG-711` giữ trạng thái `REVIEW`) và chưa quét thử ảnh chụp camera điện thoại ngoài đời thực với phiếu OMR in giấy (mới kiểm thử trên phiếu sinh trực tiếp kết hợp biến dạng nghiêng -6°/+5.5°, giảm sáng, tô đúp, nét nhạt và cắt mất góc).

@@ -23,6 +23,7 @@ from app.services.monitoring_service import (
     update_exam_policy,
 )
 from fastapi import APIRouter, Depends, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -107,7 +108,8 @@ async def post_lock_attempt(
     teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    attempt, incident = lock_attempt_for_review(
+    attempt, incident = await run_in_threadpool(
+        lock_attempt_for_review,
         db,
         exam_id=exam_id,
         attempt_id=attempt_id,
@@ -127,7 +129,7 @@ async def post_lock_attempt(
                 "incident_reason": incident.summary,
             },
         )
-        snap = get_room_monitoring_snapshot(db, exam_id=exam_id)
+        snap = await run_in_threadpool(get_room_monitoring_snapshot, db, exam_id=exam_id)
         await ws_manager.broadcast_teacher_snapshot(exam_id, snap)
     return {
         "attempt_id": attempt.id,
@@ -145,7 +147,8 @@ async def post_resolve_attempt_incident(
     teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    res = resolve_attempt_incident(
+    res = await run_in_threadpool(
+        resolve_attempt_incident,
         db,
         exam_id=exam_id,
         attempt_id=attempt_id,
@@ -161,7 +164,7 @@ async def post_resolve_attempt_incident(
             attempt_id,
             {"type": "attempt_update", **res},
         )
-        snap = get_room_monitoring_snapshot(db, exam_id=exam_id)
+        snap = await run_in_threadpool(get_room_monitoring_snapshot, db, exam_id=exam_id)
         await ws_manager.broadcast_teacher_snapshot(exam_id, snap)
     return res
 
@@ -176,12 +179,11 @@ async def post_student_heartbeat(
     student: StudentPrincipal = Depends(require_student),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    ack = record_student_heartbeat(db, attempt_id=attempt_id, student=student)
+    ack = await run_in_threadpool(record_student_heartbeat, db, attempt_id=attempt_id, student=student)
     if ack.get("state_changed"):
         ws_manager = getattr(request.app.state, "ws_manager", None)
         if ws_manager is not None:
-            snap = get_room_monitoring_snapshot(db, exam_id=student.exam_id)
-            await ws_manager.broadcast_teacher_snapshot(student.exam_id, snap)
+            ws_manager.refresh_teacher_soon(request.app.state.session_factory, student.exam_id)
     return ack
 
 
@@ -193,7 +195,8 @@ async def post_student_event(
     student: StudentPrincipal = Depends(require_student),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
-    ev = record_student_client_event(
+    ev = await run_in_threadpool(
+        record_student_client_event,
         db,
         attempt_id=attempt_id,
         student=student,
@@ -202,8 +205,7 @@ async def post_student_event(
     )
     ws_manager = getattr(request.app.state, "ws_manager", None)
     if ws_manager is not None:
-        snap = get_room_monitoring_snapshot(db, exam_id=student.exam_id)
-        await ws_manager.broadcast_teacher_snapshot(student.exam_id, snap)
+        ws_manager.refresh_teacher_soon(request.app.state.session_factory, student.exam_id)
     return {
         "event_id": ev.id,
         "event_type": ev.event_type,

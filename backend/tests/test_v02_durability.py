@@ -112,6 +112,25 @@ def test_reconnect_is_written_immediately(room: Room) -> None:
         assert att.reconnect_count == 1
 
 
+def test_a_whole_class_at_once_never_waits_for_a_database_connection(room: Room) -> None:
+    """Some handlers query on the event loop. If that waits for a connection, the requests holding them
+    cannot finish either, and the whole server stands still."""
+    open_sessions = [room.db() for _ in range(60)]
+    done = threading.Event()
+
+    def use_them_all() -> None:
+        for db in open_sessions:
+            db.execute(text("SELECT 1"))
+        done.set()
+
+    threading.Thread(target=use_them_all, daemon=True).start()
+    try:
+        assert done.wait(5)
+    finally:
+        for db in open_sessions:
+            db.close()
+
+
 def test_restart_right_after_a_crash_keeps_the_port_students_are_using():
     """Phones keep calling the old address; connections left over from the crash must not move the server."""
     with socket.create_server(("127.0.0.1", 0)) as server:
