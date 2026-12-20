@@ -25,6 +25,7 @@ import {
 } from "../../api/client";
 import { RichContentBlocks } from "../../components/RichContentBlocks";
 import { StatusBadge } from "../../components/StatusBadge";
+import { LateAnswersPanel } from "./LateAnswersPanel";
 
 function triggerBrowserDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -43,6 +44,7 @@ export function ResultsAuditPage() {
 
   const [exams, setExams] = useState<ExamDetailDTO[]>([]);
   const [selectedExamId, setSelectedExamId] = useState<string>(initialExamId);
+  const [showArchived, setShowArchived] = useState(false);
   const [overview, setOverview] = useState<TeacherResultsOverviewDTO | null>(null);
   const [auditReport, setAuditReport] = useState<AuditVerifyResponse | null>(null);
 
@@ -60,7 +62,7 @@ export function ResultsAuditPage() {
 
   const loadExamsList = useCallback(async () => {
     try {
-      const list = await examApi.listExams();
+      const list = await examApi.listExams(showArchived);
       setExams(list);
       if (!selectedExamId && list.length > 0) {
         const closedOrHigher =
@@ -72,7 +74,7 @@ export function ResultsAuditPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không tải được danh sách kỳ thi.");
     }
-  }, [selectedExamId]);
+  }, [selectedExamId, showArchived]);
 
   const loadExamOverview = useCallback(async (examId: string) => {
     if (!examId) return;
@@ -163,6 +165,45 @@ export function ResultsAuditPage() {
       await loadAuditVerification();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể duyệt kết quả.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDecideLate = async (attemptId: string, accept: boolean, reason: string) => {
+    try {
+      setBusy(true);
+      setError(null);
+      await resultsApi.decideLateAnswers(selectedExamId, attemptId, accept, reason);
+      setNotice(
+        accept
+          ? "Đã nhận đáp án đến muộn và chấm lại bài của em này. Bài nộp gốc vẫn được giữ nguyên."
+          : "Đã ghi nhận: không tính đáp án đến muộn của em này."
+      );
+      await loadExamOverview(selectedExamId);
+      await loadAuditVerification();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Chưa lưu được quyết định.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSetArchived = async (archived: boolean) => {
+    try {
+      setBusy(true);
+      setError(null);
+      if (archived) await examApi.archiveExam(selectedExamId);
+      else await examApi.restoreExam(selectedExamId);
+      setNotice(archived ? "Đã ẩn buổi thi. Bài làm vẫn còn nguyên." : "Đã khôi phục buổi thi.");
+      if (archived && !showArchived) {
+        setOverview(null);
+        setSelectedExamId("");
+      } else {
+        await loadExamsList();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Chưa đổi được trạng thái hiển thị.");
     } finally {
       setBusy(false);
     }
@@ -264,6 +305,8 @@ export function ResultsAuditPage() {
   };
 
   const examInfo = overview?.exam;
+  const selectedExam = exams.find((ex) => ex.exam_id === selectedExamId);
+  const pendingLate = examInfo?.pending_late_count ?? 0;
   const stats = overview?.stats;
   const canGradeOrReview = examInfo?.status === "CLOSED";
   const canRegrade = examInfo ? ["CLOSED", "REVIEWED", "PUBLISHED"].includes(examInfo.status) : false;
@@ -296,10 +339,29 @@ export function ResultsAuditPage() {
               exams.map((ex) => (
                 <option key={ex.exam_id} value={ex.exam_id}>
                   [{ex.room_code}] {ex.title} — {ex.status}
+                  {ex.archived_at ? " (đã ẩn)" : ""}
                 </option>
               ))
             )}
           </select>
+          <label className="flex items-center gap-1.5 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              checked={showArchived}
+              onChange={(e) => setShowArchived(e.target.checked)}
+            />
+            <span>Hiện buổi thi đã ẩn</span>
+          </label>
+          {selectedExam && !["WAITING", "RUNNING"].includes(selectedExam.status) ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleSetArchived(selectedExam.archived_at === null)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
+            >
+              {selectedExam.archived_at ? "Khôi phục" : "Ẩn buổi thi"}
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -368,7 +430,7 @@ export function ResultsAuditPage() {
                     </button>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || pendingLate > 0}
                       onClick={() => void handleReviewConfirm()}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A5F] px-4 py-2 text-xs font-semibold text-white hover:bg-[#162C49] disabled:opacity-50"
                     >
@@ -417,6 +479,12 @@ export function ResultsAuditPage() {
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                 Phòng thi hiện ở trạng thái <strong>{examInfo.status}</strong>. Vui lòng đóng phòng thu bài trước khi chấm điểm và công bố để đảm bảo không lộ đáp án sớm.
               </div>
+            ) : null}
+
+            {pendingLate > 0 ? (
+              <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                {`Còn đáp án đến muộn của ${pendingLate} em chưa xử lý. Thầy/cô xem ở bên dưới rồi mới duyệt được kết quả.`}
+              </p>
             ) : null}
 
             {examInfo.unresolved_attempts > 0 ? (
@@ -526,6 +594,12 @@ export function ResultsAuditPage() {
               </form>
             ) : null}
           </section>
+
+          <LateAnswersPanel
+            overview={overview}
+            busy={busy}
+            onDecide={(attemptId, accept, reason) => void handleDecideLate(attemptId, accept, reason)}
+          />
 
           {/* Statistical Summary Cards */}
           <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">

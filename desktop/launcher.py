@@ -69,10 +69,23 @@ def _ensure_backend_on_path(paths: BundlePaths | None = None) -> BundlePaths:
     return resolved
 
 
+def _something_listens_on(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.settimeout(0.5)
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
 def find_available_port(preferred_port: int = 8000, host: str = "0.0.0.0") -> int:
     """Return preferred_port if free, otherwise bind port 0 to get an available ephemeral port."""
     for candidate in (preferred_port, 0):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            if os.name == "posix":
+                # Connections left over from a crash must not push the restarted server to a new port: every
+                # phone would lose it. This flag also allows sharing a port in use, so ask first whether it is.
+                # Windows does not need it: there the plain bind already succeeds after a crash.
+                if candidate and _something_listens_on(candidate):
+                    continue
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 sock.bind((host, candidate))
                 return int(sock.getsockname()[1])

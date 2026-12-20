@@ -70,7 +70,7 @@ def test_overview_lists_pending_late_answers(room: Room) -> None:
     question = s.questions[0]
     assert item["selected_option_ids"] == [question["options"][_option(question, correct=True)]["option_id"]]
     assert item["previous_option_ids"] == [question["options"][_option(question, correct=False)]["option_id"]]
-    assert item["received_at"]
+    assert item["received_at"].endswith("+00:00")  # browsers read a time without a zone as local
 
 
 def test_accept_creates_new_score_version(room: Room) -> None:

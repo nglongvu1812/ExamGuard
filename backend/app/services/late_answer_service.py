@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from app.db.models import (
@@ -128,7 +128,7 @@ def late_answer_groups(
                         "previous_option_ids": previous.get(row.question_version_id, []),
                         "selected_option_ids": json.loads(row.selected_option_ids_json),
                         "client_timestamp": row.client_timestamp,
-                        "received_at": row.received_at.isoformat(),
+                        "received_at": row.received_at.replace(tzinfo=UTC).isoformat(),
                     }
                     for row in rows
                 ],

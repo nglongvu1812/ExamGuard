@@ -264,6 +264,7 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
       title: "Kiểm tra Vật lý",
       status: "RUNNING",
       is_paused: false,
+      interruption: null,
       remaining_s: 650,
       question_count: 5,
       server_time_utc: "2026-11-08T12:00:00Z",
@@ -277,6 +278,8 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
         disconnected_count: 1,
         locked_count: 1,
         open_incidents_count: 1,
+        time_up_unsubmitted_count: 0,
+        extra_time_running_count: 0,
       },
       open_incidents: [
         {
@@ -424,6 +427,9 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
         start_at: "2026-11-08T10:00:00Z",
         deadline_at: "2026-11-08T10:15:00Z",
         closed_at: "2026-11-08T10:15:00Z",
+        archived_at: null,
+        interruption: null,
+        backup_warning: null,
         policy: { heartbeat_s: 3, suspected_s: 5, disconnect_s: 15, lock_after_s: 30, grace_submit_s: 30 },
       },
     ]);
@@ -439,6 +445,7 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
         reviewed_at: "2026-11-08T10:20:00Z",
         published_at: null,
         unresolved_attempts: 0,
+        pending_late_count: 0,
         question_count: 1,
       },
       stats: {
@@ -484,6 +491,7 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
         },
       ],
       questions: [],
+      late_answers: [],
     });
     vi.spyOn(auditApi, "verifyChain").mockResolvedValue({
       valid: true,
@@ -624,6 +632,9 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
         start_at: null,
         deadline_at: null,
         closed_at: "2026-11-08T10:00:00Z",
+        archived_at: null,
+        interruption: null,
+        backup_warning: null,
         policy: {},
       },
     ]);

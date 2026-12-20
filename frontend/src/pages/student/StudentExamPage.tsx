@@ -89,11 +89,17 @@ export function StudentExamPage({
   const wsRef = useRef<WebSocket | null>(null);
   const backoffAttemptRef = useRef(0);
 
+  const serverClockRef = useRef({ seconds: 0, at: 0 });
+  const setServerRemaining = useCallback((seconds: number) => {
+    serverClockRef.current = { seconds, at: Date.now() };
+    setRemainingS(seconds);
+  }, []);
+
   // Sync canonical state (timer, lock status, answers)
   const syncNow = useCallback(async () => {
     try {
       const sync = await studentExamApi.syncAttempt(studentToken, attemptId);
-      setRemainingS(sync.remaining_s);
+      setServerRemaining(sync.remaining_s);
       setIsPaused(sync.is_paused);
       setServerRev(sync.latest_revision);
       setServerTimeUtc(sync.server_time_utc);
@@ -115,7 +121,7 @@ export function StudentExamPage({
       setWsStatus("disconnected");
       if (err instanceof ApiError) setError(err.message);
     }
-  }, [attemptId, onSubmitted, studentToken]);
+  }, [attemptId, onSubmitted, studentToken, setServerRemaining]);
 
   // Initial load of exam paper if not locked/ended
   useEffect(() => {
@@ -134,7 +140,7 @@ export function StudentExamPage({
         const res = await studentExamApi.getPaper(studentToken);
         if (cancelled) return;
         setPaper(res);
-        setRemainingS(res.remaining_s);
+        setServerRemaining(res.remaining_s);
         setIsPaused(res.is_paused);
         setAttemptState(res.attempt_state);
         setServerRev(res.latest_revision);
@@ -214,7 +220,7 @@ export function StudentExamPage({
         try {
           const msg = JSON.parse(String(ev.data)) as Record<string, unknown>;
           if (msg.type === "welcome" || msg.type === "heartbeat_ack" || msg.type === "attempt_update") {
-            if (typeof msg.remaining_s === "number") setRemainingS(msg.remaining_s);
+            if (typeof msg.remaining_s === "number") setServerRemaining(msg.remaining_s);
             if (typeof msg.is_paused === "boolean") setIsPaused(msg.is_paused);
             if (typeof msg.server_time_utc === "string") setServerTimeUtc(msg.server_time_utc);
             if (typeof msg.attempt_state === "string") setAttemptState(msg.attempt_state);
@@ -270,7 +276,7 @@ export function StudentExamPage({
         wsRef.current = null;
       }
     };
-  }, [heartbeatS, resolvedExamId, studentToken, submittedInfo, syncNow]);
+  }, [heartbeatS, resolvedExamId, studentToken, submittedInfo, syncNow, setServerRemaining]);
 
   // Capture non-punitive browser telemetry signals: visibilitychange, pagehide, network offline
   const emitClientSignal = useCallback(
@@ -349,11 +355,12 @@ export function StudentExamPage({
     return () => clearInterval(refTimer);
   }, [attemptId, onTokenRefreshed, studentToken, submittedInfo]);
 
-  // Smooth local 1s countdown between authoritative server syncs
+  // Count from when the server last told us, not one per tick: phones slow or stop timers in the background
   useEffect(() => {
     if (isPaused || submittedInfo || !paper || attemptState !== "ACTIVE") return;
     const t = setInterval(() => {
-      setRemainingS((prev) => Math.max(0, prev - 1));
+      const { seconds, at } = serverClockRef.current;
+      setRemainingS(Math.max(0, seconds - Math.max(0, Math.floor((Date.now() - at) / 1000))));
     }, 1000);
     return () => clearInterval(t);
   }, [attemptState, isPaused, paper, submittedInfo]);

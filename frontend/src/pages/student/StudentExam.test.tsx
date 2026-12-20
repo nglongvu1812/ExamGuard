@@ -257,6 +257,16 @@ describe("màn hình làm bài", () => {
     expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument();
   });
 
+  it("đồng hồ vẫn đúng sau khi điện thoại ngủ lúc mất mạng", async () => {
+    await openExam();
+    vi.mocked(studentExamApi.syncAttempt).mockRejectedValue(offline());
+    vi.mocked(roomApi.getMyAttempt).mockRejectedValue(offline());
+    // Three minutes pass without a single timer running
+    vi.setSystemTime(Date.now() + 180_000);
+    await pass(1000);
+    expect(screen.getByText("06:59")).toBeInTheDocument();
+  });
+
   it("giữ một kết nối trực tiếp suốt buổi thi", async () => {
     const opened = vi.fn();
     class FakeSocket {

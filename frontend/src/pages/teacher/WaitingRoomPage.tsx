@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   AlertCircle,
+  Archive,
   Award,
   CheckCheck,
   Clock,
@@ -21,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  ApiError,
   ensureTeacherToken,
   examApi,
   monitoringApi,
@@ -36,6 +38,7 @@ import {
   type RoomSummaryDTO,
 } from "../../api/client";
 import { StatusBadge } from "../../components/StatusBadge";
+import { isClassTimeUp, RoomAlerts } from "./RoomAlerts";
 
 function formatClock(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -78,7 +81,9 @@ export function WaitingRoomPage() {
   const [extendMinutes, setExtendMinutes] = useState(5);
 
   const [error, setError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [backupWarning, setBackupWarning] = useState<string | null>(null);
 
   const loadBase = useCallback(async () => {
     try {
@@ -145,8 +150,11 @@ export function WaitingRoomPage() {
       setLivePolicy(snap.policy);
       const updated = roomList.find((r) => r.exam_id === examId);
       if (updated) setActiveRoom(updated);
+      setRefreshError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không tải được dữ liệu giám sát phòng thi.");
+      setRefreshError(
+        err instanceof ApiError ? err.message : "Chưa kết nối được với máy chủ. Trang này đang tự thử lại."
+      );
     }
   }, []);
 
@@ -155,15 +163,19 @@ export function WaitingRoomPage() {
   }, [loadBase]);
 
   // Real-time WebSocket stream + 3s HTTP fallback polling + auto-load invites for WAITING rooms
+  // Depend on the id and status only: activeRoom is a new object after every refresh, and depending on it
+  // would refresh again at once, without end.
+  const activeExamId = activeRoom?.exam_id;
+  const activeStatus = activeRoom?.status;
   useEffect(() => {
-    if (!activeRoom) return;
+    if (!activeExamId) return;
 
-    if (activeRoom.status === "WAITING") {
-      void roomApi.getRoomInvites(activeRoom.exam_id).then(setInvites).catch(() => {});
+    if (activeStatus === "WAITING") {
+      void roomApi.getRoomInvites(activeExamId).then(setInvites).catch(() => {});
     }
 
-    void loadMonitoringSnapshot(activeRoom.exam_id);
-    const pollTimer = setInterval(() => void loadMonitoringSnapshot(activeRoom.exam_id), 3000);
+    void loadMonitoringSnapshot(activeExamId);
+    const pollTimer = setInterval(() => void loadMonitoringSnapshot(activeExamId), 3000);
 
     let ws: WebSocket | null = null;
     let cancelled = false;
@@ -175,7 +187,7 @@ export function WaitingRoomPage() {
         if (cancelled) return;
         const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
         ws = new WebSocket(
-          `${proto}//${window.location.host}/ws/v1/room/${encodeURIComponent(activeRoom.exam_id)}?token=${encodeURIComponent(token)}`
+          `${proto}//${window.location.host}/ws/v1/room/${encodeURIComponent(activeExamId)}?token=${encodeURIComponent(token)}`
         );
         ws.onopen = () => {
           if (!cancelled) setWsLive(true);
@@ -212,7 +224,7 @@ export function WaitingRoomPage() {
       if (ws) ws.close();
       setWsLive(false);
     };
-  }, [activeRoom, loadMonitoringSnapshot]);
+  }, [activeExamId, activeStatus, loadMonitoringSnapshot]);
 
   const toggleQuestion = (versionId: string) => {
     setSelectedQIds((prev) =>
@@ -278,7 +290,8 @@ export function WaitingRoomPage() {
     }
     try {
       setError(null);
-      await examApi.startExam(activeRoom.exam_id);
+      const started = await examApi.startExam(activeRoom.exam_id);
+      setBackupWarning(started.backup_warning);
       setNotice(`Phòng ${activeRoom.room_code} ĐÃ BẮT ĐẦU! Đồng hồ máy chủ đang đếm ngược.`);
       await loadMonitoringSnapshot(activeRoom.exam_id);
     } catch (err) {
@@ -299,11 +312,15 @@ export function WaitingRoomPage() {
     }
   };
 
-  const handleResumeExam = async () => {
+  const handleResumeExam = async (compensate = true) => {
     if (!activeRoom) return;
     try {
-      await examApi.resumeExam(activeRoom.exam_id);
-      setNotice("Đã tiếp tục bài thi và cộng bù thời gian tạm dừng.");
+      await examApi.resumeExam(activeRoom.exam_id, compensate);
+      setNotice(
+        compensate
+          ? "Đã tiếp tục bài thi và cộng bù thời gian tạm dừng."
+          : "Đã tiếp tục bài thi, không bù thời gian bị gián đoạn."
+      );
       await loadMonitoringSnapshot(activeRoom.exam_id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể tiếp tục.");
@@ -320,7 +337,8 @@ export function WaitingRoomPage() {
       return;
     }
     try {
-      await examApi.closeExam(activeRoom.exam_id, "Giáo viên kết thúc thu bài");
+      const closed = await examApi.closeExam(activeRoom.exam_id, "Giáo viên kết thúc thu bài");
+      setBackupWarning(closed.backup_warning);
       setNotice(`Phòng ${activeRoom.room_code} đã ĐÓNG và niêm phong toàn bộ bài nộp.`);
       await loadMonitoringSnapshot(activeRoom.exam_id);
     } catch (err) {
@@ -352,7 +370,7 @@ export function WaitingRoomPage() {
     if (!activeRoom) return;
     if (
       !window.confirm(
-        `XÁC NHẬN XÓA VĨNH VIỄN phòng thi ${activeRoom.room_code}?\n\nToàn bộ dữ liệu của phòng này sẽ bị xóa hoàn toàn khỏi máy chủ.`
+        `Xóa phòng thi ${activeRoom.room_code}? Chưa có học sinh nào vào phòng này. Không thể hoàn tác.`
       )
     ) {
       return;
@@ -360,13 +378,29 @@ export function WaitingRoomPage() {
     try {
       setError(null);
       await examApi.deleteExam(activeRoom.exam_id);
-      setNotice(`Đã xóa vĩnh viễn phòng ${activeRoom.room_code}.`);
+      setNotice(`Đã xóa phòng ${activeRoom.room_code}.`);
       setActiveRoom(null);
       setSnapshot(null);
       setInvites([]);
       await loadBase();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể xóa phòng thi.");
+    }
+  };
+
+  const handleArchiveExam = async () => {
+    if (!activeRoom) return;
+    try {
+      setError(null);
+      await examApi.archiveExam(activeRoom.exam_id);
+      setNotice(
+        `Đã ẩn buổi thi ${activeRoom.room_code}. Bài làm vẫn còn nguyên; thầy/cô khôi phục được ở trang kết quả.`
+      );
+      setActiveRoom(null);
+      setSnapshot(null);
+      await loadBase();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể ẩn buổi thi.");
     }
   };
 
@@ -479,6 +513,8 @@ export function WaitingRoomPage() {
 
   const rosterEntries = snapshot?.roster ?? [];
   const summary = snapshot?.summary;
+  const roomSnapshot = snapshot && snapshot.exam_id === activeExamId ? snapshot : null;
+  const hasStudents = roomSnapshot?.roster.some((s) => s.attempt_id !== null) ?? null;
 
   return (
     <div className="space-y-6">
@@ -491,6 +527,11 @@ export function WaitingRoomPage() {
         </p>
       </div>
 
+      {refreshError ? (
+        <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          {refreshError}
+        </div>
+      ) : null}
       {error ? (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           {error}
@@ -499,6 +540,12 @@ export function WaitingRoomPage() {
       {notice ? (
         <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
           {notice}
+        </div>
+      ) : null}
+
+      {backupWarning ? (
+        <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          {backupWarning}
         </div>
       ) : null}
 
@@ -661,7 +708,7 @@ export function WaitingRoomPage() {
                 />
               </label>
               <label className="block">
-                <span className="text-slate-600">Tự khóa xác minh (s, 0=tắt)</span>
+                <span className="text-slate-600">Tự khóa khi mất kết nối (0 là tắt)</span>
                 <input
                   type="number"
                   min={0}
@@ -813,31 +860,31 @@ export function WaitingRoomPage() {
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Hủy phòng chờ</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteExam()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
-                    title="Xóa vĩnh viễn phòng thi này khỏi cơ sở dữ liệu"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Xóa phòng thi</span>
-                  </button>
                 </>
               ) : null}
-              {activeRoom.status === "CANCELLED" ? (
+              {hasStudents === false && activeRoom.status !== "RUNNING" ? (
                 <button
                   type="button"
                   onClick={() => void handleDeleteExam()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
-                  title="Xóa vĩnh viễn phòng thi đã hủy này khỏi hệ thống"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Xóa phòng thi</span>
                 </button>
               ) : null}
+              {hasStudents && activeRoom.status !== "RUNNING" && activeRoom.status !== "WAITING" ? (
+                <button
+                  type="button"
+                  onClick={() => void handleArchiveExam()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700"
+                >
+                  <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Ẩn buổi thi</span>
+                </button>
+              ) : null}
               {activeRoom.status === "RUNNING" ? (
                 <>
-                  {activeRoom.is_paused ? (
+                  {roomSnapshot?.interruption ? null : activeRoom.is_paused ? (
                     <button
                       type="button"
                       onClick={() => void handleResumeExam()}
@@ -856,14 +903,16 @@ export function WaitingRoomPage() {
                       <span>Tạm dừng</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => void handleCloseExam()}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-red-700 px-3.5 py-1.5 text-xs font-semibold text-white"
-                  >
-                    <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Đóng phòng thu bài</span>
-                  </button>
+                  {roomSnapshot && isClassTimeUp(roomSnapshot) ? null : (
+                    <button
+                      type="button"
+                      onClick={() => void handleCloseExam()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-red-700 px-3.5 py-1.5 text-xs font-semibold text-white"
+                    >
+                      <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Đóng phòng thu bài</span>
+                    </button>
+                  )}
                 </>
               ) : null}
               {["CLOSED", "REVIEWED", "PUBLISHED"].includes(activeRoom.status) ? (
@@ -875,19 +924,18 @@ export function WaitingRoomPage() {
                     <Award className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Chấm điểm & Công bố</span>
                   </Link>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteExam()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
-                    title="Xóa vĩnh viễn kỳ thi này khỏi hệ thống"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Xóa phòng thi</span>
-                  </button>
                 </>
               ) : null}
             </div>
           </div>
+
+          {roomSnapshot ? (
+            <RoomAlerts
+              snapshot={roomSnapshot}
+              onResume={(compensate) => void handleResumeExam(compensate)}
+              onClose={() => void handleCloseExam()}
+            />
+          ) : null}
 
           {/* T6 Live Stats Strip */}
           {summary ? (
@@ -981,7 +1029,7 @@ export function WaitingRoomPage() {
                   />
                 </label>
                 <label className="block">
-                  <span>Tự khóa (s, 0=tắt)</span>
+                  <span>Tự khóa khi mất kết nối (0 là tắt)</span>
                   <input
                     type="number"
                     min={0}

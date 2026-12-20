@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import socket
 import sys
 import threading
 from datetime import UTC, datetime, timedelta
@@ -9,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from app.db.models import Attempt
 from app.services import monitoring_service
 from app.services.audit_service import record_audit_event, verify_audit_chain
+from desktop.launcher import find_available_port
 from sqlalchemy import event, text
 
 from conftest import Room
@@ -108,3 +110,21 @@ def test_reconnect_is_written_immediately(room: Room) -> None:
         att = db.get(Attempt, s.attempt_id)
         assert att.presence_state == "ACTIVE"
         assert att.reconnect_count == 1
+
+
+def test_restart_right_after_a_crash_keeps_the_port_students_are_using():
+    """Phones keep calling the old address; connections left over from the crash must not move the server."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port = server.getsockname()[1]
+        with socket.create_connection(("127.0.0.1", port)):
+            conn, _ = server.accept()
+            conn.close()  # the server side closes first, as it does when the process dies
+
+    assert find_available_port(port, "127.0.0.1") == port
+
+
+def test_port_taken_by_another_program_is_not_shared():
+    with socket.create_server(("127.0.0.1", 0)) as other:
+        port = other.getsockname()[1]
+        for host in ("127.0.0.1", "0.0.0.0"):
+            assert find_available_port(port, host) != port

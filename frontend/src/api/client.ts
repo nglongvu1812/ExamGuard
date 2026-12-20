@@ -481,6 +481,13 @@ export const questionApi = {
   },
 };
 
+/** The server was off or asleep during the exam; the teacher decides whether to give the time back. */
+export interface InterruptionDTO {
+  from: string;
+  detected_at: string;
+  gap_s: number;
+}
+
 export interface ExamDetailDTO {
   exam_id: string;
   classroom_id: string;
@@ -496,6 +503,9 @@ export interface ExamDetailDTO {
   start_at: string | null;
   deadline_at: string | null;
   closed_at: string | null;
+  archived_at: string | null;
+  interruption: InterruptionDTO | null;
+  backup_warning: string | null;
   policy: Record<string, number>;
 }
 
@@ -580,8 +590,12 @@ export interface SubmitAttemptResponse {
 }
 
 export const examApi = {
-  listExams(): Promise<ExamDetailDTO[]> {
-    return fetchJson<ExamDetailDTO[]>("/api/v1/exams", undefined, "teacher");
+  listExams(includeArchived = false): Promise<ExamDetailDTO[]> {
+    return fetchJson<ExamDetailDTO[]>(
+      `/api/v1/exams${includeArchived ? "?include_archived=true" : ""}`,
+      undefined,
+      "teacher"
+    );
   },
   getActiveExam(): Promise<ExamDetailDTO | null> {
     return fetchJson<ExamDetailDTO | null>("/api/v1/exams/active", undefined, "teacher");
@@ -615,8 +629,21 @@ export const examApi = {
       "teacher"
     );
   },
-  resumeExam(examId: string): Promise<ExamDetailDTO> {
-    return fetchJson<ExamDetailDTO>(`/api/v1/exams/${examId}/resume`, { method: "POST" }, "teacher");
+  resumeExam(examId: string, compensateInterruption = true): Promise<ExamDetailDTO> {
+    return fetchJson<ExamDetailDTO>(
+      `/api/v1/exams/${examId}/resume`,
+      {
+        method: "POST",
+        body: JSON.stringify({ compensate_interruption: compensateInterruption }),
+      },
+      "teacher"
+    );
+  },
+  archiveExam(examId: string): Promise<ExamDetailDTO> {
+    return fetchJson<ExamDetailDTO>(`/api/v1/exams/${examId}/archive`, { method: "POST" }, "teacher");
+  },
+  restoreExam(examId: string): Promise<ExamDetailDTO> {
+    return fetchJson<ExamDetailDTO>(`/api/v1/exams/${examId}/restore`, { method: "POST" }, "teacher");
   },
   closeExam(examId: string, reason: string): Promise<ExamDetailDTO> {
     return fetchJson<ExamDetailDTO>(
@@ -777,6 +804,7 @@ export interface RoomMonitoringSnapshotDTO {
   title: string;
   status: string;
   is_paused: boolean;
+  interruption: InterruptionDTO | null;
   remaining_s: number;
   question_count: number;
   server_time_utc: string;
@@ -790,6 +818,8 @@ export interface RoomMonitoringSnapshotDTO {
     disconnected_count: number;
     locked_count: number;
     open_incidents_count: number;
+    time_up_unsubmitted_count: number;
+    extra_time_running_count: number;
   };
   open_incidents: IncidentDTO[];
   roster: MonitoringRosterEntryDTO[];
@@ -1005,6 +1035,22 @@ export interface ExamQuestionKeyDTO {
   }[];
 }
 
+export interface LateAnswerGroupDTO {
+  attempt_id: string;
+  roster_code: string;
+  full_name: string;
+  decision: "PENDING" | "ACCEPTED" | "REJECTED";
+  decision_reason: string | null;
+  items: {
+    question_version_id: string;
+    position: number;
+    previous_option_ids: string[];
+    selected_option_ids: string[];
+    client_timestamp: string | null;
+    received_at: string;
+  }[];
+}
+
 export interface TeacherResultsOverviewDTO {
   exam: {
     exam_id: string;
@@ -1017,12 +1063,14 @@ export interface TeacherResultsOverviewDTO {
     reviewed_at: string | null;
     published_at: string | null;
     unresolved_attempts: number;
+    pending_late_count: number;
     question_count: number;
   };
   stats: ExamResultsStatsDTO;
   students: TeacherStudentGradeRowDTO[];
   grade_runs: GradeRunSummaryDTO[];
   questions: ExamQuestionKeyDTO[];
+  late_answers: LateAnswerGroupDTO[];
 }
 
 export interface StudentPhucKhaoTraceDTO {
@@ -1208,6 +1256,18 @@ export const resultsApi = {
     return fetchJson(
       `/api/v1/results/exams/${examId}/grade`,
       { method: "POST", body: JSON.stringify(payload) },
+      "teacher"
+    );
+  },
+  decideLateAnswers(
+    examId: string,
+    attemptId: string,
+    accept: boolean,
+    reason: string
+  ): Promise<{ decided_count: number }> {
+    return fetchJson(
+      `/api/v1/results/exams/${examId}/attempts/${attemptId}/late-answers/decision`,
+      { method: "POST", body: JSON.stringify({ accept, reason }) },
       "teacher"
     );
   },
