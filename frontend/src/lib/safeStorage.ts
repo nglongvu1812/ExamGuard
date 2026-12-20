@@ -38,3 +38,21 @@ export function listKeys(prefix: string): string[] {
     return [];
   }
 }
+
+export function readSessionItem(key: string): string | null {
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/** Pass null to remove. Without storage the value simply does not survive a reload. */
+export function writeSessionItem(key: string, value: string | null): void {
+  try {
+    if (value === null) window.sessionStorage.removeItem(key);
+    else window.sessionStorage.setItem(key, value);
+  } catch {
+    // nothing else to do
+  }
+}

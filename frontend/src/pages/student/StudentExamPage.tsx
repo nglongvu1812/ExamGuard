@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -13,21 +13,28 @@ import {
   WifiOff,
 } from "lucide-react";
 import {
+  ApiError,
   studentExamApi,
   type StudentPaperResponse,
   type SubmitAttemptResponse,
 } from "../../api/client";
 import { RichContentBlocks } from "../../components/RichContentBlocks";
 import { StatusBadge } from "../../components/StatusBadge";
+import type { AnswerQueue, QuestionSaveStatus } from "../../lib/answerQueue";
+import { UnsentNotice } from "./UnsentNotice";
 
-interface PendingWriteItem {
-  question_version_id: string;
-  selected_option_ids: string[];
-  idempotency_key: string;
-  client_timestamp: string;
-}
+const RETRY_MS = 4000;
+
+const SAVE_LABEL: Record<QuestionSaveStatus, string> = {
+  sending: "Đang gửi",
+  saved: "Đã lưu",
+  waiting: "Chờ mạng",
+  late: "Gửi muộn, chờ giáo viên xem",
+  refused: "Máy chủ không nhận",
+};
 
 interface StudentExamPageProps {
+  queue: AnswerQueue;
   studentToken: string;
   attemptId: string;
   examId?: string;
@@ -47,6 +54,7 @@ function formatClock(totalSeconds: number): string {
 }
 
 export function StudentExamPage({
+  queue,
   studentToken,
   attemptId,
   examId,
@@ -57,18 +65,10 @@ export function StudentExamPage({
   onTokenRefreshed,
   onSubmitted,
 }: StudentExamPageProps) {
-  const pendingKey = `eg_pending_${attemptId}`;
+  const unsent = useSyncExternalStore(queue.subscribe, queue.getSnapshot);
 
   const [paper, setPaper] = useState<StudentPaperResponse | null>(null);
   const [selectedMap, setSelectedMap] = useState<Record<string, string[]>>({});
-  const [pendingQueue, setPendingQueue] = useState<PendingWriteItem[]>(() => {
-    try {
-      const raw = window.localStorage.getItem(pendingKey);
-      return raw ? (JSON.parse(raw) as PendingWriteItem[]) : [];
-    } catch {
-      return [];
-    }
-  });
   const [currentIdx, setCurrentIdx] = useState(0);
   const [remainingS, setRemainingS] = useState<number>(0);
   const [isPaused, setIsPaused] = useState<boolean>(false);
@@ -76,29 +76,18 @@ export function StudentExamPage({
   const [incidentReason, setIncidentReason] = useState<string | null>(initialIncidentReason);
   const [serverRev, setServerRev] = useState<number>(0);
   const [serverTimeUtc, setServerTimeUtc] = useState<string>("");
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "pending_offline">("idle");
   const [wsStatus, setWsStatus] = useState<"connecting" | "connected" | "disconnected">("connecting");
   const [hiddenReturnNotice, setHiddenReturnNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [wantsToSubmit, setWantsToSubmit] = useState(false);
+  const [submitRetry, setSubmitRetry] = useState(0);
+  const [loadRetry, setLoadRetry] = useState(0);
   const [submittedInfo, setSubmittedInfo] = useState<SubmitAttemptResponse | null>(null);
 
-  const flushingRef = useRef(false);
+  const submittingRef = useRef(false);
   const wsRef = useRef<WebSocket | null>(null);
   const backoffAttemptRef = useRef(0);
-
-  const persistPending = useCallback(
-    (items: PendingWriteItem[]) => {
-      setPendingQueue(items);
-      try {
-        window.localStorage.setItem(pendingKey, JSON.stringify(items));
-      } catch {
-        // ignore storage quota cleanly
-      }
-    },
-    [pendingKey]
-  );
 
   // Sync canonical state (timer, lock status, answers)
   const syncNow = useCallback(async () => {
@@ -124,7 +113,7 @@ export function StudentExamPage({
       setError(null);
     } catch (err) {
       setWsStatus("disconnected");
-      setError(err instanceof Error ? err.message : "Mất kết nối LAN tạm thời.");
+      if (err instanceof ApiError) setError(err.message);
     }
   }, [attemptId, onSubmitted, studentToken]);
 
@@ -139,6 +128,7 @@ export function StudentExamPage({
       return;
     }
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const load = async () => {
       try {
         const res = await studentExamApi.getPaper(studentToken);
@@ -150,69 +140,32 @@ export function StudentExamPage({
         setServerRev(res.latest_revision);
         setServerTimeUtc(res.server_time_utc);
 
-        const initSelected: Record<string, string[]> = {};
+        const onServer: Record<string, string[]> = {};
         for (const [qvid, entry] of Object.entries(res.saved_answers)) {
-          initSelected[qvid] = entry.selected_option_ids;
+          onServer[qvid] = entry.selected_option_ids;
         }
-        for (const p of pendingQueue) {
-          initSelected[p.question_version_id] = p.selected_option_ids;
+        const stillQueued: Record<string, string[]> = {};
+        for (const item of queue.getSnapshot().items) {
+          stillQueued[item.question_version_id] = item.selected_option_ids;
         }
-        setSelectedMap(initSelected);
-        if (res.latest_revision > 0 && pendingQueue.length === 0) {
-          setSaveState("saved");
-        }
+        // Choices already on screen are never older than what this reply says.
+        setSelectedMap((prev) => ({ ...onServer, ...stillQueued, ...prev }));
         setError(null);
       } catch (err) {
         if (!cancelled) {
           await syncNow();
-          if (err instanceof Error) {
-            setError(err.message);
-          }
+          if (err instanceof ApiError) setError(err.message);
+          if (!cancelled) retryTimer = setTimeout(() => setLoadRetry((n) => n + 1), RETRY_MS);
         }
       }
     };
     void load();
     return () => {
       cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [studentToken, attemptId, attemptState]);
-
-  // Flush pending offline writes sequentially using exact idempotency keys
-  const flushPendingQueue = useCallback(async () => {
-    if (
-      flushingRef.current ||
-      pendingQueue.length === 0 ||
-      attemptState === "LOCKED_PENDING_REVIEW" ||
-      attemptState === "ENDED_WITH_REVIEW"
-    ) {
-      return;
-    }
-    flushingRef.current = true;
-    try {
-      setSaveState("saving");
-      const remaining = [...pendingQueue];
-      while (remaining.length > 0) {
-        const item = remaining[0];
-        if (!item) break;
-        const ack = await studentExamApi.saveAnswer(studentToken, attemptId, item);
-        setServerRev(ack.server_revision);
-        remaining.shift();
-        persistPending([...remaining]);
-      }
-      setSaveState("saved");
-      setError(null);
-    } catch (err) {
-      setSaveState("pending_offline");
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Mất kết nối LAN — đáp án chưa đồng bộ đang được giữ an toàn trên máy."
-      );
-    } finally {
-      flushingRef.current = false;
-    }
-  }, [attemptId, attemptState, pendingQueue, persistPending, studentToken]);
+  }, [studentToken, attemptId, attemptState, loadRetry]);
 
   // Authenticated WebSocket + exponential backoff & jitter + server heartbeat
   const resolvedExamId = paper?.exam_id ?? examId;
@@ -271,11 +224,9 @@ export function StudentExamPage({
               setIncidentReason(null);
             }
           } else if (msg.type === "exam_state") {
-            if (typeof msg.remaining_s === "number") setRemainingS(msg.remaining_s);
+            // This message is for the whole room and leaves out this student's extra time.
             if (typeof msg.is_paused === "boolean") setIsPaused(msg.is_paused);
-            if (msg.exam_status === "CLOSED") {
-              void syncNow();
-            }
+            void syncNow();
           } else if (msg.type === "session_revoked") {
             setError(
               typeof msg.reason === "string"
@@ -358,10 +309,7 @@ export function StudentExamPage({
       setWsStatus("disconnected");
       emitClientSignal("NETWORK_LOST", { online: false });
     };
-    const onOnline = () => {
-      void flushPendingQueue();
-      void syncNow();
-    };
+    const onOnline = () => void syncNow();
 
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", onPageHide);
@@ -373,22 +321,19 @@ export function StudentExamPage({
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("online", onOnline);
     };
-  }, [emitClientSignal, flushPendingQueue, submittedInfo, syncNow]);
+  }, [emitClientSignal, submittedInfo, syncNow]);
 
   // Periodic canonical sync & token refresh fallback (every 4s)
   useEffect(() => {
     if (submittedInfo) return;
     const syncTimer = setInterval(async () => {
-      if (pendingQueue.length > 0 && attemptState === "ACTIVE") {
-        await flushPendingQueue();
-      }
       await syncNow();
       if (wsStatus !== "connected") {
         void studentExamApi.sendHeartbeat(studentToken, attemptId).catch(() => {});
       }
-    }, 4000);
+    }, RETRY_MS);
     return () => clearInterval(syncTimer);
-  }, [attemptId, attemptState, flushPendingQueue, pendingQueue.length, studentToken, submittedInfo, syncNow, wsStatus]);
+  }, [attemptId, studentToken, submittedInfo, syncNow, wsStatus]);
 
   // Periodic silent token refresh every 30 minutes for long exams
   useEffect(() => {
@@ -413,56 +358,50 @@ export function StudentExamPage({
     return () => clearInterval(t);
   }, [attemptState, isPaused, paper, submittedInfo]);
 
-  const handleSelectOption = async (questionVersionId: string, optionId: string) => {
-    if (isPaused || submittedInfo || attemptState !== "ACTIVE") return;
-    setSelectedMap((prev) => ({ ...prev, [questionVersionId]: [optionId] }));
+  const timeUp = paper !== null && remainingS <= 0 && !isPaused && attemptState === "ACTIVE";
+  const submitIntent = submittedInfo ? null : timeUp ? "deadline" : wantsToSubmit ? "student" : null;
+  const unsentCount = unsent.items.length;
 
-    const item: PendingWriteItem = {
-      question_version_id: questionVersionId,
-      selected_option_ids: [optionId],
-      idempotency_key:
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
-      client_timestamp: new Date().toISOString(),
-    };
-
-    setSaveState("saving");
-    try {
-      const ack = await studentExamApi.saveAnswer(studentToken, attemptId, item);
-      setServerRev(ack.server_revision);
-      setSaveState(pendingQueue.length > 0 ? "pending_offline" : "saved");
-      setError(null);
-    } catch (err) {
-      const nextQueue = [...pendingQueue, item];
-      persistPending(nextQueue);
-      setSaveState("pending_offline");
-      setError(
-        err instanceof Error
-          ? `${err.message} — Đã lưu tạm cục bộ chờ đồng bộ.`
-          : "Mất kết nối LAN — đáp án đang chờ đồng bộ."
-      );
+  // Hand in only once every answer has had a final reply, and keep trying while the network is down.
+  useEffect(() => {
+    if (submitIntent === null) return;
+    if (unsentCount > 0) {
+      void queue.flush();
+      return;
     }
-  };
-
-  const handleConfirmSubmit = async () => {
-    try {
-      setSubmitting(true);
-      setError(null);
-      if (pendingQueue.length > 0) {
-        await flushPendingQueue();
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    const submit = async () => {
+      try {
+        const res = await studentExamApi.submitAttempt(studentToken, attemptId, submitIntent);
+        setSubmittedInfo(res);
+        onSubmitted();
+      } catch (err) {
+        if (err instanceof ApiError) {
+          setWantsToSubmit(false);
+          if (err.code !== "TIME_REMAINING") setError(err.message);
+          await syncNow();
+        }
+        setTimeout(() => setSubmitRetry((n) => n + 1), RETRY_MS);
+      } finally {
+        submittingRef.current = false;
       }
-      const res = await studentExamApi.submitAttempt(studentToken, attemptId);
-      setSubmittedInfo(res);
-      setConfirmSubmitOpen(false);
-      window.localStorage.removeItem(pendingKey);
-      onSubmitted();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Chưa nộp được bài. Vui lòng thử lại.");
-    } finally {
-      setSubmitting(false);
-    }
+    };
+    void submit();
+  }, [attemptId, onSubmitted, queue, studentToken, submitIntent, submitRetry, syncNow, unsentCount]);
+
+  const answersLocked = isPaused || submitIntent !== null || attemptState !== "ACTIVE";
+
+  const handleSelectOption = (questionVersionId: string, optionId: string) => {
+    if (answersLocked) return;
+    setSelectedMap((prev) => ({ ...prev, [questionVersionId]: [optionId] }));
+    queue.enqueue(questionVersionId, [optionId]);
   };
+
+  /** A selected option with no queue status came from the server. */
+  const saveStatusOf = (questionVersionId: string): QuestionSaveStatus | null =>
+    unsent.status[questionVersionId] ??
+    ((selectedMap[questionVersionId]?.length ?? 0) > 0 ? "saved" : null);
 
   const answeredCount = useMemo(() => {
     return Object.values(selectedMap).filter((arr) => arr.length > 0).length;
@@ -488,6 +427,7 @@ export function StudentExamPage({
               <span className="font-mono-data">{submittedInfo.snapshot_hash}</span>
             </p>
           </div>
+          <UnsentNotice queue={unsent} />
           <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
             Vui lòng giữ điện thoại trên bàn và chờ cả phòng kết thúc. Điểm số và đáp án chỉ công bố sau khi giáo viên rà soát và phê duyệt kết quả.
           </p>
@@ -539,11 +479,7 @@ export function StudentExamPage({
                 ? `Máy chủ đã lưu an toàn đến lần sửa #${serverRev}.`
                 : "Các đáp án đã có dấu 'Đã lưu' đều được bảo toàn trên máy chủ."}
             </p>
-            {pendingQueue.length > 0 ? (
-              <p className="text-amber-800 font-medium">
-                Có {pendingQueue.length} lựa chọn chưa đồng bộ đang được giữ tạm trên máy và sẽ tiếp tục gửi nếu giáo viên mở lại.
-              </p>
-            ) : null}
+            <UnsentNotice queue={unsent} />
             {serverTimeUtc ? (
               <p>
                 <strong>Giờ máy chủ:</strong>{" "}
@@ -587,6 +523,7 @@ export function StudentExamPage({
   }
 
   const currentQ = paper.questions[currentIdx];
+  const currentStatus = currentQ ? saveStatusOf(currentQ.question_version_id) : null;
 
   return (
     <div className="min-h-screen bg-slate-50 pb-24">
@@ -617,16 +554,10 @@ export function StudentExamPage({
               />
             )}
 
-            {saveState === "saving" ? (
-              <StatusBadge tone="info" label="Đang lưu..." />
-            ) : saveState === "pending_offline" || pendingQueue.length > 0 ? (
-              <StatusBadge
-                tone="warning"
-                label={`Chờ đồng bộ (${pendingQueue.length})`}
-                icon={<WifiOff className="h-3 w-3" aria-hidden="true" />}
-              />
-            ) : saveState === "saved" ? (
-              <StatusBadge tone="success" label={`Đã lưu #${serverRev}`} />
+            {unsentCount > 0 ? (
+              <StatusBadge tone="warning" label={`Chờ gửi (${unsentCount})`} />
+            ) : answeredCount > 0 ? (
+              <StatusBadge tone="success" label="Đã gửi hết" />
             ) : (
               <StatusBadge tone="neutral" label="Sẵn sàng" />
             )}
@@ -646,7 +577,26 @@ export function StudentExamPage({
 
       <main className="mx-auto max-w-xl px-4 py-4 space-y-4">
         {/* S5 Technical Offline / Pending Warning Banner */}
-        {(wsStatus === "disconnected" || pendingQueue.length > 0) ? (
+        {!unsent.storageOk ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950"
+          >
+            Trình duyệt này không lưu tạm được. Khi mất mạng, em đừng tải lại hay đóng trang.
+          </p>
+        ) : null}
+
+        {timeUp ? (
+          <div
+            role="status"
+            className="rounded-xl border border-slate-300 bg-white p-4 text-sm text-slate-900 space-y-2"
+          >
+            <p className="font-semibold">Đã hết giờ. Máy đang nộp bài cho em.</p>
+            <UnsentNotice queue={unsent} />
+          </div>
+        ) : null}
+
+        {wsStatus === "disconnected" || unsentCount > 0 ? (
           <div
             role="status"
             className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 space-y-2"
@@ -654,20 +604,20 @@ export function StudentExamPage({
             <div className="flex items-start gap-2">
               <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
               <p className="leading-relaxed">
-                <strong>Mất kết nối hoặc tín hiệu yếu.</strong> Những đáp án có dấu{" "}
-                <strong>Đã lưu</strong> đã được ghi nhận trên máy chủ; câu chưa đồng bộ đang được giữ tạm trên máy và cần chờ đồng bộ lại hoặc giáo viên xác nhận.
+                {unsent.holdReason ??
+                  "Mất kết nối hoặc tín hiệu yếu. Em cứ làm bài tiếp, máy sẽ tự gửi lại những câu còn chờ."}
               </p>
             </div>
             <button
               type="button"
               onClick={() => {
-                void flushPendingQueue();
+                void queue.flush();
                 void syncNow();
               }}
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 text-xs font-semibold text-amber-900"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Thử kết nối & đồng bộ lại</span>
+              <span>Thử gửi lại ngay</span>
             </button>
           </div>
         ) : null}
@@ -716,11 +666,14 @@ export function StudentExamPage({
           {paper.questions.map((q, idx) => {
             const isAnswered = (selectedMap[q.question_version_id]?.length ?? 0) > 0;
             const isCurrent = idx === currentIdx;
+            const saveStatus = saveStatusOf(q.question_version_id);
+            const needsAttention = saveStatus !== null && saveStatus !== "saved";
             return (
               <button
                 key={q.question_version_id}
                 type="button"
                 onClick={() => setCurrentIdx(idx)}
+                aria-label={`Câu ${q.position}${saveStatus ? `, ${SAVE_LABEL[saveStatus].toLowerCase()}` : ", chưa trả lời"}`}
                 className={`font-mono-data h-9 min-w-[36px] rounded-lg px-2 text-xs font-bold transition-colors ${
                   isCurrent
                     ? "bg-[#1E3A5F] text-white"
@@ -730,6 +683,7 @@ export function StudentExamPage({
                 }`}
               >
                 {q.position}
+                {needsAttention ? "…" : ""}
               </button>
             );
           })}
@@ -740,8 +694,20 @@ export function StudentExamPage({
           <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <h2 className="text-sm font-bold text-[#1E3A5F]">Câu {currentQ.position}</h2>
-              <span className="text-xs text-slate-400">Chọn 1 phương án đúng</span>
+              {currentStatus ? (
+                <span role="status" className="text-xs font-semibold text-slate-700">
+                  {SAVE_LABEL[currentStatus]}
+                </span>
+              ) : (
+                <span className="text-xs text-slate-600">Chọn 1 phương án đúng</span>
+              )}
             </div>
+
+            {currentStatus === "refused" && unsent.refusedReason ? (
+              <p role="alert" className="text-xs text-red-800">
+                {unsent.refusedReason}
+              </p>
+            ) : null}
 
             <div className="text-base">
               <RichContentBlocks blocks={currentQ.blocks} />
@@ -756,8 +722,8 @@ export function StudentExamPage({
                   <button
                     key={opt.option_id}
                     type="button"
-                    disabled={isPaused}
-                    onClick={() => void handleSelectOption(currentQ.question_version_id, opt.option_id)}
+                    disabled={answersLocked}
+                    onClick={() => handleSelectOption(currentQ.question_version_id, opt.option_id)}
                     className={`flex min-h-[48px] w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
                       isSelected
                         ? "border-[#1E3A5F] bg-blue-50 ring-1 ring-[#1E3A5F]"
@@ -820,7 +786,7 @@ export function StudentExamPage({
         </button>
       </main>
 
-      {confirmSubmitOpen ? (
+      {confirmSubmitOpen && !timeUp ? (
         <div
           role="dialog"
           aria-modal="true"
@@ -835,26 +801,25 @@ export function StudentExamPage({
               </strong>{" "}
               câu hỏi. Sau khi nộp, bạn không thể thay đổi đáp án.
             </p>
-            {pendingQueue.length > 0 ? (
-              <p className="rounded bg-amber-50 p-2 text-xs text-amber-800">
-                Còn {pendingQueue.length} đáp án đang chờ đồng bộ — hệ thống sẽ đồng bộ trước khi khóa bài.
-              </p>
-            ) : null}
+            <UnsentNotice queue={unsent} />
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setConfirmSubmitOpen(false)}
+                onClick={() => {
+                  setWantsToSubmit(false);
+                  setConfirmSubmitOpen(false);
+                }}
                 className="min-h-[44px] flex-1 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700"
               >
                 Quay lại làm tiếp
               </button>
               <button
                 type="button"
-                disabled={submitting}
-                onClick={() => void handleConfirmSubmit()}
+                disabled={wantsToSubmit}
+                onClick={() => setWantsToSubmit(true)}
                 className="min-h-[44px] flex-1 rounded-lg bg-[#1E3A5F] text-sm font-semibold text-white disabled:opacity-50"
               >
-                {submitting ? "Đang nộp..." : "Xác nhận nộp"}
+                {wantsToSubmit ? "Đang nộp..." : "Xác nhận nộp"}
               </button>
             </div>
           </div>

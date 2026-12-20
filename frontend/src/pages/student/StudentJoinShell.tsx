@@ -1,10 +1,21 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CheckCircle2, Clock, ShieldCheck, Wifi, WifiOff } from "lucide-react";
-import { roomApi, type AttemptStatusResponse, type HealthResponse } from "../../api/client";
-import { readItem, writeItem } from "../../lib/safeStorage";
+import {
+  ApiError,
+  roomApi,
+  studentExamApi,
+  type AttemptStatusResponse,
+  type HealthResponse,
+} from "../../api/client";
+import { createAnswerQueue, type AnswerQueue } from "../../lib/answerQueue";
+import { readItem, readSessionItem, writeItem, writeSessionItem } from "../../lib/safeStorage";
 import { StatusBadge } from "../../components/StatusBadge";
 import { StudentExamPage } from "./StudentExamPage";
 import { StudentResultPage } from "./StudentResultPage";
+import { UnsentNotice } from "./UnsentNotice";
+
+const TOKEN_KEY = "eg_student_token";
+const RETRY_MS = 4000;
 
 interface StudentJoinShellProps {
   health: HealthResponse | null;
@@ -32,10 +43,37 @@ export function StudentJoinShell({ health, healthError }: StudentJoinShellProps)
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const [studentToken, setStudentToken] = useState<string | null>(() =>
-    window.sessionStorage.getItem("eg_student_token")
-  );
+  const [studentToken, setStudentToken] = useState<string | null>(() => readSessionItem(TOKEN_KEY));
   const [attempt, setAttempt] = useState<AttemptStatusResponse | null>(null);
+
+  // The queue lives here, not in the exam page, so it keeps sending after the room closes.
+  const tokenRef = useRef(studentToken);
+  useEffect(() => {
+    tokenRef.current = studentToken;
+  }, [studentToken]);
+  const attemptId = attempt?.attempt_id;
+  const queue = useMemo<AnswerQueue | null>(
+    () =>
+      attemptId
+        ? createAnswerQueue({
+            attemptId,
+            send: (item) => studentExamApi.saveAnswer(tokenRef.current ?? "", attemptId, item),
+          })
+        : null,
+    [attemptId]
+  );
+
+  useEffect(() => {
+    if (!queue) return;
+    const flush = () => void queue.flush();
+    flush();
+    const timer = setInterval(flush, RETRY_MS);
+    window.addEventListener("online", flush);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", flush);
+    };
+  }, [queue]);
 
   useEffect(() => {
     if (!studentToken) return;
@@ -48,9 +86,12 @@ export function StudentJoinShell({ health, healthError }: StudentJoinShellProps)
           setError(null);
         }
       } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Phiên học sinh bị ngắt.");
-          window.sessionStorage.removeItem("eg_student_token");
+        // Only the server can end a session. A dropped connection must not send the student back to
+        // the join form, where they would need a new invite code.
+        const ended = err instanceof ApiError && [401, 403, 404].includes(err.status);
+        if (!cancelled && ended) {
+          setError(err.message);
+          writeSessionItem(TOKEN_KEY, null);
           setStudentToken(null);
           setAttempt(null);
         }
@@ -80,7 +121,7 @@ export function StudentJoinShell({ health, healthError }: StudentJoinShellProps)
         inviteSecret.trim(),
         browserKey
       );
-      window.sessionStorage.setItem("eg_student_token", res.attempt_token);
+      writeSessionItem(TOKEN_KEY, res.attempt_token);
       setStudentToken(res.attempt_token);
       setAttempt(res.attempt);
     } catch (err) {
@@ -102,13 +143,13 @@ export function StudentJoinShell({ health, healthError }: StudentJoinShellProps)
   }, [studentToken]);
 
   const handleLeave = () => {
-    window.sessionStorage.removeItem("eg_student_token");
+    writeSessionItem(TOKEN_KEY, null);
     setStudentToken(null);
     setAttempt(null);
   };
 
   const handleTokenRefreshed = useCallback((newToken: string) => {
-    window.sessionStorage.setItem("eg_student_token", newToken);
+    writeSessionItem(TOKEN_KEY, newToken);
     setStudentToken(newToken);
   }, []);
 
@@ -119,6 +160,7 @@ export function StudentJoinShell({ health, healthError }: StudentJoinShellProps)
   if (
     attempt &&
     studentToken &&
+    queue &&
     attempt.exam_status === "RUNNING" &&
     (attempt.state === "READY" ||
       attempt.state === "ACTIVE" ||
@@ -127,6 +169,7 @@ export function StudentJoinShell({ health, healthError }: StudentJoinShellProps)
   ) {
     return (
       <StudentExamPage
+        queue={queue}
         studentToken={studentToken}
         attemptId={attempt.attempt_id}
         examId={attempt.exam_id}
@@ -135,7 +178,7 @@ export function StudentJoinShell({ health, healthError }: StudentJoinShellProps)
         studentName={attempt.student_name}
         rosterCode={attempt.roster_code}
         onTokenRefreshed={handleTokenRefreshed}
-        onSubmitted={() => void refreshNow()}
+        onSubmitted={refreshNow}
       />
     );
   }
@@ -211,13 +254,14 @@ export function StudentJoinShell({ health, healthError }: StudentJoinShellProps)
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={handleLeave}
-              className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700"
-            >
-              Thoát về màn hình nhập mã
-            </button>
+            {queue ? <QueueFooter queue={queue} onLeave={handleLeave} /> : null}
+          </div>
+        ) : studentToken ? (
+          <div
+            role="status"
+            className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-700"
+          >
+            Đang nối lại với máy thầy cô. Em đợi một chút, đừng đóng trang.
           </div>
         ) : (
           <div className="rounded-xl border border-slate-200 bg-white p-5">
@@ -297,5 +341,23 @@ export function StudentJoinShell({ health, healthError }: StudentJoinShellProps)
         </p>
       </main>
     </div>
+  );
+}
+
+function QueueFooter({ queue, onLeave }: { queue: AnswerQueue; onLeave: () => void }) {
+  const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot);
+  return (
+    <>
+      <UnsentNotice queue={snapshot} />
+      {snapshot.items.length === 0 ? (
+        <button
+          type="button"
+          onClick={onLeave}
+          className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700"
+        >
+          Thoát về màn hình nhập mã
+        </button>
+      ) : null}
+    </>
   );
 }

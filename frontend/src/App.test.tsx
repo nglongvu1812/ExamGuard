@@ -212,7 +212,7 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
 
     expect(await screen.findByText("1 + 1 bằng mấy?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /A\s*2/i }));
-    expect(await screen.findByText("Đã lưu #1")).toBeInTheDocument();
+    expect(await screen.findByText("Đã lưu")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Nộp bài ngay/i }));
     expect(await screen.findByText("Xác nhận nộp bài?")).toBeInTheDocument();
   });

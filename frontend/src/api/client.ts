@@ -641,14 +641,22 @@ export const examApi = {
   },
 };
 
-/** Weak Wi-Fi can leave a request hanging for minutes; the queue retries with the same key instead. */
-const SAVE_TIMEOUT_MS = 8000;
+/** Weak Wi-Fi can leave a request hanging for minutes; give up early because the caller retries. */
+async function withTimeout<T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    return await request(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export const studentExamApi = {
   getPaper(studentToken: string): Promise<StudentPaperResponse> {
     return fetchJson<StudentPaperResponse>("/api/v1/attempts/me/paper", undefined, "student", studentToken);
   },
-  async saveAnswer(
+  saveAnswer(
     studentToken: string,
     attemptId: string,
     payload: {
@@ -658,18 +666,14 @@ export const studentExamApi = {
       client_timestamp: string;
     }
   ): Promise<SaveAnswerAckResponse> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), SAVE_TIMEOUT_MS);
-    try {
-      return await fetchJson<SaveAnswerAckResponse>(
+    return withTimeout((signal) =>
+      fetchJson<SaveAnswerAckResponse>(
         `/api/v1/attempts/${attemptId}/answers`,
-        { method: "POST", body: JSON.stringify(payload), signal: controller.signal },
+        { method: "POST", body: JSON.stringify(payload), signal },
         "student",
         studentToken
-      );
-    } finally {
-      clearTimeout(timer);
-    }
+      )
+    );
   },
   syncAttempt(studentToken: string, attemptId: string): Promise<CanonicalSyncResponse> {
     return fetchJson<CanonicalSyncResponse>(
@@ -679,12 +683,19 @@ export const studentExamApi = {
       studentToken
     );
   },
-  submitAttempt(studentToken: string, attemptId: string): Promise<SubmitAttemptResponse> {
-    return fetchJson<SubmitAttemptResponse>(
-      `/api/v1/attempts/${attemptId}/submit`,
-      { method: "POST" },
-      "student",
-      studentToken
+  /** `deadline` is the phone handing in by itself; the server refuses it while time remains. */
+  submitAttempt(
+    studentToken: string,
+    attemptId: string,
+    trigger: "student" | "deadline" = "student"
+  ): Promise<SubmitAttemptResponse> {
+    return withTimeout((signal) =>
+      fetchJson<SubmitAttemptResponse>(
+        `/api/v1/attempts/${attemptId}/submit`,
+        { method: "POST", body: JSON.stringify({ trigger }), signal },
+        "student",
+        studentToken
+      )
     );
   },
   sendHeartbeat(studentToken: string, attemptId: string): Promise<Record<string, unknown>> {
