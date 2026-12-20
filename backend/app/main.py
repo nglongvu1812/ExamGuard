@@ -30,38 +30,8 @@ from app.api.ws import RoomConnectionManager
 from app.api.ws import router as ws_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
-from app.db.base import Base
-from app.db.models import (  # noqa: F401
-    AnswerKeyVersion,
-    AnswerRevision,
-    Asset,
-    Attempt,
-    AuditEvent,
-    BackupManifest,
-    ClassMembership,
-    Classroom,
-    DeviceBinding,
-    Exam,
-    ExamPermutation,
-    ExamQuestion,
-    GradeRun,
-    ImportJob,
-    Incident,
-    OmrScanSubmission,
-    PaperVersion,
-    PresenceEvent,
-    Question,
-    QuestionDraft,
-    QuestionVersion,
-    ReceiptVersion,
-    ScoreVersion,
-    SourceDocument,
-    Student,
-    StudentInvite,
-    Submission,
-    SystemMetadata,
-    TeacherProfile,
-)
+from app.db.migrate import upgrade_to_head
+from app.db.models import Exam
 from app.db.session import create_session_factory, create_sqlite_engine
 from app.security.auth import SlidingWindowRateLimiter, is_loopback_client, load_or_create_server_secret
 from app.services.monitoring_service import evaluate_room_presence, get_room_monitoring_snapshot
@@ -94,8 +64,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         resolved_settings.ensure_data_dirs()
         configure_logging(resolved_settings.logs_dir, resolved_settings.log_level)
 
+        upgrade_to_head(resolved_settings)
         engine = create_sqlite_engine(resolved_settings)
-        Base.metadata.create_all(bind=engine)
         session_factory = create_session_factory(engine)
         server_secret = load_or_create_server_secret(resolved_settings.data_dir)
 

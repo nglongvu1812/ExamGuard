@@ -1,0 +1,175 @@
+"""Shared fixture: one running exam with two fake students on a throwaway data directory."""
+
+from __future__ import annotations
+
+import io
+import json
+import uuid
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from app.core.config import Settings
+from app.db.models import Attempt, Exam, Submission
+from app.main import create_app
+from app.security.auth import StudentPrincipal
+from docx import Document
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+@dataclass
+class StudentSession:
+    attempt_id: str
+    headers: dict[str, str]
+    principal: StudentPrincipal
+    questions: list[dict[str, Any]] = field(default_factory=list)
+
+
+class Room:
+    """A RUNNING exam: 3 questions, 900 seconds, students HS401 and HS402. Correct option text is i + 1."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self.settings = Settings(data_dir=data_dir)
+        self.students: list[StudentSession] = []
+        self._open()
+        self.headers = teacher_headers(self.client)
+        self._create_running_exam()
+
+    def _open(self) -> None:
+        self.app: FastAPI = create_app(self.settings)
+        self.client = TestClient(self.app)
+        self.client.__enter__()
+
+    def shutdown(self) -> None:
+        self.client.__exit__(None, None, None)
+
+    def reopen(self) -> None:
+        """Stop the server and start a new one on the same data directory."""
+        self.shutdown()
+        self._open()
+
+    def _create_running_exam(self) -> None:
+        c, h = self.client, self.headers
+        class_id = c.post(
+            "/api/v1/classes", json={"name": "12A9", "academic_year": "2026-2027"}, headers=h
+        ).json()["id"]
+        for idx in (1, 2):
+            c.post(
+                f"/api/v1/classes/{class_id}/students",
+                json={"roster_code": f"HS40{idx}", "full_name": f"Thí sinh {idx}"},
+                headers=h,
+            )
+        created = c.post(
+            "/api/v1/exams",
+            json={
+                "classroom_id": class_id,
+                "title": "Kiểm tra giả lập",
+                "duration_s": 900,
+                "question_version_ids": seed_questions(c, h),
+                "open_waiting": True,
+            },
+            headers=h,
+        ).json()
+        self.class_id = class_id
+        self.exam_id: str = created["exam"]["exam_id"]
+        room_code = created["exam"]["room_code"]
+        for invite in created["invites"]:
+            joined = c.post(
+                f"/api/v1/room/{room_code}/join",
+                json={
+                    "roster_code": invite["roster_code"],
+                    "invite_code": invite["invite_code"],
+                    "browser_key": f"browser-{invite['roster_code']}",
+                },
+            ).json()
+            attempt_id = joined["attempt"]["attempt_id"]
+            with self.db() as db:
+                att = db.get(Attempt, attempt_id)
+                principal = StudentPrincipal(
+                    attempt_id=att.id,
+                    exam_id=att.exam_id,
+                    student_id=att.student_id,
+                    session_id=att.session_id,
+                )
+            self.students.append(
+                StudentSession(attempt_id, {"Authorization": f"Bearer {joined['attempt_token']}"}, principal)
+            )
+        assert c.post(f"/api/v1/rooms/{self.exam_id}/approve-all", headers=h).status_code == 200
+        assert c.post(f"/api/v1/exams/{self.exam_id}/start", headers=h).status_code == 200
+        for s in self.students:
+            s.questions = c.get("/api/v1/attempts/me/paper", headers=s.headers).json()["questions"]
+
+    def db(self) -> Any:
+        return self.app.state.session_factory()
+
+    def teacher(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        return self.client.request(method, f"/api/v1{path}", headers=self.headers, **kwargs)
+
+    def save(self, s: StudentSession, q: int = 0, opt: int = 0, key: str | None = None) -> httpx.Response:
+        question = s.questions[q]
+        return self.client.post(
+            f"/api/v1/attempts/{s.attempt_id}/answers",
+            json={
+                "question_version_id": question["question_version_id"],
+                "selected_option_ids": [question["options"][opt]["option_id"]],
+                "idempotency_key": key or str(uuid.uuid4()),
+            },
+            headers=s.headers,
+        )
+
+    def set_deadline(self, seconds_from_now: float) -> None:
+        with self.db() as db:
+            exam = db.get(Exam, self.exam_id)
+            exam.deadline_at = datetime.now(UTC) + timedelta(seconds=seconds_from_now)
+            db.commit()
+
+    def submission(self, s: StudentSession) -> Submission | None:
+        with self.db() as db:
+            return db.execute(
+                select(Submission).where(Submission.attempt_id == s.attempt_id)
+            ).scalar_one_or_none()
+
+    def snapshot(self, s: StudentSession) -> dict[str, list[str]]:
+        sub = self.submission(s)
+        assert sub is not None
+        answers: dict[str, list[str]] = json.loads(sub.answer_snapshot_json)
+        return answers
+
+
+def teacher_headers(client: TestClient) -> dict[str, str]:
+    token = client.post("/api/v1/auth/teacher/local-session").json()["token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def seed_questions(client: TestClient, headers: dict[str, str], n: int = 3) -> list[str]:
+    doc = Document()
+    for i in range(1, n + 1):
+        doc.add_paragraph(f"Câu {i}: Số {i} + 1 bằng?")
+        doc.add_paragraph(f"A. {i}   B. {i + 1}   C. {i + 2}   D. {i + 3}")
+    doc.add_paragraph("ĐÁP ÁN: " + " ".join(f"{i}B" for i in range(1, n + 1)))
+    buf = io.BytesIO()
+    doc.save(buf)
+    job = client.post(
+        "/api/v1/questions/import",
+        files={"file": ("de_gia_lap.docx", buf.getvalue(), DOCX_MIME)},
+        headers=headers,
+    ).json()["job_id"]
+    client.post(f"/api/v1/questions/import/{job}/approve-ready", headers=headers)
+    return [item["version_id"] for item in client.get("/api/v1/questions/bank", headers=headers).json()]
+
+
+@pytest.fixture
+def room(tmp_path: Path) -> Iterator[Room]:
+    r = Room(tmp_path / "Data")
+    try:
+        yield r
+    finally:
+        r.shutdown()

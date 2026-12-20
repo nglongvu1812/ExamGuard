@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.config import Settings
+from app.db.migrate import upgrade_to_head
 from app.db.models import BackupManifest
 from app.services.audit_service import record_audit_event
 from fastapi import HTTPException
@@ -50,6 +51,7 @@ def _collect_record_counts(db: Session) -> dict[str, int]:
         "exams",
         "attempts",
         "answer_revisions",
+        "late_answers",
         "submissions",
         "grade_runs",
         "score_versions",
@@ -301,6 +303,9 @@ def restore_backup_archive(
         finally:
             dst_restore.close()
             src_restore.close()
+
+        # The backup may come from an older version of the app.
+        upgrade_to_head(settings)
 
         # Restore sources & assets non-destructively (add/update files)
         import shutil

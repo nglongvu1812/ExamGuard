@@ -16,8 +16,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import uvicorn
-from alembic import command
-from alembic.config import Config
 from alembic.util import CommandError
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -84,19 +82,11 @@ def find_available_port(preferred_port: int = 8000, host: str = "0.0.0.0") -> in
 
 
 def run_safe_migrations(settings: Settings) -> None:
-    """Back up existing SQLite DB and run Alembic migrations cleanly."""
-    paths = _ensure_backend_on_path()
-    from app.db.session import backup_sqlite_file
+    """Upgrade the database, backing it up first when the schema changes."""
+    _ensure_backend_on_path()
+    from app.db.migrate import upgrade_to_head
 
-    settings.ensure_data_dirs()
-    backup_sqlite_file(settings.db_path, settings.backups_dir, label="pre_migrate")
-
-    alembic_ini = paths.backend_dir / "alembic.ini"
-    alembic_dir = paths.backend_dir / "alembic"
-    cfg = Config(str(alembic_ini))
-    cfg.set_main_option("script_location", str(alembic_dir))
-    cfg.set_main_option("sqlalchemy.url", settings.database_url)
-    command.upgrade(cfg, "head")
+    upgrade_to_head(settings)
 
 
 def launch_server(

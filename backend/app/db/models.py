@@ -119,6 +119,10 @@ class Exam(Base):
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_alive_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    interrupted_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    interrupted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     policy_json: Mapped[str] = mapped_column(
         Text,
         nullable=False,
@@ -411,6 +415,31 @@ class AnswerRevision(Base):
         default=lambda: datetime.now(UTC),
         nullable=False,
     )
+
+
+class LateAnswer(Base):
+    """Answer received after the deadline or after closing; counts only if the teacher accepts it."""
+
+    __tablename__ = "late_answers"
+    __table_args__ = (
+        UniqueConstraint("attempt_id", "idempotency_key", name="uq_late_attempt_idempotency"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    exam_id: Mapped[str] = mapped_column(ForeignKey("exams.id"), nullable=False, index=True)
+    attempt_id: Mapped[str] = mapped_column(ForeignKey("attempts.id"), nullable=False, index=True)
+    question_version_id: Mapped[str] = mapped_column(
+        ForeignKey("question_versions.id"), nullable=False, index=True
+    )
+    selected_option_ids_json: Mapped[str] = mapped_column(Text, nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    client_timestamp: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reason: Mapped[str] = mapped_column(String(32), nullable=False)  # AFTER_DEADLINE | EXAM_CLOSED
+    decision: Mapped[str] = mapped_column(String(16), nullable=False, default="PENDING")
+    decided_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
 
 class Submission(Base):
