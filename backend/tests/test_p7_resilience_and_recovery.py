@@ -221,12 +221,11 @@ def test_mid_exam_crash_restart_wal_recovery_and_cross_pc_restore(tmp_path: Path
         ).json()
         exam_id = ex_res["exam"]["exam_id"]
         room_code = ex_res["exam"]["room_code"]
-        inv1 = next(inv["invite_code"] for inv in ex_res["invites"] if inv["roster_code"] == "HS0001")
 
         # HS0001 joins, gets approved, exam starts, ACK save committed BEFORE simulated abrupt shutdown
         j1 = c1.post(
             f"/api/v1/room/{room_code}/join",
-            json={"roster_code": "HS0001", "invite_code": inv1, "browser_key": "pc1-recover-key"},
+            json={"student_id": st1_res.json()["id"], "browser_key": "pc1-recover-key"},
         ).json()
         att1_id = j1["attempt"]["attempt_id"]
         s1_hdrs = {"Authorization": f"Bearer {j1['attempt_token']}"}

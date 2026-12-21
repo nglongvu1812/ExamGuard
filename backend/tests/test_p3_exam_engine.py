@@ -17,7 +17,7 @@ from docx import Document
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from conftest import teacher_token
+from conftest import roster_ids, teacher_token
 
 
 def _teacher_headers(client: TestClient) -> dict[str, str]:
@@ -102,16 +102,16 @@ def test_exam_invalid_state_transitions_and_permutation_mapping(tmp_path: Path) 
 
         waiting = client.post(f"/api/v1/exams/{exam_id}/open-waiting", headers=headers)
         assert waiting.status_code == 200
-        invites = {inv["roster_code"]: inv["invite_code"] for inv in waiting.json()["invites"]}
+        student_ids = roster_ids(client, headers, cls_id)
         room_code = waiting.json()["exam"]["room_code"]
 
         j1 = client.post(
             f"/api/v1/room/{room_code}/join",
-            json={"roster_code": "HS001", "invite_code": invites["HS001"], "browser_key": "dev-hs001-key"},
+            json={"student_id": student_ids["HS001"], "browser_key": "dev-hs001-key"},
         ).json()
         j2 = client.post(
             f"/api/v1/room/{room_code}/join",
-            json={"roster_code": "HS002", "invite_code": invites["HS002"], "browser_key": "dev-hs002-key"},
+            json={"student_id": student_ids["HS002"], "browser_key": "dev-hs002-key"},
         ).json()
         client.post(f"/api/v1/rooms/{exam_id}/approve-all", headers=headers)
 
@@ -187,15 +187,14 @@ def test_five_student_e2e_pause_resume_restart_and_no_key_leak(tmp_path: Path) -
         ).json()
         exam_id = created["exam"]["exam_id"]
         room_code = created["exam"]["room_code"]
-        invites = {inv["roster_code"]: inv["invite_code"] for inv in created["invites"]}
+        student_ids = roster_ids(client, headers, cls_id)
 
         for i in range(1, 6):
             code = f"HS00{i}"
             j = client.post(
                 f"/api/v1/room/{room_code}/join",
                 json={
-                    "roster_code": code,
-                    "invite_code": invites[code],
+                    "student_id": student_ids[code],
                     "browser_key": f"device-key-00{i}",
                 },
             ).json()
@@ -375,15 +374,15 @@ def test_concurrent_double_submit_and_close_race(tmp_path: Path) -> None:
         ).json()
         exam_id = created["exam"]["exam_id"]
         room_code = created["exam"]["room_code"]
-        invites = {inv["roster_code"]: inv["invite_code"] for inv in created["invites"]}
+        student_ids = roster_ids(client, headers, cls_id)
 
         j10 = client.post(
             f"/api/v1/room/{room_code}/join",
-            json={"roster_code": "HS010", "invite_code": invites["HS010"], "browser_key": "race-key-10"},
+            json={"student_id": student_ids["HS010"], "browser_key": "race-key-10"},
         ).json()
         client.post(
             f"/api/v1/room/{room_code}/join",
-            json={"roster_code": "HS011", "invite_code": invites["HS011"], "browser_key": "race-key-11"},
+            json={"student_id": student_ids["HS011"], "browser_key": "race-key-11"},
         )
         client.post(f"/api/v1/rooms/{exam_id}/approve-all", headers=headers)
         client.post(f"/api/v1/exams/{exam_id}/start", headers=headers)

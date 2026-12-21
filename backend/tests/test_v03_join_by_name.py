@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from alembic import command
 from app.core.config import Settings
 from app.db.migrate import alembic_config, upgrade_to_head
-from app.db.models import Exam
+from app.db.models import Attempt, AuditEvent, DeviceBinding, Exam, StudentInvite
+from httpx import Response
+from sqlalchemy import func, select
 
 from conftest import Room
 
@@ -174,3 +177,136 @@ def test_names_rate_limited(room: Room) -> None:
     assert room.phone.get("/api/v1/room/ZZZZZY/names").status_code == 429
     # A student reloading the list of a real room is never blocked by the guessing above.
     assert room.phone.get(f"/api/v1/room/{running_room_code(room)}/names").status_code == 200
+
+
+# --- Task 3: joining by name -------------------------------------------------------------------------
+
+CONTESTED = "Tên này đã có máy khác chọn. Hãy báo thầy/cô để được kiểm tra."
+
+
+def join(room: Room, code: str, student_id: str, key: str) -> Response:
+    return room.phone.post(f"/api/v1/room/{code}/join", json={"student_id": student_id, "browser_key": key})
+
+
+def attempt_of(room: Room, exam_id: str, student_id: str) -> Attempt:
+    with room.db() as db:
+        att = db.execute(
+            select(Attempt).where(Attempt.exam_id == exam_id, Attempt.student_id == student_id)
+        ).scalar_one()
+        db.expunge(att)
+        return att
+
+
+def active_bindings(room: Room, attempt_id: str) -> int:
+    with room.db() as db:
+        return int(
+            db.execute(
+                select(func.count())
+                .select_from(DeviceBinding)
+                .where(DeviceBinding.attempt_id == attempt_id, DeviceBinding.revoked_at.is_(None))
+            ).scalar_one()
+        )
+
+
+def reset_device(room: Room, exam_id: str, attempt_id: str) -> None:
+    res = room.teacher("POST", f"/rooms/{exam_id}/attempts/{attempt_id}/reset-device", json={"reason": "Đổi máy"})
+    assert res.status_code == 200
+
+
+def test_join_by_name_without_code(room: Room) -> None:
+    exam_id, code, (an,) = open_waiting(room, ["Lê An"])
+    res = join(room, code, an, "phone-an-0001")
+    assert res.status_code == 200
+    assert res.json()["attempt"]["state"] == "PENDING_APPROVAL"
+    assert attempt_of(room, exam_id, an).join_flags == []
+
+
+def test_same_device_rejoins(room: Room) -> None:
+    exam_id, code, (an,) = open_waiting(room, ["Lê An"])
+    first = join(room, code, an, "phone-an-0001").json()
+    again = join(room, code, an, "phone-an-0001").json()
+    assert again["attempt"]["attempt_id"] == first["attempt"]["attempt_id"]
+    assert attempt_of(room, exam_id, an).join_flags == []
+
+
+def test_second_device_refused_and_flagged(room: Room) -> None:
+    exam_id, code, (an,) = open_waiting(room, ["Lê An"])
+    assert join(room, code, an, "phone-an-0001").status_code == 200
+    res = join(room, code, an, "phone-other-02")
+    assert res.status_code == 409 and res.json()["detail"] == CONTESTED
+    att = attempt_of(room, exam_id, an)
+    assert att.join_flags == ["NAME_CONTESTED"]
+    with room.db() as db:
+        actions = db.execute(select(AuditEvent.action).where(AuditEvent.target_id == att.id)).scalars().all()
+    assert "DUPLICATE_ATTEMPT_BLOCKED" in actions and "JOIN_FLAGGED" in actions
+
+
+def _race(room: Room, code: str, student_id: str, keys: tuple[str, str]) -> list[int]:
+    barrier = threading.Barrier(2)
+    codes: list[int] = []
+
+    def go(key: str) -> None:
+        barrier.wait()
+        codes.append(join(room, code, student_id, key).status_code)
+
+    threads = [threading.Thread(target=go, args=(k,)) for k in keys]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return sorted(codes)
+
+
+def test_two_phones_same_name_race(room: Room) -> None:
+    exam_id, code, (an,) = open_waiting(room, ["Lê An"])
+    assert _race(room, code, an, ("race-phone-a1", "race-phone-b1")) == [200, 409]
+    att = attempt_of(room, exam_id, an)
+    assert active_bindings(room, att.id) == 1
+    # The name was just handed back: again exactly one phone may take it.
+    reset_device(room, exam_id, att.id)
+    assert _race(room, code, an, ("race-phone-a2", "race-phone-b2")) == [200, 409]
+    assert active_bindings(room, att.id) == 1
+
+
+def test_device_claiming_second_name_is_flagged(room: Room) -> None:
+    exam_id, code, (an, binh) = open_waiting(room, ["Lê An", "Trần Bình"])
+    assert join(room, code, an, "shared-phone-1").status_code == 200
+    assert join(room, code, binh, "shared-phone-1").status_code == 200
+    assert attempt_of(room, exam_id, an).join_flags == []
+    assert attempt_of(room, exam_id, binh).join_flags == ["SECOND_NAME"]
+
+
+def test_late_join_flagged(room: Room) -> None:
+    late = room.teacher(
+        "POST", f"/classes/{room.class_id}/students", json={"roster_code": "HS499", "full_name": "Em Đến Muộn"}
+    ).json()["id"]
+    assert join(room, running_room_code(room), late, "late-phone-01").status_code == 200
+    assert attempt_of(room, room.exam_id, late).join_flags == ["LATE_JOIN"]
+
+
+def test_lost_browser_key_is_flagged_not_locked(room: Room) -> None:
+    s = room.students[0]
+    code = running_room_code(room)
+    before = attempt_of(room, room.exam_id, s.principal.student_id).state
+    res = join(room, code, s.principal.student_id, "new-key-after-wipe")
+    assert res.status_code == 409 and res.json()["detail"] == CONTESTED
+    att = attempt_of(room, room.exam_id, s.principal.student_id)
+    assert att.state == before and att.join_flags == ["NAME_CONTESTED"]
+
+    reset_device(room, room.exam_id, s.attempt_id)
+    assert join(room, code, s.principal.student_id, "new-key-after-wipe").status_code == 200
+
+
+def test_student_left_class_refused(room: Room) -> None:
+    _, code, (an,) = open_waiting(room, ["Lê An"])
+    assert room.teacher("DELETE", f"/students/{an}").status_code == 200
+    assert join(room, code, an, "phone-an-0001").status_code == 403
+
+
+def test_open_waiting_issues_no_codes(room: Room) -> None:
+    exam_id, _, _ = open_waiting(room, ["Lê An"])
+    with room.db() as db:
+        count = db.execute(
+            select(func.count()).select_from(StudentInvite).where(StudentInvite.exam_id == exam_id)
+        ).scalar_one()
+    assert count == 0

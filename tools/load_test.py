@@ -224,7 +224,8 @@ async def _drive_load_clients(
         ).json()
         exam_id = exam_res["exam"]["exam_id"]
         room_code = exam_res["exam"]["room_code"]
-        invites = {inv["roster_code"]: inv["invite_code"] for inv in exam_res["invites"]}
+        roster = (await http.get(f"/api/v1/classes/{cls_id}/students", headers=hdrs)).json()
+        student_ids = {st["roster_code"]: st["id"] for st in roster}
 
         join_latencies: list[float] = []
         save_latencies: list[float] = []
@@ -244,13 +245,14 @@ async def _drive_load_clients(
             nonlocal errors
             code = f"HS{idx:03d}"
             t0 = time.perf_counter()
+            # A phone loads the room's names, then taps its own.
+            names = await phone.get(f"/api/v1/room/{room_code}/names")
+            if names.status_code != 200:
+                errors += 1
+                return
             r = await phone.post(
                 f"/api/v1/room/{room_code}/join",
-                json={
-                    "roster_code": code,
-                    "invite_code": invites[code],
-                    "browser_key": f"bench-browser-{idx:03d}",
-                },
+                json={"student_id": student_ids[code], "browser_key": f"bench-browser-{idx:03d}"},
             )
             join_latencies.append((time.perf_counter() - t0) * 1000.0)
             if r.status_code != 200:

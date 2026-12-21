@@ -31,9 +31,8 @@ from app.db.models import (
     StudentInvite,
     Submission,
 )
-from app.security.auth import INVITE_ALPHABET, generate_invite_code, hash_secret_value
+from app.security.auth import INVITE_ALPHABET
 from app.services.audit_service import record_audit_event
-from app.services.room_service import IssuedInviteDTO
 from fastapi import HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -120,9 +119,7 @@ def create_configured_exam(
     policy: dict[str, int] | None,
     teacher_id: int,
     open_waiting: bool = False,
-    invite_ttl_minutes: int = 120,
-    server_secret: bytes = b"",
-) -> tuple[Exam, list[IssuedInviteDTO]]:
+) -> Exam:
     classroom = db.get(Classroom, classroom_id)
     if classroom is None or classroom.teacher_id != teacher_id:
         raise HTTPException(status_code=404, detail="Không tìm thấy lớp học.")
@@ -205,11 +202,7 @@ def create_configured_exam(
         },
     )
 
-    issued: list[IssuedInviteDTO] = []
     if open_waiting:
-        if not server_secret:
-            raise HTTPException(status_code=500, detail="Thiếu khóa ký mã mời cục bộ.")
-
         # Single Active Room Policy: cancel any stale WAITING room in this classroom
         stale_waiting = (
             db.execute(
@@ -234,17 +227,11 @@ def create_configured_exam(
                 details={"reason": "Hủy tự động do giáo viên cấu hình phòng chờ mới cho lớp."},
             )
 
-        issued = _transition_to_waiting_and_issue_invites(
-            db,
-            exam=exam,
-            invite_ttl_minutes=invite_ttl_minutes,
-            teacher_id=teacher_id,
-            server_secret=server_secret,
-        )
+        _transition_to_waiting(db, exam=exam, teacher_id=teacher_id)
 
     db.commit()
     db.refresh(exam)
-    return exam, issued
+    return exam
 
 
 def attach_questions_to_exam(
@@ -300,14 +287,8 @@ def attach_questions_to_exam(
     return len(clean_qids)
 
 
-def _transition_to_waiting_and_issue_invites(
-    db: Session,
-    *,
-    exam: Exam,
-    invite_ttl_minutes: int,
-    teacher_id: int,
-    server_secret: bytes,
-) -> list[IssuedInviteDTO]:
+def _transition_to_waiting(db: Session, *, exam: Exam, teacher_id: int) -> None:
+    """Open the waiting room; students then pick their own name (no codes are issued)."""
     validate_exam_transition(exam.status, "WAITING")
     exam.status = "WAITING"
 
@@ -326,33 +307,6 @@ def _transition_to_waiting_and_issue_invites(
         .all()
     )
 
-    now = datetime.now(UTC)
-    expires_at = now + timedelta(minutes=max(5, invite_ttl_minutes))
-    issued: list[IssuedInviteDTO] = []
-
-    for st in students:
-        plaintext_code = generate_invite_code(6)
-        db.add(
-            StudentInvite(
-                id=str(uuid.uuid4()),
-                exam_id=exam.id,
-                student_id=st.id,
-                code_hash=hash_secret_value(plaintext_code, server_secret),
-                invite_code=plaintext_code,
-                issued_at=now,
-                expires_at=expires_at,
-            )
-        )
-        issued.append(
-            IssuedInviteDTO(
-                student_id=st.id,
-                roster_code=st.roster_code,
-                full_name=st.full_name,
-                invite_code=plaintext_code,
-                expires_at=expires_at,
-            )
-        )
-
     record_audit_event(
         db,
         actor_type="teacher",
@@ -360,32 +314,23 @@ def _transition_to_waiting_and_issue_invites(
         action="OPEN_WAITING_ROOM",
         target_type="exam",
         target_id=exam.id,
-        details={"room_code": exam.room_code, "student_count": len(issued)},
+        details={"room_code": exam.room_code, "student_count": len(students)},
     )
-    return issued
 
 
 def open_exam_waiting_room(
     db: Session,
     *,
     exam_id: str,
-    invite_ttl_minutes: int,
     teacher_id: int,
-    server_secret: bytes,
-) -> tuple[Exam, list[IssuedInviteDTO]]:
+) -> Exam:
     exam = db.get(Exam, exam_id)
     if exam is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy kỳ thi.")
-    issued = _transition_to_waiting_and_issue_invites(
-        db,
-        exam=exam,
-        invite_ttl_minutes=invite_ttl_minutes,
-        teacher_id=teacher_id,
-        server_secret=server_secret,
-    )
+    _transition_to_waiting(db, exam=exam, teacher_id=teacher_id)
     db.commit()
     db.refresh(exam)
-    return exam, issued
+    return exam
 
 
 def ensure_student_permutation(db: Session, *, exam: Exam, student_id: str) -> ExamPermutation:

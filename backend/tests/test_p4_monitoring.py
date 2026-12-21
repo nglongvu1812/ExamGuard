@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from starlette.websockets import WebSocketDisconnect
 
-from conftest import teacher_token
+from conftest import roster_ids, teacher_token
 
 
 def _teacher_headers(client: TestClient) -> dict[str, str]:
@@ -78,14 +78,14 @@ def _setup_running_exam_with_two_students(
     ).json()
     exam_id = created["exam"]["exam_id"]
     room_code = created["exam"]["room_code"]
-    invites = {inv["roster_code"]: inv["invite_code"] for inv in created["invites"]}
+    student_ids = roster_ids(client, headers, cls_id)
 
     students: list[tuple[str, str]] = []
     for idx in (1, 2):
         code = f"HS40{idx}"
         j = client.post(
             f"/api/v1/room/{room_code}/join",
-            json={"roster_code": code, "invite_code": invites[code], "browser_key": f"p4-key-{idx}"},
+            json={"student_id": student_ids[code], "browser_key": f"p4-key-{idx}"},
         ).json()
         students.append((j["attempt"]["attempt_id"], j["attempt_token"]))
 

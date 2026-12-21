@@ -89,15 +89,8 @@ class Room:
         self.class_id = class_id
         self.exam_id: str = created["exam"]["exam_id"]
         room_code = created["exam"]["room_code"]
-        for invite in created["invites"]:
-            joined = c.post(
-                f"/api/v1/room/{room_code}/join",
-                json={
-                    "roster_code": invite["roster_code"],
-                    "invite_code": invite["invite_code"],
-                    "browser_key": f"browser-{invite['roster_code']}",
-                },
-            ).json()
+        for roster_code, student_id in roster_ids(c, h, class_id).items():
+            joined = join_by_name(c, room_code, student_id, f"browser-{roster_code}").json()
             attempt_id = joined["attempt"]["attempt_id"]
             with self.db() as db:
                 att = db.get(Attempt, attempt_id)
@@ -150,6 +143,19 @@ class Room:
         assert sub is not None
         answers: dict[str, list[str]] = json.loads(sub.answer_snapshot_json)
         return answers
+
+
+def roster_ids(client: TestClient, headers: dict[str, str], class_id: str) -> dict[str, str]:
+    """roster_code -> student_id for a class, as the teacher sees it."""
+    students = client.get(f"/api/v1/classes/{class_id}/students", headers=headers).json()
+    return {st["roster_code"]: st["id"] for st in students}
+
+
+def join_by_name(client: TestClient, room_code: str, student_id: str, browser_key: str) -> httpx.Response:
+    """A phone tapping a name in the room's list."""
+    return client.post(
+        f"/api/v1/room/{room_code}/join", json={"student_id": student_id, "browser_key": browser_key}
+    )
 
 
 def phone_client(app: FastAPI) -> TestClient:

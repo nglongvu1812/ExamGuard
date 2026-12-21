@@ -1,21 +1,20 @@
-"""P1 tests: Classroom/Student CRUD, CSV/XLSX dry-run import, invites, binding, races, isolation."""
+"""P1 tests: Classroom/Student CRUD, CSV/XLSX dry-run import, join by name, binding, races, isolation."""
 
 from __future__ import annotations
 
 import io
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from app.core.config import Settings
-from app.db.models import Attempt, StudentInvite
+from app.db.models import Attempt
 from app.main import create_app
 from app.services.audit_service import verify_audit_chain
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
 from sqlalchemy import select
 
-from conftest import teacher_headers
+from conftest import join_by_name, roster_ids, teacher_headers
 
 
 def _teacher_headers(client: TestClient) -> dict[str, str]:
@@ -164,20 +163,13 @@ def test_room_join_two_devices_reset_audit_and_cross_student_isolation(tmp_path:
         room_data = room_res.json()
         exam_id = room_data["room"]["exam_id"]
         room_code = room_data["room"]["room_code"]
-        invites_by_code = {inv["roster_code"]: inv["invite_code"] for inv in room_data["invites"]}
-
-        # Verify plaintext invite codes are NOT stored in DB
-        with app.state.session_factory() as db:
-            stored_hashes = [inv.code_hash for inv in db.execute(select(StudentInvite)).scalars().all()]
-            for plain in invites_by_code.values():
-                assert plain not in stored_hashes
+        ids = roster_ids(client, headers, cls_id)
 
         # Student A joins on browser 1
         join_a1 = client.post(
             f"/api/v1/room/{room_code}/join",
             json={
-                "roster_code": "HS101",
-                "invite_code": invites_by_code["HS101"],
+                "student_id": ids["HS101"],
                 "browser_key": "browser-device-1-key",
             },
         )
@@ -190,8 +182,7 @@ def test_room_join_two_devices_reset_audit_and_cross_student_isolation(tmp_path:
         join_a2 = client.post(
             f"/api/v1/room/{room_code}/join",
             json={
-                "roster_code": "HS101",
-                "invite_code": invites_by_code["HS101"],
+                "student_id": ids["HS101"],
                 "browser_key": "browser-device-2-key",
             },
         )
@@ -201,8 +192,7 @@ def test_room_join_two_devices_reset_audit_and_cross_student_isolation(tmp_path:
         join_b = client.post(
             f"/api/v1/room/{room_code}/join",
             json={
-                "roster_code": "HS102",
-                "invite_code": invites_by_code["HS102"],
+                "student_id": ids["HS102"],
                 "browser_key": "browser-b-device-key",
             },
         )
@@ -244,8 +234,7 @@ def test_room_join_two_devices_reset_audit_and_cross_student_isolation(tmp_path:
         rebind_a2 = client.post(
             f"/api/v1/room/{room_code}/join",
             json={
-                "roster_code": "HS101",
-                "invite_code": invites_by_code["HS101"],
+                "student_id": ids["HS101"],
                 "browser_key": "browser-device-2-key",
             },
         )
@@ -267,7 +256,7 @@ def test_room_join_two_devices_reset_audit_and_cross_student_isolation(tmp_path:
             assert len(attempts_for_a) == 2  # A + B only, never duplicated
 
 
-def test_join_rate_limit_and_expired_invite(tmp_path: Path) -> None:
+def test_join_rate_limit(tmp_path: Path) -> None:
     app = create_app(Settings(data_dir=tmp_path / "Data"))
     with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
@@ -287,34 +276,21 @@ def test_join_rate_limit_and_expired_invite(tmp_path: Path) -> None:
             headers=headers,
         ).json()
         room_code = room["room"]["room_code"]
-        valid_code = room["invites"][0]["invite_code"]
+        valid_id = roster_ids(client, headers, cls_id)["HS201"]
 
-        # Trigger rate limit after 10 bad attempts
+        # Trigger rate limit after 10 refused joins
         for _ in range(10):
             r = client.post(
                 f"/api/v1/room/{room_code}/join",
-                json={"roster_code": "HS201", "invite_code": "WRONG1", "browser_key": "dev-key-12345"},
+                json={"student_id": "not-a-student", "browser_key": "dev-key-12345"},
             )
-            assert r.status_code == 401
+            assert r.status_code == 403
 
         blocked = client.post(
             f"/api/v1/room/{room_code}/join",
-            json={"roster_code": "HS201", "invite_code": valid_code, "browser_key": "dev-key-12345"},
+            json={"student_id": valid_id, "browser_key": "dev-key-12345"},
         )
         assert blocked.status_code == 429
-
-        # Test invite expiry in DB
-        app.state.join_rate_limiter.reset(f"testclient:{room_code}")
-        with app.state.session_factory() as db:
-            inv = db.execute(select(StudentInvite)).scalar_one()
-            inv.expires_at = datetime.now(UTC) - timedelta(minutes=5)
-            db.commit()
-
-        expired = client.post(
-            f"/api/v1/room/{room_code}/join",
-            json={"roster_code": "HS201", "invite_code": valid_code, "browser_key": "dev-key-12345"},
-        )
-        assert expired.status_code == 401
 
 
 def test_concurrent_join_race_produces_single_attempt(tmp_path: Path) -> None:
@@ -337,13 +313,10 @@ def test_concurrent_join_race_produces_single_attempt(tmp_path: Path) -> None:
             headers=headers,
         ).json()
         room_code = room["room"]["room_code"]
-        code = room["invites"][0]["invite_code"]
+        student_id = roster_ids(client, headers, cls_id)["HS301"]
 
         def _join(idx: int) -> int:
-            res = client.post(
-                f"/api/v1/room/{room_code}/join",
-                json={"roster_code": "HS301", "invite_code": code, "browser_key": f"race-device-{idx}-abcdef"},
-            )
+            res = join_by_name(client, room_code, student_id, f"race-device-{idx}-abcdef")
             return int(res.status_code)
 
         with ThreadPoolExecutor(max_workers=4) as pool:
@@ -418,15 +391,6 @@ def test_waiting_room_cancellation_and_active_exam_endpoint(tmp_path: Path) -> N
         act_res = client.get("/api/v1/exams/active", headers=headers)
         assert act_res.status_code == 200
         assert act_res.json() is None
-
-        # 6. Verify GET /api/v1/rooms/{exam_id}/invites retrieves the generated invite codes
-        inv_res = client.get(f"/api/v1/rooms/{exam2_id}/invites", headers=headers)
-        assert inv_res.status_code == 200
-        invites = inv_res.json()
-        assert len(invites) == 1
-        assert invites[0]["roster_code"] == "HS901"
-        assert len(invites[0]["invite_code"]) == 6
-        assert invites[0]["invite_code"] != "******"
 
         # 7. Delete exam completely from DB
         del_res = client.delete(f"/api/v1/exams/{exam2_id}", headers=headers)

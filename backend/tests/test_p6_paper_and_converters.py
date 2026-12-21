@@ -141,8 +141,7 @@ def _setup_two_student_class_and_exam(
     )
     assert ex_res.status_code == 201
     body = ex_res.json()
-    invites = {inv["roster_code"]: inv["invite_code"] for inv in body["invites"]}
-    return {"cls_id": cls_id, "exam": body["exam"], "st1": st1, "st2": st2, "invites": invites}
+    return {"cls_id": cls_id, "exam": body["exam"], "st1": st1, "st2": st2}
 
 
 def test_paper_versions_booklet_pdf_and_omr_sheet_pdf(tmp_path: Path) -> None:
@@ -216,8 +215,7 @@ def test_omr_rectification_ambiguity_detection_and_shared_grade_bridge(tmp_path:
         j1_res = client.post(
             f"/api/v1/room/{room_code}/join",
             json={
-                "roster_code": "HS0001",
-                "invite_code": ctx["invites"]["HS0001"],
+                "student_id": ctx["st1"]["id"],
                 "browser_key": "browser-key-hs0001",
             },
         )

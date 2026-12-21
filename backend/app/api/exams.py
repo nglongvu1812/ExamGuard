@@ -59,7 +59,6 @@ class CreateExamRequest(BaseModel):
     seed: int | None = None
     policy: dict[str, int] | None = None
     open_waiting: bool = True
-    invite_ttl_minutes: int = Field(default=120, ge=5, le=1440)
 
 
 class AttachQuestionsRequest(BaseModel):
@@ -226,8 +225,7 @@ def post_create_exam(
     teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    secret: bytes = request.app.state.server_secret
-    exam, issued = create_configured_exam(
+    exam = create_configured_exam(
         db,
         classroom_id=payload.classroom_id,
         title=payload.title,
@@ -239,22 +237,8 @@ def post_create_exam(
         policy=payload.policy,
         teacher_id=teacher.teacher_id,
         open_waiting=payload.open_waiting,
-        invite_ttl_minutes=payload.invite_ttl_minutes,
-        server_secret=secret,
     )
-    return {
-        "exam": _exam_to_dto(db, exam).model_dump(),
-        "invites": [
-            {
-                "student_id": inv.student_id,
-                "roster_code": inv.roster_code,
-                "full_name": inv.full_name,
-                "invite_code": inv.invite_code,
-                "expires_at": inv.expires_at.isoformat(),
-            }
-            for inv in issued
-        ],
-    }
+    return {"exam": _exam_to_dto(db, exam).model_dump()}
 
 
 @router.put("/exams/{exam_id}/questions")
@@ -280,27 +264,8 @@ def post_open_waiting(
     teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    secret: bytes = request.app.state.server_secret
-    exam, issued = open_exam_waiting_room(
-        db,
-        exam_id=exam_id,
-        invite_ttl_minutes=120,
-        teacher_id=teacher.teacher_id,
-        server_secret=secret,
-    )
-    return {
-        "exam": _exam_to_dto(db, exam).model_dump(),
-        "invites": [
-            {
-                "student_id": inv.student_id,
-                "roster_code": inv.roster_code,
-                "full_name": inv.full_name,
-                "invite_code": inv.invite_code,
-                "expires_at": inv.expires_at.isoformat(),
-            }
-            for inv in issued
-        ],
-    }
+    exam = open_exam_waiting_room(db, exam_id=exam_id, teacher_id=teacher.teacher_id)
+    return {"exam": _exam_to_dto(db, exam).model_dump()}
 
 
 async def broadcast_exam_transition(app: FastAPI, db: Session, exam: Exam) -> None:

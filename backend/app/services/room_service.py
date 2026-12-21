@@ -1,4 +1,4 @@
-"""Waiting room, hashed invite codes, student join, teacher approval, and device rebind."""
+"""Waiting room, joining by name (one name per browser), teacher approval, and device rebind."""
 
 from __future__ import annotations
 
@@ -6,8 +6,9 @@ import json
 import secrets
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
+from app.db.locks import EXAM_WRITE_LOCK
 from app.db.models import (
     Attempt,
     ClassMembership,
@@ -16,33 +17,20 @@ from app.db.models import (
     Exam,
     PresenceEvent,
     Student,
-    StudentInvite,
 )
 from app.security.auth import (
     INVITE_ALPHABET,
-    generate_invite_code,
     hash_secret_value,
     sign_token,
-    verify_secret_value,
 )
 from app.services.audit_service import record_audit_event
 from fastapi import HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 
 def _generate_room_code() -> str:
     return "".join(secrets.choice(INVITE_ALPHABET) for _ in range(6))
-
-
-@dataclass(frozen=True)
-class IssuedInviteDTO:
-    student_id: str
-    roster_code: str
-    full_name: str
-    invite_code: str
-    expires_at: datetime
 
 
 def create_waiting_room_session(
@@ -51,10 +39,8 @@ def create_waiting_room_session(
     classroom_id: str,
     title: str,
     duration_s: int,
-    invite_ttl_minutes: int,
     teacher_id: int,
-    server_secret: bytes,
-) -> tuple[Exam, list[IssuedInviteDTO]]:
+) -> Exam:
     classroom = db.get(Classroom, classroom_id)
     if classroom is None or classroom.teacher_id != teacher_id:
         raise HTTPException(status_code=404, detail="Không tìm thấy lớp học.")
@@ -113,33 +99,6 @@ def create_waiting_room_session(
         .all()
     )
 
-    now = datetime.now(UTC)
-    expires_at = now + timedelta(minutes=max(5, invite_ttl_minutes))
-    issued: list[IssuedInviteDTO] = []
-
-    for st in students:
-        plaintext_code = generate_invite_code(6)
-        db.add(
-            StudentInvite(
-                id=str(uuid.uuid4()),
-                exam_id=exam.id,
-                student_id=st.id,
-                code_hash=hash_secret_value(plaintext_code, server_secret),
-                invite_code=plaintext_code,
-                issued_at=now,
-                expires_at=expires_at,
-            )
-        )
-        issued.append(
-            IssuedInviteDTO(
-                student_id=st.id,
-                roster_code=st.roster_code,
-                full_name=st.full_name,
-                invite_code=plaintext_code,
-                expires_at=expires_at,
-            )
-        )
-
     record_audit_event(
         db,
         actor_type="teacher",
@@ -147,11 +106,11 @@ def create_waiting_room_session(
         action="OPEN_WAITING_ROOM",
         target_type="exam",
         target_id=exam.id,
-        details={"room_code": room_code, "student_count": len(issued)},
+        details={"room_code": room_code, "student_count": len(students)},
     )
     db.commit()
     db.refresh(exam)
-    return exam, issued
+    return exam
 
 
 ROOM_NOT_FOUND = "Không tìm thấy phòng thi đang mở với mã này."
@@ -244,234 +203,178 @@ class JoinRoomResult:
     attempt_token: str
 
 
+JOIN_FLAG_NAME_CONTESTED = "NAME_CONTESTED"
+JOIN_FLAG_SECOND_NAME = "SECOND_NAME"
+JOIN_FLAG_LATE_JOIN = "LATE_JOIN"
+NAME_CONTESTED = "Tên này đã có máy khác chọn. Hãy báo thầy/cô để được kiểm tra."
+NOT_IN_CLASS = "Học sinh không thuộc danh sách lớp của phòng thi này."
+
+
+def add_join_flag(db: Session, attempt: Attempt, flag: str) -> None:
+    """Mark a join for the teacher to look at; each reason is kept once."""
+    if flag in attempt.join_flags:
+        return
+    attempt.join_flags = [*attempt.join_flags, flag]
+    record_audit_event(
+        db,
+        actor_type="student",
+        actor_id=attempt.student_id,
+        action="JOIN_FLAGGED",
+        target_type="attempt",
+        target_id=attempt.id,
+        details={"exam_id": attempt.exam_id, "flag": flag},
+    )
+
+
+def _attempt_token(exam: Exam, student: Student, attempt: Attempt, server_secret: bytes) -> str:
+    return sign_token(
+        {
+            "role": "student",
+            "attempt_id": attempt.id,
+            "exam_id": exam.id,
+            "student_id": student.id,
+            "session_id": attempt.session_id,
+        },
+        server_secret,
+    )
+
+
 def join_exam_room(
     db: Session,
     *,
     room_code: str,
-    roster_code: str,
-    invite_code: str,
+    student_id: str,
     browser_key: str,
     user_agent: str,
     server_secret: bytes,
 ) -> JoinRoomResult:
-    clean_room = room_code.strip().upper()
-    clean_roster = roster_code.strip().upper()
-    clean_invite = invite_code.strip().upper()
+    """The student picked their name; one name is held by one browser at a time."""
     clean_browser = browser_key.strip()
-
-    if not clean_room or not clean_roster or not clean_invite or len(clean_browser) < 8:
-        raise HTTPException(
-            status_code=400,
-            detail="Vui lòng nhập đầy đủ mã phòng, mã học sinh và mã tham gia hợp lệ.",
+    if not student_id.strip() or len(clean_browser) < 8:
+        raise HTTPException(status_code=400, detail="Hãy chọn tên của em rồi thử lại.")
+    # Two phones tapping the same name must not both see it free.
+    with EXAM_WRITE_LOCK:
+        return _join_locked(
+            db,
+            room_code=room_code,
+            student_id=student_id.strip(),
+            browser_hash=hash_secret_value(clean_browser, server_secret),
+            user_agent=user_agent,
+            server_secret=server_secret,
         )
 
-    exam = db.execute(select(Exam).where(Exam.room_code == clean_room)).scalar_one_or_none()
-    if exam is None or exam.status not in {"WAITING", "RUNNING"}:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Không tìm thấy phòng thi đang mở với mã này.",
-        )
 
-    student = db.execute(
-        select(Student).where(Student.roster_code == clean_roster, Student.archived_at.is_(None))
-    ).scalar_one_or_none()
-    if student is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Mã học sinh hoặc mã tham gia không chính xác.",
-        )
+def _join_locked(
+    db: Session,
+    *,
+    room_code: str,
+    student_id: str,
+    browser_hash: str,
+    user_agent: str,
+    server_secret: bytes,
+) -> JoinRoomResult:
+    exam = find_open_exam(db, room_code)
+    if exam is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ROOM_NOT_FOUND)
 
+    student = db.get(Student, student_id)
     membership = db.execute(
         select(ClassMembership).where(
             ClassMembership.classroom_id == exam.classroom_id,
-            ClassMembership.student_id == student.id,
+            ClassMembership.student_id == student_id,
             ClassMembership.active_to.is_(None),
         )
     ).scalar_one_or_none()
-    if membership is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Học sinh không thuộc danh sách lớp của phòng thi này.",
-        )
-
-    invites = (
-        db.execute(
-            select(StudentInvite)
-            .where(
-                StudentInvite.exam_id == exam.id,
-                StudentInvite.student_id == student.id,
-                StudentInvite.revoked_at.is_(None),
-            )
-            .order_by(StudentInvite.issued_at.desc())
-        )
-        .scalars()
-        .all()
-    )
+    if student is None or student.archived_at is not None or membership is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NOT_IN_CLASS)
 
     now = datetime.now(UTC)
-    matched_invite: StudentInvite | None = None
-    for inv in invites:
-        if _ensure_aware(inv.expires_at) < now:
-            continue
-        if verify_secret_value(clean_invite, inv.code_hash, server_secret):
-            matched_invite = inv
-            break
-
-    if matched_invite is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Mã tham gia không đúng hoặc đã hết hạn.",
-        )
-
-    browser_hash = hash_secret_value(clean_browser, server_secret)
-
-    existing_attempt = db.execute(
+    attempt = db.execute(
         select(Attempt).where(Attempt.exam_id == exam.id, Attempt.student_id == student.id)
     ).scalar_one_or_none()
 
-    if existing_attempt is not None:
-        active_bindings = (
+    if attempt is not None:
+        holders = (
             db.execute(
                 select(DeviceBinding).where(
-                    DeviceBinding.attempt_id == existing_attempt.id,
+                    DeviceBinding.attempt_id == attempt.id,
                     DeviceBinding.revoked_at.is_(None),
                 )
             )
             .scalars()
             .all()
         )
-        if active_bindings:
-            if any(b.device_token_hash == browser_hash for b in active_bindings):
-                existing_attempt.last_seen = now
-                db.commit()
-                token = sign_token(
-                    {
-                        "role": "student",
-                        "attempt_id": existing_attempt.id,
-                        "exam_id": exam.id,
-                        "student_id": student.id,
-                        "session_id": existing_attempt.session_id,
-                    },
-                    server_secret,
-                )
-                return JoinRoomResult(
-                    attempt=existing_attempt,
-                    student=student,
-                    exam=exam,
-                    attempt_token=token,
-                )
-
-            # Conflict: another browser/device already holds an active binding
+        if any(b.device_token_hash == browser_hash for b in holders):
+            # Same phone scanning the QR again: carry on with the same attempt.
+            attempt.last_seen = now
+            db.commit()
+            return JoinRoomResult(attempt, student, exam, _attempt_token(exam, student, attempt, server_secret))
+        if holders:
+            add_join_flag(db, attempt, JOIN_FLAG_NAME_CONTESTED)
             record_audit_event(
                 db,
                 actor_type="student",
                 actor_id=student.id,
                 action="DUPLICATE_ATTEMPT_BLOCKED",
                 target_type="attempt",
-                target_id=existing_attempt.id,
+                target_id=attempt.id,
                 details={"exam_id": exam.id},
             )
             db.commit()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    "Học sinh này đã đăng nhập trên một thiết bị khác. "
-                    "Vui lòng báo giáo viên xác minh và đặt lại thiết bị."
-                ),
-            )
-
-        # Device binding was revoked by teacher -> allow clean rebind!
-        new_session_id = str(uuid.uuid4())
-        existing_attempt.session_id = new_session_id
-        existing_attempt.last_seen = now
-        db.add(
-            DeviceBinding(
-                id=str(uuid.uuid4()),
-                exam_id=exam.id,
-                attempt_id=existing_attempt.id,
-                device_token_hash=browser_hash,
-                user_agent_hint=user_agent[:180],
-                bound_at=now,
-            )
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=NAME_CONTESTED)
+        # Nobody holds the name any more (handed back, or removed by the teacher): this phone takes it.
+        attempt.session_id = str(uuid.uuid4())
+        attempt.last_seen = now
+        action = "DEVICE_REBOUND"
+    else:
+        attempt = Attempt(
+            id=str(uuid.uuid4()),
+            exam_id=exam.id,
+            student_id=student.id,
+            session_id=str(uuid.uuid4()),
+            state="PENDING_APPROVAL",
+            last_seen=now,
+            latest_revision=0,
+            join_flags=[],
         )
-        record_audit_event(
-            db,
-            actor_type="student",
-            actor_id=student.id,
-            action="DEVICE_REBOUND",
-            target_type="attempt",
-            target_id=existing_attempt.id,
-            details={"exam_id": exam.id},
-        )
-        db.commit()
-        token = sign_token(
-            {
-                "role": "student",
-                "attempt_id": existing_attempt.id,
-                "exam_id": exam.id,
-                "student_id": student.id,
-                "session_id": existing_attempt.session_id,
-            },
-            server_secret,
-        )
-        return JoinRoomResult(
-            attempt=existing_attempt,
-            student=student,
-            exam=exam,
-            attempt_token=token,
-        )
-
-    # First join: create single attempt atomically guarded by UniqueConstraint(exam_id, student_id)
-    new_attempt = Attempt(
-        id=str(uuid.uuid4()),
-        exam_id=exam.id,
-        student_id=student.id,
-        session_id=str(uuid.uuid4()),
-        state="PENDING_APPROVAL",
-        last_seen=now,
-        latest_revision=0,
-    )
-    db.add(new_attempt)
-    try:
+        db.add(attempt)
         db.flush()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Yêu cầu tham gia bị trùng lặp đồng thời. Vui lòng thử lại hoặc báo giáo viên.",
-        ) from exc
+        if exam.status == "RUNNING":
+            add_join_flag(db, attempt, JOIN_FLAG_LATE_JOIN)
+        action = "STUDENT_PICKED_NAME"
 
+    holds_other_name = db.execute(
+        select(DeviceBinding.id).where(
+            DeviceBinding.exam_id == exam.id,
+            DeviceBinding.device_token_hash == browser_hash,
+            DeviceBinding.revoked_at.is_(None),
+            DeviceBinding.attempt_id != attempt.id,
+        )
+    ).first()
+    if holds_other_name is not None:
+        add_join_flag(db, attempt, JOIN_FLAG_SECOND_NAME)
     db.add(
         DeviceBinding(
             id=str(uuid.uuid4()),
             exam_id=exam.id,
-            attempt_id=new_attempt.id,
+            attempt_id=attempt.id,
             device_token_hash=browser_hash,
             user_agent_hint=user_agent[:180],
             bound_at=now,
         )
     )
-    if matched_invite.used_at is None:
-        matched_invite.used_at = now
+    record_audit_event(
+        db,
+        actor_type="student",
+        actor_id=student.id,
+        action=action,
+        target_type="attempt",
+        target_id=attempt.id,
+        details={"exam_id": exam.id},
+    )
     db.commit()
-    db.refresh(new_attempt)
-
-    token = sign_token(
-        {
-            "role": "student",
-            "attempt_id": new_attempt.id,
-            "exam_id": exam.id,
-            "student_id": student.id,
-            "session_id": new_attempt.session_id,
-        },
-        server_secret,
-    )
-    return JoinRoomResult(
-        attempt=new_attempt,
-        student=student,
-        exam=exam,
-        attempt_token=token,
-    )
+    db.refresh(attempt)
+    return JoinRoomResult(attempt, student, exam, _attempt_token(exam, student, attempt, server_secret))
 
 
 def approve_attempt(db: Session, *, exam_id: str, attempt_id: str, teacher_id: int) -> Attempt:

@@ -11,7 +11,6 @@ from app.db.models import (
     ExamQuestion,
     Incident,
     Student,
-    StudentInvite,
 )
 from app.security.auth import (
     StudentPrincipal,
@@ -44,15 +43,6 @@ class CreateRoomRequest(BaseModel):
     classroom_id: str
     title: str = Field(min_length=1, max_length=200)
     duration_s: int = Field(default=2700, ge=60, le=14400)
-    invite_ttl_minutes: int = Field(default=120, ge=5, le=1440)
-
-
-class IssuedInviteResponse(BaseModel):
-    student_id: str
-    roster_code: str
-    full_name: str
-    invite_code: str
-    expires_at: str
 
 
 class RoomSummaryDTO(BaseModel):
@@ -69,7 +59,6 @@ class RoomSummaryDTO(BaseModel):
 
 class CreateRoomResponse(BaseModel):
     room: RoomSummaryDTO
-    invites: list[IssuedInviteResponse]
 
 
 class RoomRosterEntryDTO(BaseModel):
@@ -90,8 +79,7 @@ class RoomRosterEntryDTO(BaseModel):
 
 
 class JoinRoomRequest(BaseModel):
-    roster_code: str = Field(min_length=1, max_length=64)
-    invite_code: str = Field(min_length=4, max_length=32)
+    student_id: str = Field(min_length=1, max_length=64)
     browser_key: str = Field(min_length=8, max_length=128)
 
 
@@ -161,15 +149,12 @@ def create_room(
     teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> CreateRoomResponse:
-    secret: bytes = request.app.state.server_secret
-    exam, issued = create_waiting_room_session(
+    exam = create_waiting_room_session(
         db,
         classroom_id=payload.classroom_id,
         title=payload.title,
         duration_s=payload.duration_s,
-        invite_ttl_minutes=payload.invite_ttl_minutes,
         teacher_id=teacher.teacher_id,
-        server_secret=secret,
     )
     return CreateRoomResponse(
         room=RoomSummaryDTO(
@@ -180,16 +165,6 @@ def create_room(
             duration_s=exam.duration_s,
             status=exam.status,
         ),
-        invites=[
-            IssuedInviteResponse(
-                student_id=inv.student_id,
-                roster_code=inv.roster_code,
-                full_name=inv.full_name,
-                invite_code=inv.invite_code,
-                expires_at=inv.expires_at.isoformat(),
-            )
-            for inv in issued
-        ],
     )
 
 
@@ -263,35 +238,6 @@ def get_room_roster(
             )
         )
     return entries
-
-
-@router.get("/rooms/{exam_id}/invites", response_model=list[IssuedInviteResponse])
-def get_room_invites(
-    exam_id: str,
-    _teacher: TeacherPrincipal = Depends(require_teacher),
-    db: Session = Depends(get_db),
-) -> list[IssuedInviteResponse]:
-    """Retrieve the issued student invite codes for this exam waiting room."""
-    rows = (
-        db.execute(
-            select(StudentInvite, Student)
-            .join(Student, Student.id == StudentInvite.student_id)
-            .where(StudentInvite.exam_id == exam_id, StudentInvite.revoked_at.is_(None))
-            .order_by(Student.roster_code.asc())
-        )
-        .all()
-    )
-    return [
-        IssuedInviteResponse(
-            student_id=st.id,
-            roster_code=st.roster_code,
-            full_name=st.full_name,
-            invite_code=inv.invite_code or "******",
-            expires_at=inv.expires_at.isoformat(),
-        )
-        for inv, st in rows
-    ]
-
 
 
 @router.post("/rooms/{exam_id}/attempts/{attempt_id}/approve")
@@ -405,8 +351,7 @@ def post_join_room(
     result = join_exam_room(
         db,
         room_code=room_code,
-        roster_code=payload.roster_code,
-        invite_code=payload.invite_code,
+        student_id=payload.student_id,
         browser_key=payload.browser_key,
         user_agent=user_agent,
         server_secret=secret,

@@ -32,7 +32,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import select
 
-from conftest import teacher_headers
+from conftest import join_by_name, teacher_headers
 
 
 def _teacher_headers(client: TestClient) -> dict[str, str]:
@@ -140,13 +140,11 @@ def _setup_completed_exam_context(
     assert exam_res.status_code == 201
     exam_id = exam_res.json()["exam"]["exam_id"]
     room_code = exam_res.json()["exam"]["room_code"]
-    invites = {inv["roster_code"]: inv["invite_code"] for inv in exam_res.json()["invites"]}
     return {
         "headers": headers,
         "cls_id": cls_id,
         "exam_id": exam_id,
         "room_code": room_code,
-        "invites": invites,
         "students_by_code": students_by_code,
         "questions": q_items,
     }
@@ -157,14 +155,10 @@ def _join_and_approve(
     headers: dict[str, str],
     exam_id: str,
     room_code: str,
-    roster_code: str,
-    invite_code: str,
+    student_id: str,
     browser_key: str,
 ) -> tuple[str, str]:
-    j = client.post(
-        f"/api/v1/room/{room_code}/join",
-        json={"roster_code": roster_code, "invite_code": invite_code, "browser_key": browser_key},
-    )
+    j = join_by_name(client, room_code, student_id, browser_key)
     assert j.status_code == 200
     token = j.json()["attempt_token"]
     att_id = j.json()["attempt"]["attempt_id"]
@@ -217,10 +211,10 @@ def test_results_security_gates_publish_and_receipts(tmp_path: Path) -> None:
         q1, q2 = ctx["questions"]
 
         tok1, att1 = _join_and_approve(
-            client, headers, exam_id, room_code, "HS001", ctx["invites"]["HS001"], "device-hs1-key"
+            client, headers, exam_id, room_code, ctx["students_by_code"]["HS001"], "device-hs1-key"
         )
         tok2, att2 = _join_and_approve(
-            client, headers, exam_id, room_code, "HS002", ctx["invites"]["HS002"], "device-hs2-key"
+            client, headers, exam_id, room_code, ctx["students_by_code"]["HS002"], "device-hs2-key"
         )
         s1_hdr = {"Authorization": f"Bearer {tok1}"}
         s2_hdr = {"Authorization": f"Bearer {tok2}"}
@@ -348,10 +342,10 @@ def test_regrade_after_publish_supersedes_scores_and_receipts_and_audit(tmp_path
         q1, q2 = ctx["questions"]
 
         tok1, att1 = _join_and_approve(
-            client, headers, exam_id, room_code, "HS001", ctx["invites"]["HS001"], "dev-regrade-1"
+            client, headers, exam_id, room_code, ctx["students_by_code"]["HS001"], "dev-regrade-1"
         )
         tok2, att2 = _join_and_approve(
-            client, headers, exam_id, room_code, "HS002", ctx["invites"]["HS002"], "dev-regrade-2"
+            client, headers, exam_id, room_code, ctx["students_by_code"]["HS002"], "dev-regrade-2"
         )
         s1_hdr = {"Authorization": f"Bearer {tok1}"}
         s2_hdr = {"Authorization": f"Bearer {tok2}"}
@@ -496,10 +490,10 @@ def test_excel_formula_injection_stats_and_phuc_khao_trace(tmp_path: Path) -> No
         q1, q2 = ctx["questions"]
 
         tok1, att1 = _join_and_approve(
-            client, headers, exam_id, room_code, "=HS01", ctx["invites"]["=HS01"], "dev-xlsx-1"
+            client, headers, exam_id, room_code, ctx["students_by_code"]["=HS01"], "dev-xlsx-1"
         )
         tok2, att2 = _join_and_approve(
-            client, headers, exam_id, room_code, "HS002", ctx["invites"]["HS002"], "dev-xlsx-2"
+            client, headers, exam_id, room_code, ctx["students_by_code"]["HS002"], "dev-xlsx-2"
         )
         s1_hdr = {"Authorization": f"Bearer {tok1}"}
         s2_hdr = {"Authorization": f"Bearer {tok2}"}
