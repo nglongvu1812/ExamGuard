@@ -154,6 +154,84 @@ def create_waiting_room_session(
     return exam, issued
 
 
+ROOM_NOT_FOUND = "Không tìm thấy phòng thi đang mở với mã này."
+OPEN_STATUSES = ("WAITING", "RUNNING")
+
+
+@dataclass(frozen=True)
+class RoomNameDTO:
+    student_id: str
+    full_name: str
+    roster_code: str | None
+    taken: bool
+
+
+@dataclass(frozen=True)
+class RoomNamesDTO:
+    room_code: str
+    exam_title: str
+    class_name: str
+    exam_status: str
+    names: list[RoomNameDTO]
+
+
+def find_open_exam(db: Session, room_code: str) -> Exam | None:
+    return db.execute(
+        select(Exam).where(Exam.room_code == room_code.strip().upper(), Exam.status.in_(OPEN_STATUSES))
+    ).scalar_one_or_none()
+
+
+def list_room_names(db: Session, *, room_code: str) -> RoomNamesDTO | None:
+    """Names a student can pick in an open room; None when no such room is open."""
+    exam = find_open_exam(db, room_code)
+    if exam is None:
+        return None
+    classroom = db.get(Classroom, exam.classroom_id)
+    students = (
+        db.execute(
+            select(Student)
+            .join(ClassMembership, ClassMembership.student_id == Student.id)
+            .where(
+                ClassMembership.classroom_id == exam.classroom_id,
+                ClassMembership.active_to.is_(None),
+                Student.archived_at.is_(None),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    taken_students = set(
+        db.execute(
+            select(Attempt.student_id)
+            .join(DeviceBinding, DeviceBinding.attempt_id == Attempt.id)
+            .where(Attempt.exam_id == exam.id, DeviceBinding.revoked_at.is_(None))
+        )
+        .scalars()
+        .all()
+    )
+    name_counts: dict[str, int] = {}
+    for st in students:
+        key = st.full_name.strip().casefold()
+        name_counts[key] = name_counts.get(key, 0) + 1
+    names = [
+        RoomNameDTO(
+            student_id=st.id,
+            full_name=st.full_name,
+            # Only two students with the same name need their code to tell them apart.
+            roster_code=st.roster_code if name_counts[st.full_name.strip().casefold()] > 1 else None,
+            taken=st.id in taken_students,
+        )
+        for st in sorted(students, key=lambda st: (st.full_name.casefold(), st.roster_code))
+    ]
+    return RoomNamesDTO(
+        room_code=exam.room_code,
+        exam_title=exam.title,
+        class_name=classroom.name if classroom else "",
+        exam_status=exam.status,
+        names=names,
+    )
+
+
 def _ensure_aware(dt: datetime) -> datetime:
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt
 

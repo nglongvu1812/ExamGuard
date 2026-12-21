@@ -15,6 +15,7 @@ from app.main import API_ROUTERS, serve_web_pages
 STUDENT_ROUTES: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/api/v1/health"),
+        ("GET", "/api/v1/room/{room_code}/names"),
         ("POST", "/api/v1/room/{room_code}/join"),
         ("GET", "/api/v1/attempts/me"),
         ("GET", "/api/v1/attempts/{attempt_id}"),

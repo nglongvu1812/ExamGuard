@@ -22,10 +22,12 @@ from app.security.auth import (
 from app.services.exam_service import compute_remaining_seconds
 from app.services.monitoring_service import evaluate_room_presence, get_room_monitoring_snapshot
 from app.services.room_service import (
+    ROOM_NOT_FOUND,
     approve_all_pending,
     approve_attempt,
     create_waiting_room_session,
     join_exam_room,
+    list_room_names,
     reset_attempt_device,
 )
 from app.services.roster_service import list_classroom_students
@@ -353,6 +355,38 @@ async def post_reset_device(
         snap = await run_in_threadpool(get_room_monitoring_snapshot, db, exam_id=exam_id)
         await ws_manager.broadcast_teacher_snapshot(exam_id, snap)
     return {"attempt_id": att.id, "status": "device_reset"}
+
+
+class RoomNameEntry(BaseModel):
+    student_id: str
+    full_name: str
+    roster_code: str | None
+    taken: bool
+
+
+class RoomNamesResponse(BaseModel):
+    room_code: str
+    exam_title: str
+    class_name: str
+    exam_status: str
+    names: list[RoomNameEntry]
+
+
+@router.get("/room/{room_code}/names", response_model=RoomNamesResponse)
+def get_room_names(room_code: str, request: Request, db: Session = Depends(get_db)) -> RoomNamesResponse:
+    room = list_room_names(db, room_code=room_code)
+    if room is None:
+        # Only misses count, so guessing codes is slowed but reloading a real room never is.
+        client_ip = request.client.host if request.client else "unknown"
+        request.app.state.join_rate_limiter.check_and_record(f"{client_ip}:names")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ROOM_NOT_FOUND)
+    return RoomNamesResponse(
+        room_code=room.room_code,
+        exam_title=room.exam_title,
+        class_name=room.class_name,
+        exam_status=room.exam_status,
+        names=[RoomNameEntry(**vars(n)) for n in room.names],
+    )
 
 
 @router.post("/room/{room_code}/join", response_model=JoinRoomResponse)
