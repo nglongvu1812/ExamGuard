@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
+import json
 import os
 import re
 import secrets
@@ -11,11 +13,11 @@ import socket
 import sqlite3
 import sys
 import threading
-import time
 import webbrowser
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, TYPE_CHECKING
+from typing import IO, TYPE_CHECKING, Any
 
 import uvicorn
 from alembic.util import CommandError
@@ -31,6 +33,10 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 APP_RELEASE_VERSION = "0.1.1"
+DEFAULT_STUDENT_PORT = 8000
+DEFAULT_ADMIN_PORT = 8001
+STUDENT_PORT_FILE = "student.port"
+PORT_RETRY_S = 2.0
 MIN_OPEN_FILES = 4096
 
 
@@ -79,22 +85,32 @@ def _something_listens_on(port: int) -> bool:
         return probe.connect_ex(("127.0.0.1", port)) == 0
 
 
+def bind_port(host: str, port: int) -> socket.socket | None:
+    """Bind ``port`` (0 = any free one) and return the socket, or None when it is taken."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if os.name == "posix":
+        # Connections left over from a crash must not push the restarted server to a new port: every
+        # phone would lose it. This flag also allows sharing a port in use, so ask first whether it is.
+        # Windows does not need it: there the plain bind already succeeds after a crash.
+        if port and _something_listens_on(port):
+            sock.close()
+            return None
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        sock.bind((host, port))
+    except OSError:
+        sock.close()
+        return None
+    return sock
+
+
 def find_available_port(preferred_port: int = 8000, host: str = "0.0.0.0") -> int:
-    """Return preferred_port if free, otherwise bind port 0 to get an available ephemeral port."""
+    """Return preferred_port if free, otherwise an available ephemeral port."""
     for candidate in (preferred_port, 0):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-            if os.name == "posix":
-                # Connections left over from a crash must not push the restarted server to a new port: every
-                # phone would lose it. This flag also allows sharing a port in use, so ask first whether it is.
-                # Windows does not need it: there the plain bind already succeeds after a crash.
-                if candidate and _something_listens_on(candidate):
-                    continue
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            try:
-                sock.bind((host, candidate))
+        sock = bind_port(host, candidate)
+        if sock is not None:
+            with sock:
                 return int(sock.getsockname()[1])
-            except OSError:
-                continue
     raise RuntimeError("Không tìm thấy cổng mạng khả dụng cho máy chủ ExamGuard.")
 
 
@@ -132,18 +148,6 @@ def claim_data_dir(data_dir: Path) -> IO[bytes] | None:
     return lock_file
 
 
-def _show_running_server(data_dir: Path, open_browser: bool) -> None:
-    try:
-        port = int((data_dir / "server.port").read_text(encoding="ascii"))
-    except (OSError, ValueError):
-        print("ExamGuard đang chạy trên thư mục dữ liệu này.")
-        return
-    url = f"http://127.0.0.1:{port}/"
-    print(f"ExamGuard đang chạy sẵn tại {url}")
-    if open_browser:
-        webbrowser.open(url)
-
-
 def run_safe_migrations(settings: Settings) -> None:
     """Upgrade the database, backing it up first when the schema changes."""
     _ensure_backend_on_path()
@@ -152,82 +156,183 @@ def run_safe_migrations(settings: Settings) -> None:
     upgrade_to_head(settings)
 
 
+def remembered_student_port(data_dir: Path) -> int:
+    try:
+        return int((data_dir / STUDENT_PORT_FILE).read_text(encoding="ascii"))
+    except (OSError, ValueError):
+        return DEFAULT_STUDENT_PORT
+
+
+def has_unfinished_exam(db_path: Path) -> bool:
+    """Phones of an exam still in progress know the student port by heart."""
+    try:
+        with sqlite3.connect(db_path) as conn:
+            row = conn.execute(
+                "SELECT 1 FROM exams WHERE status IN ('WAITING', 'RUNNING') AND archived_at IS NULL LIMIT 1"
+            ).fetchone()
+    except sqlite3.Error:
+        return False
+    return row is not None
+
+
+def claim_student_socket(
+    host: str, wanted: int, exam_open: bool, stop: threading.Event, emit: Callable[[dict[str, Any]], None]
+) -> socket.socket | None:
+    """The remembered port, or another one when no exam needs it. Waits (never moves) during an exam."""
+    while not stop.is_set():
+        sock = bind_port(host, wanted)
+        if sock is None and not exam_open:
+            sock = bind_port(host, 0)
+        if sock is not None:
+            return sock
+        emit({"event": "waiting_for_port", "port": wanted})
+        stop.wait(PORT_RETRY_S)
+    return None
+
+
+class BusyReporter:
+    """Tell the app when a room opens or the last exam ends, and keep the laptop awake meanwhile."""
+
+    def __init__(self, emit: Callable[[dict[str, Any]], None], keep_awake: Any) -> None:
+        self._emit = emit
+        self._keep_awake = keep_awake
+        self._last: bool | None = None
+
+    def __call__(self, busy: bool) -> None:
+        if busy == self._last:
+            return
+        self._last = busy
+        self._keep_awake.set(busy)
+        self._emit({"event": "busy", "busy": busy})
+
+
 def launch_server(
     data_dir: Path | None = None,
-    port: int = 8000,
+    student_port: int | None = None,
     open_browser: bool = True,
     host: str = "0.0.0.0",
     app_key: str | None = None,
+    admin_port: int | None = None,
 ) -> None:
+    """Run the admin port (127.0.0.1) and the student port (``host``) until stopped.
+
+    With ``app_key`` (the ExamGuard app runs us) stdout carries only JSON events and closing stdin stops us.
+    """
     paths = _ensure_backend_on_path()
     from app.core.config import Settings
     from app.main import create_app
+    from app.services.keep_awake import KeepAwake
+    from app.student_app import create_student_app
+
+    app_mode = app_key is not None
+
+    def emit(event: dict[str, Any]) -> None:
+        if app_mode:
+            print(json.dumps(event), flush=True)
+        elif event["event"] == "waiting_for_port":
+            print(
+                f"Cổng {event['port']} đang bị chương trình khác dùng. Học sinh đang làm bài cần đúng cổng này "
+                "nên ExamGuard sẽ chờ. Hãy tắt chương trình đó.",
+                flush=True,
+            )
 
     resolved_data = (data_dir or paths.default_data_dir).resolve()
-    chosen_port = find_available_port(preferred_port=port, host=host)
-
-    settings = Settings(
-        data_dir=resolved_data,
-        host=host,
-        port=chosen_port,
-        static_dir=paths.static_dir,
-    )
+    settings = Settings(data_dir=resolved_data, host=host, static_dir=paths.static_dir)
     settings.ensure_data_dirs()
     # A second server on the same data would pause the running exam and break the one-writer rule.
     lock_file = claim_data_dir(resolved_data)
     if lock_file is None:
-        _show_running_server(resolved_data, open_browser)
+        print("ExamGuard đang chạy trên thư mục dữ liệu này. Hãy dùng cửa sổ ExamGuard đang mở.", file=sys.stderr)
         return
     with lock_file:
-        (resolved_data / "server.port").write_text(str(chosen_port), encoding="ascii")
         allow_many_open_files()
         run_safe_migrations(settings)
+        stop = threading.Event()
+        if app_mode:
+
+            def stop_when_the_app_goes() -> None:
+                sys.stdin.read()  # returns at EOF: the app closed our stdin, or died
+                stop.set()
+
+            threading.Thread(target=stop_when_the_app_goes, daemon=True).start()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, lambda _signum, _frame: stop.set())
+
+        wanted = remembered_student_port(resolved_data) if student_port is None else student_port
+        student_sock = claim_student_socket(host, wanted, has_unfinished_exam(settings.db_path), stop, emit)
+        if student_sock is None:
+            return
+        preferred_admin = admin_port if admin_port is not None else (0 if app_mode else DEFAULT_ADMIN_PORT)
+        admin_sock = bind_port("127.0.0.1", preferred_admin) or bind_port("127.0.0.1", 0)
+        if admin_sock is None:
+            raise RuntimeError("Không tìm thấy cổng mạng khả dụng cho máy chủ ExamGuard.")
+        chosen_student = int(student_sock.getsockname()[1])
+        chosen_admin = int(admin_sock.getsockname()[1])
+        (resolved_data / STUDENT_PORT_FILE).write_text(str(chosen_student), encoding="ascii")
+
         key = app_key or secrets.token_hex(32)
-        _serve(create_app(settings, app_key=key), host, chosen_port, resolved_data, open_browser, key)
+        admin = create_app(settings, app_key=key)
+        admin.state.student_port = chosen_student
+        admin.state.on_busy = BusyReporter(emit, KeepAwake())
+        student = create_student_app(admin)
+
+        def on_ready() -> None:
+            emit({"event": "ready", "admin_port": chosen_admin, "student_port": chosen_student})
+            if app_mode:
+                return
+            print(
+                f"ExamGuard {APP_RELEASE_VERSION}: trang giáo viên http://127.0.0.1:{chosen_admin}/ — học sinh "
+                f"vào cổng {chosen_student} (Dữ liệu: {resolved_data}). Ctrl+C để dừng an toàn.",
+                flush=True,
+            )
+            if open_browser:
+                webbrowser.open(f"http://127.0.0.1:{chosen_admin}/#app-key={key}")
+
+        if not asyncio.run(_serve_both(admin, student, admin_sock, student_sock, stop, on_ready)):
+            raise RuntimeError("Máy chủ ExamGuard không khởi động được (xem nhật ký trong thư mục logs).")
 
 
-def _serve(
-    app: FastAPI, host: str, chosen_port: int, data_dir: Path, open_browser: bool, app_key: str
-) -> None:
-    config = uvicorn.Config(
-        app,
-        host=host,
-        port=chosen_port,
-        log_level="warning",
-        access_log=False,
-    )
-    server = uvicorn.Server(config)
+async def _serve_both(
+    admin_app: FastAPI,
+    student_app: FastAPI,
+    admin_sock: socket.socket,
+    student_sock: socket.socket,
+    stop: threading.Event,
+    on_ready: Callable[[], None],
+) -> bool:
+    """Serve both ports in one loop; the student port opens only after the admin app has started up."""
+    common: dict[str, Any] = {"log_level": "warning", "access_log": False, "timeout_graceful_shutdown": 5}
+    admin = uvicorn.Server(uvicorn.Config(admin_app, **common))
+    student = uvicorn.Server(uvicorn.Config(student_app, lifespan="off", **common))
+    tasks = [asyncio.create_task(admin.serve(sockets=[admin_sock]))]
+    ready = False
 
-    def _shutdown_handler(_signum: int, _frame: object) -> None:
-        server.should_exit = True
+    async def until(started: Callable[[], bool]) -> bool:
+        while not started() and not stop.is_set() and not any(t.done() for t in tasks):
+            await asyncio.sleep(0.05)
+        return started()
 
-    signal.signal(signal.SIGINT, _shutdown_handler)
-    if hasattr(signal, "SIGTERM"):
-        signal.signal(signal.SIGTERM, _shutdown_handler)
-
-    if open_browser:
-
-        def _open_when_ready() -> None:
-            for _ in range(40):
-                if server.started:
-                    webbrowser.open(f"http://127.0.0.1:{chosen_port}/#app-key={app_key}")
-                    return
-                time.sleep(0.15)
-
-        threading.Thread(target=_open_when_ready, daemon=True).start()
-
-    print(
-        f"ExamGuard {APP_RELEASE_VERSION} đang chạy tại http://127.0.0.1:{chosen_port}/ "
-        f"(Dữ liệu: {data_dir}) — Ctrl+C để dừng an toàn."
-    )
-    server.run()
+    if await until(lambda: admin.started):
+        tasks.append(asyncio.create_task(student.serve(sockets=[student_sock])))
+        if await until(lambda: student.started):
+            ready = True
+            on_ready()
+    while not stop.is_set() and not any(t.done() for t in tasks):
+        await asyncio.sleep(0.1)
+    admin.should_exit = student.should_exit = True
+    await asyncio.gather(*tasks)
+    return ready or stop.is_set()
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="ExamGuard Portable Local Server Launcher")
     parser.add_argument("--data-dir", type=Path, default=None, help="Thư mục lưu dữ liệu ExamGuardData")
     parser.add_argument("--host", type=str, default=os.getenv("EXAMGUARD_HOST", "0.0.0.0"))
-    parser.add_argument("--port", type=int, default=int(os.getenv("EXAMGUARD_PORT", "8000")))
+    parser.add_argument(
+        "--student-port", "--port", dest="student_port", type=int, default=None,
+        help="Cổng cho điện thoại học sinh (mặc định: cổng lần trước, hoặc 8000)",
+    )
+    parser.add_argument("--admin-port", type=int, default=None, help="Cổng trang giáo viên trên máy này")
     parser.add_argument("--no-browser", action="store_true", help="Không tự mở trình duyệt")
     parser.add_argument("--version", action="store_true", help="Hiển thị phiên bản và thoát")
     parser.add_argument("--app", action="store_true", help="Chạy dưới app ExamGuard: đọc khóa phiên từ stdin")
@@ -256,10 +361,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         launch_server(
             data_dir=args.data_dir,
-            port=args.port,
-            open_browser=not args.no_browser and not args.app,
+            student_port=args.student_port,
+            open_browser=not args.no_browser,
             host=args.host,
             app_key=app_key,
+            admin_port=args.admin_port,
         )
     except PermissionError as exc:
         print(f"[LỖI QUYỀN GHI] {exc}", file=sys.stderr)

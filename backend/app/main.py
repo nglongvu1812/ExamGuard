@@ -18,6 +18,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.assets import router as assets_router
@@ -49,6 +50,15 @@ from app.services.monitoring_service import (
 from app.services.presence_memory import PRESENCE
 
 logger = logging.getLogger("examguard.app")
+
+BUSY_STATUSES = ("WAITING", "RUNNING")
+
+
+def has_open_exam(db: Session) -> bool:
+    """A room is waiting or an exam is running: the app keeps the laptop awake and asks before closing."""
+    query = select(Exam.id).where(Exam.status.in_(BUSY_STATUSES), Exam.archived_at.is_(None)).limit(1)
+    return db.execute(query).first() is not None
+
 
 PRESENCE_FLUSH_TICKS = 5  # sweeper ticks every 2 s, so signals reach the disk every 10 s
 
@@ -166,6 +176,10 @@ def create_app(settings: Settings | None = None, *, app_key: str | None = None) 
                 except TimeoutError:
                     pass
                 try:
+                    on_busy = getattr(app.state, "on_busy", None)
+                    if on_busy is not None:
+                        with session_factory() as db:
+                            on_busy(await run_in_threadpool(has_open_exam, db))
                     now = datetime.now(UTC)
                     just_woke_up = (now - last_tick).total_seconds() > MAX_SILENCE_S
                     last_tick = now

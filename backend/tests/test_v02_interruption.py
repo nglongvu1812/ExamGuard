@@ -194,11 +194,11 @@ def _wait_until_ready(base: str, proc: subprocess.Popen[bytes]) -> None:
 APP_KEY = "c" * 64
 
 
-def _launch(data_dir: Path, port: int) -> subprocess.Popen[bytes]:
+def _launch(data_dir: Path, port: int, admin_port: int) -> subprocess.Popen[bytes]:
     launcher = Path(__file__).resolve().parents[2] / "desktop" / "launcher.py"
     proc = subprocess.Popen(
         [sys.executable, str(launcher), "--app", "--data-dir", str(data_dir), "--host", "127.0.0.1",
-         "--port", str(port)],
+         "--student-port", str(port), "--admin-port", str(admin_port)],
         stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -214,12 +214,14 @@ def test_kill_server_keeps_every_ack(room: Room) -> None:
     room.shutdown()
     data_dir = room.settings.data_dir
     port = find_available_port(0, "127.0.0.1")
+    admin_port = find_available_port(0, "127.0.0.1")
     base = f"http://127.0.0.1:{port}"
-    proc = _launch(data_dir, port)
+    admin = f"http://127.0.0.1:{admin_port}"
+    proc = _launch(data_dir, port, admin_port)
     acked: dict[str, list[str]] = {}
     try:
         _wait_until_ready(base, proc)
-        with httpx.Client(base_url=base) as teacher:
+        with httpx.Client(base_url=admin) as teacher:
             token = launch_token(data_dir, APP_KEY)
             resumed = teacher.post(
                 f"/api/v1/exams/{room.exam_id}/resume", headers={"Authorization": f"Bearer {token}"}
@@ -278,17 +280,19 @@ def test_opening_the_app_twice_leaves_the_exam_alone(room: Room) -> None:
     room.shutdown()
     data_dir = room.settings.data_dir
     port = find_available_port(0, "127.0.0.1")
+    admin_port = find_available_port(0, "127.0.0.1")
     base = f"http://127.0.0.1:{port}"
-    first = _launch(data_dir, port)
+    admin = f"http://127.0.0.1:{admin_port}"
+    first = _launch(data_dir, port, admin_port)
     second: subprocess.Popen[bytes] | None = None
     try:
         _wait_until_ready(base, first)
-        with httpx.Client(base_url=base) as teacher:
+        with httpx.Client(base_url=admin) as teacher:
             token = launch_token(data_dir, APP_KEY)
             headers = {"Authorization": f"Bearer {token}"}
             assert teacher.post(f"/api/v1/exams/{room.exam_id}/resume", headers=headers).status_code == 200
 
-            second = _launch(data_dir, port)
+            second = _launch(data_dir, port, admin_port)
             assert second.wait(timeout=20) == 0
 
             exam = teacher.get(f"/api/v1/exams/{room.exam_id}", headers=headers).json()
@@ -299,7 +303,7 @@ def test_opening_the_app_twice_leaves_the_exam_alone(room: Room) -> None:
                 proc.kill()
                 proc.wait(timeout=10)
     # A crash must not leave the folder locked
-    again = _launch(data_dir, port)
+    again = _launch(data_dir, port, admin_port)
     try:
         _wait_until_ready(base, again)
     finally:

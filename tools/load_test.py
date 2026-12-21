@@ -15,6 +15,7 @@ import json
 import math
 import os
 import random
+import secrets
 import sqlite3
 import statistics
 import subprocess
@@ -120,6 +121,8 @@ def _missing_acks(db_path: Path, acks: list[dict[str, Any]]) -> int:
 async def _drive_load_clients(
     *,
     base_url: str,
+    student_url: str,
+    app_key: str,
     clients: int,
     questions: int,
     rounds: int,
@@ -127,7 +130,10 @@ async def _drive_load_clients(
     acks: list[dict[str, Any]],
     server_log_path: Path | None = None,
 ) -> dict[str, Any]:
-    async with httpx.AsyncClient(base_url=base_url, timeout=20.0) as http:
+    async with (
+        httpx.AsyncClient(base_url=base_url, timeout=20.0) as http,
+        httpx.AsyncClient(base_url=student_url, timeout=20.0) as phone,
+    ):
         started = False
         for _ in range(80):
             try:
@@ -144,7 +150,9 @@ async def _drive_load_clients(
                 log_tail = server_log_path.read_text(encoding="utf-8", errors="replace")
             raise RuntimeError(f"ExamGuard server failed to start for load benchmark:\n{log_tail}")
 
-        t_tok = (await http.post("/api/v1/auth/teacher/local-session")).json()["token"]
+        t_tok = (
+            await http.post("/api/v1/auth/app-session", headers={"X-ExamGuard-App-Key": app_key})
+        ).json()["token"]
         hdrs = {"Authorization": f"Bearer {t_tok}"}
 
         cls_id = (
@@ -236,7 +244,7 @@ async def _drive_load_clients(
             nonlocal errors
             code = f"HS{idx:03d}"
             t0 = time.perf_counter()
-            r = await http.post(
+            r = await phone.post(
                 f"/api/v1/room/{room_code}/join",
                 json={
                     "roster_code": code,
@@ -266,7 +274,7 @@ async def _drive_load_clients(
             nonlocal errors
             s_hdrs = {"Authorization": f"Bearer {sess['token']}"}
             att_id = sess["attempt_id"]
-            r_p = await http.get("/api/v1/attempts/me/paper", headers=s_hdrs)
+            r_p = await phone.get("/api/v1/attempts/me/paper", headers=s_hdrs)
             if r_p.status_code != 200:
                 errors += 1
                 return
@@ -279,7 +287,7 @@ async def _drive_load_clients(
                 q_pick = qs[rnd % len(qs)]
                 opt_pick = rng.choice(q_pick["options"])["option_id"]
                 t0 = time.perf_counter()
-                r_sv = await http.post(
+                r_sv = await phone.post(
                     f"/api/v1/attempts/{att_id}/answers",
                     json={
                         "question_version_id": q_pick["question_version_id"],
@@ -304,19 +312,19 @@ async def _drive_load_clients(
                     )
 
                 t_h = time.perf_counter()
-                r_hb = await http.post(f"/api/v1/attempts/{att_id}/heartbeat", headers=s_hdrs)
+                r_hb = await phone.post(f"/api/v1/attempts/{att_id}/heartbeat", headers=s_hdrs)
                 hb_latencies.append((time.perf_counter() - t_h) * 1000.0)
                 if r_hb.status_code != 200:
                     errors += 1
 
             t_sub = time.perf_counter()
-            r_sub = await http.post(f"/api/v1/attempts/{att_id}/submit", headers=s_hdrs)
+            r_sub = await phone.post(f"/api/v1/attempts/{att_id}/submit", headers=s_hdrs)
             submit_latencies.append((time.perf_counter() - t_sub) * 1000.0)
             if r_sub.status_code != 200:
                 errors += 1
                 return
 
-            r_sync = await http.get(f"/api/v1/attempts/{att_id}/sync", headers=s_hdrs)
+            r_sync = await phone.get(f"/api/v1/attempts/{att_id}/sync", headers=s_hdrs)
             if r_sync.status_code != 200:
                 errors += 1
             else:
@@ -376,7 +384,10 @@ def run_benchmark(clients: int, questions: int, rounds: int, think_s: float = 0.
     from desktop.launcher import find_available_port
 
     port = find_available_port(preferred_port=18700, host="127.0.0.1")
-    base_url = f"http://127.0.0.1:{port}"
+    admin_port = find_available_port(preferred_port=18701, host="127.0.0.1")
+    base_url = f"http://127.0.0.1:{admin_port}"
+    student_url = f"http://127.0.0.1:{port}"
+    app_key = secrets.token_hex(32)
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_str:
         data_dir = Path(tmp_str) / "ExamGuardData"
@@ -384,11 +395,13 @@ def run_benchmark(clients: int, questions: int, rounds: int, think_s: float = 0.
         cmd = [
             sys.executable,
             str(ROOT_DIR / "desktop" / "launcher.py"),
-            "--no-browser",
+            "--app",
             "--host",
             "127.0.0.1",
-            "--port",
+            "--student-port",
             str(port),
+            "--admin-port",
+            str(admin_port),
             "--data-dir",
             str(data_dir),
         ]
@@ -401,15 +414,21 @@ def run_benchmark(clients: int, questions: int, rounds: int, think_s: float = 0.
                 cmd,
                 cwd=str(ROOT_DIR),
                 env=env,
+                stdin=subprocess.PIPE,
                 stdout=log_f,
                 stderr=subprocess.STDOUT,
                 text=True,
             )
+        assert proc.stdin is not None
+        proc.stdin.write(app_key + "\n")
+        proc.stdin.flush()
         acks: list[dict[str, Any]] = []
         try:
             result = asyncio.run(
                 _drive_load_clients(
                     base_url=base_url,
+                    student_url=student_url,
+                    app_key=app_key,
                     clients=clients,
                     questions=questions,
                     rounds=rounds,
