@@ -50,7 +50,7 @@ flowchart LR
 ```
 
 - **Giáo viên:** Chạy ứng dụng từ một thư mục di động (Portable) trên laptop Windows mà không cần cài đặt phức tạp. Laptop giáo viên đóng vai trò máy chủ cục bộ (Local Server) điều phối toàn bộ phiên thi.
-- **Học sinh:** Dùng điện thoại thông minh kết nối vào Wi-Fi lớp học, quét mã QR để vào thi trực tiếp trên trình duyệt (Chrome, Safari, Firefox, Edge) — **không cần tải hoặc cài đặt thêm bất kỳ ứng dụng nào**.
+- **Học sinh:** Dùng điện thoại thông minh kết nối vào Wi-Fi lớp học, quét mã QR, chạm tên mình trong danh sách lớp rồi chờ giáo viên cho vào, làm bài trên trình duyệt (Chrome, Safari, Firefox, Edge) — **không cần tải hoặc cài đặt thêm bất kỳ ứng dụng nào, không cần mã riêng cho từng em** (ADR-018).
 - **Không có điện thoại:** Được phát cùng đề thi in giấy A4 và phiếu tô OMR, kết quả được quét và đồng bộ chung vào cùng một bảng điểm của lớp.
 
 ---

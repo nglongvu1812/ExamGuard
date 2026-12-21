@@ -1,5 +1,12 @@
 # Changelog — ExamGuard
 
+## v0.2, đợt 3: Vào phòng bằng tên (chưa phát hành)
+
+- Học sinh quét QR, chạm tên mình, xác nhận rồi chờ thầy/cô cho vào. Không còn mã tham gia cá nhân; mã cũ trong dữ liệu được xóa trắng sau khi sao lưu.
+- Một tên chỉ một điện thoại giữ. Trường hợp lạ (máy khác chọn cùng tên, một máy chọn hai tên, vào khi đang thi) nằm trong mục "Cần xem"; "Cho cả lớp vào" bỏ qua các em này.
+- Học sinh tự trả tên khi chọn nhầm, lúc còn chờ. Quét lại QR trên cùng máy thì tiếp tục bài đang làm.
+- Vào phòng thành công thì không còn bị đếm là "thử sai", nên nhiều điện thoại chung một địa chỉ IP vẫn vào được.
+
 ## v0.2, đợt 1: Không mất bài (chưa phát hành)
 
 - Câu đã báo "Đã lưu" được ghi chắc xuống đĩa. Điện thoại giữ mọi câu chưa gửi và tự gửi lại, kể cả sau khi tải lại trang.

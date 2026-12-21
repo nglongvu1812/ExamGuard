@@ -31,10 +31,11 @@ Tài liệu tóm tắt quy trình tổ chức kiểm tra 1 lớp trên Windows P
 ### Bước 3 — Tạo kỳ thi & Mở phòng chờ (`/exams/new`)
 - Chọn Lớp, chọn các câu đã duyệt, cấu hình thời gian làm bài, chế độ trộn đề/đáp án, và ngưỡng cảnh báo mất kết nối. Ô **Tự khóa khi mất kết nối** mặc định là 0, tức là tắt.
 - Chọn **Mở phòng chờ**:
-  - Hiện mã **QR + IP LAN + Mã phòng** phóng lớn cho cả lớp quét vào trình duyệt điện thoại (`/join`).
-  - Mỗi học sinh có **Mã tham gia cá nhân** riêng — bấm **Tải/In danh sách mã** nếu cần phát cho lớp.
-  - Theo dõi danh sách vào phòng và bấm **Duyệt từng người** hoặc **Duyệt tất cả** sau khi đối chiếu sĩ số thật.
-  - Nếu học sinh đổi điện thoại do sập nguồn/lỗi trình duyệt: chọn **Cấp lại quyền thiết bị (Reset device)** kèm lý do (tối thiểu 3 ký tự).
+  - Màn hình hiện **mã QR**, **địa chỉ ngắn** và **mã phòng**. Học sinh quét QR, chạm tên mình, bấm **Đúng, vào phòng**. Không cần phát mã riêng cho từng em.
+  - Học sinh mở bằng địa chỉ ngắn thì gõ mã phòng 6 ký tự trước.
+  - Mục **Cần xem** liệt kê em cần thầy/cô nhìn lại: *Có máy khác chọn tên này*, *Máy này đã chọn một tên khác*, *Vào khi đang thi*. Bấm **Cho vào** hoặc **Đã xem**.
+  - Bấm **Cho cả lớp vào** sau khi đối chiếu sĩ số thật. Em trong mục Cần xem không được cho vào theo cách này, phải duyệt riêng.
+  - Em chọn nhầm tên khi còn chờ thì tự bấm **Em chọn nhầm tên**. Đã được cho vào rồi thì thầy/cô bấm **Gỡ tên khỏi máy này** kèm lý do (tối thiểu 3 ký tự); cũng dùng nút này khi em đổi điện thoại.
 
 ### Bước 4 — Bắt đầu thi & Giám sát (`/exams/new`)
 - Bấm **Bắt đầu làm bài** — đồng hồ đếm ngược chạy chuẩn xác phía máy chủ.

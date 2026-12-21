@@ -3,9 +3,10 @@
 ## Current focus (2026-12-21)
 
 - Đang làm v0.2 theo spec `docs/superpowers/specs/2026-12-20-examguard-remaster-design.md`. Đợt 1 "Không mất bài" đã code xong, trạng thái `REVIEW`, đã gộp vào `master` trên máy, chưa push.
-- Tiếp theo: thử iPhone thật và rút nguồn laptop thật; sau đó đợt 2 (ứng dụng Tauri cho giáo viên, bỏ PIN, cổng học sinh cố định). Đợt 3 đến 5 xem spec.
-- Đã chốt: không tự khóa bài (ADR-014), đáp án đến muộn do giáo viên xét (ADR-015), gián đoạn thì hỏi bù giờ (ADR-016), giữ máy chủ Python, thử trên Mac Intel và iPhone trước.
-- Mã tham gia cá nhân và PIN vẫn còn ở đợt này.
+- Đợt 2 "App Mac" (nhánh `feat/v02-app-mac`): Task 1–8 xong; Task 9 (thử iPhone thật, ADR-017, tài liệu) và bước soát độc lập người dùng để sau.
+- Đợt 3 "Vào phòng bằng tên" (nhánh `feat/v03-join-by-name`, tách từ `feat/v02-app-mac`): code và tài liệu xong, trạng thái `REVIEW` (ADR-018). Học sinh quét QR, chạm tên, xác nhận; không còn mã tham gia cá nhân. Chưa thử trên iPhone thật.
+- Tiếp theo: soát độc lập nhánh đợt 3; thử thật cùng người dùng trên iPhone; đợt 4 (giao diện giáo viên), đợt 5 (đề ba phần).
+- Đã chốt: không tự khóa bài (ADR-014), đáp án đến muộn do giáo viên xét (ADR-015), gián đoạn thì hỏi bù giờ (ADR-016), học sinh chọn tên để vào phòng (ADR-018), giữ máy chủ Python, thử trên Mac Intel và iPhone trước.
 
 ## Trước đó: v0.1
 

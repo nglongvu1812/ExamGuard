@@ -5,10 +5,13 @@
 - Chưa thử iPhone thật, rút nguồn laptop thật, Windows. Kiểm thử mới giết tiến trình, chưa mô phỏng mất điện.
 - Trên Windows chưa kiểm tra việc mở lại đúng cổng sau khi tắt ngang.
 - Khi 45 máy gửi liên tục không nghỉ, p95 có lượt vượt 1 giây trên ổ SSD SATA của máy đo, vì ổ đĩa có lúc ghi chậm 70–360 ms. Không mất đáp án.
-- Bộ chống dò mã đếm theo địa chỉ IP (10 lần/60 giây). Nếu router làm mọi điện thoại mang chung một IP, hơn 10 em vào cùng lúc sẽ bị báo "Thử sai quá nhiều lần". Đợt 3 đổi cách vào phòng, cần xử lý luôn.
+- Bộ chống dò mã đếm theo địa chỉ IP (10 lần/60 giây). Từ đợt 3, vào phòng thành công thì xóa bộ đếm, nên chỉ lượt hỏng (403, 409) bị đếm. Còn lại: nếu router làm mọi điện thoại chung một IP và hơn 10 em bấm vào trong cùng một khoảnh khắc, vài em có thể nhận "Thử sai quá nhiều lần" và phải bấm lại.
 - Chờ người dùng chốt: em nào điện thoại đã tự nộp lúc hết giờ thì giáo viên không cộng giờ được nữa. Ở v0.1 bài còn mở đến khi đóng phòng.
 - Giáo viên đóng phòng đúng lúc một em đang tải đề lần đầu: bài của em có thể kẹt ở trạng thái đang làm và đáp án sau đó bị từ chối. Khoảng hở rất nhỏ.
-- Phòng đã đóng mà em tắt hẳn tab khi còn câu chờ gửi thì không vào lại được để gửi. Đợt 3 đổi cách vào phòng, cần xử lý luôn.
+- Phòng đã đóng mà em tắt hẳn tab khi còn câu chờ gửi thì không vào lại được để gửi. Đợt 3 chưa xử lý: danh sách tên trả 404 khi phòng đã đóng.
+- Đợt 3: trên điện thoại dùng chung, em sau quét QR cùng phòng sẽ thấy "Em đang làm bài …" của em trước (lưu trong localStorage). Em bấm "Chọn tên khác"; máy chủ vẫn không cho máy khác lấy tên đã có chủ.
+- Đợt 3: QR ở phòng chờ dùng địa chỉ mạng máy chủ tự chọn. Laptop nối nhiều mạng thì có thể chọn sai; trang tổng quan vẫn có ô chọn card mạng.
+- Đợt 3: ai có mã phòng và ở trong Wi-Fi lớp xem được họ tên cả lớp của phòng đang mở (đổi lại đã chấp nhận ở ADR-018).
 - Bản sao lưu tự động chưa có giới hạn số lượng: mỗi buổi thi thêm hai bản.
 - Màn hình "đã nộp" của học sinh còn hiện giờ dạng UTC thô; sửa ở đợt 4.
 

@@ -50,7 +50,9 @@ Student view giải thích nguyên nhân, giờ server, trạng thái lưu đáp
 
 ## 4. Identity và privacy
 
-`StudentID` UUID từ roster, `ExamInviteCode` random per student/exam, `AttemptToken` ngắn hạn; teacher duyệt hiện diện. Browser-generated WebCrypto key + challenge response có thể tăng độ ràng buộc **trong một trình duyệt**, nhưng không đại diện IMEI/MAC/identity vật lý. Browser MAC không truy cập được. Không dùng fingerprint entropy cao như định danh bí mật.
+`StudentID` UUID từ roster; học sinh tự chọn tên trong danh sách của phòng đang mở (ADR-018), một tên chỉ một máy giữ, `AttemptToken` ngắn hạn; teacher duyệt hiện diện. App không khẳng định đã xác minh danh tính.
+
+Danh sách tên chỉ trả khi phòng ở `WAITING`/`RUNNING`, chỉ gồm họ tên, mã học sinh khi có em trùng họ tên, và cờ "đã vào". Đổi lại, ai có mã phòng trong Wi-Fi lớp xem được họ tên của lớp đó. Mã phòng sai bị đếm theo IP (10 lần/60 giây). Máy khác chọn tên đã có chủ nhận 409 và bài được đưa vào mục "Cần xem"; không tự khóa, không lời nhắn nào nói học sinh gian lận. Mất khóa trình duyệt (chế độ riêng tư, xóa dữ liệu trang) thì quét lại bị coi là máy khác; giáo viên gỡ tên khỏi máy cũ, kèm lý do. Browser-generated WebCrypto key + challenge response có thể tăng độ ràng buộc **trong một trình duyệt**, nhưng không đại diện IMEI/MAC/identity vật lý. Browser MAC không truy cập được. Không dùng fingerprint entropy cao như định danh bí mật.
 
 Tùy AP có thể thống kê MAC/IP đang nối, nhưng MAC randomization, NAT, MAC spoof làm kết luận không đáng tin; không lưu lâu dài nếu không cần và không lấy đó làm chế tài.
 

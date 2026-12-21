@@ -14,12 +14,12 @@ Tài liệu ngắn gọn dành cho học sinh tham gia bài kiểm tra trên đi
 
 ## 2. Quét mã QR & Vào phòng chờ
 
-1. Quét mã **QR** trên màn hình giáo viên (hoặc nhập đúng địa chỉ `http://<IP>:<CỔNG>/join` vào Chrome / Safari).
-2. Nhập:
-   - **Mã phòng** (do giáo viên cung cấp hoặc điền sẵn từ QR).
-   - **Mã học sinh** (SBD trong danh sách lớp, ví dụ `HS001`).
-   - **Mã truy cập cá nhân** (mã in trên phiếu hoặc giáo viên đọc).
-3. Kiểm tra lại **Họ tên hiển thị**, sau đó giữ nguyên màn hình **Phòng chờ** để giáo viên xác nhận vào thi.
+1. Quét mã **QR** trên màn hình giáo viên. Nếu gõ địa chỉ ngắn thầy/cô ghi trên bảng, em nhập thêm **Mã phòng** (6 ký tự trên màn hình của thầy/cô).
+2. Tìm và chạm vào **tên của em**. Ô **Tìm tên…** gõ không dấu cũng được. Tên có chữ **Đã vào** là đã có máy khác chọn.
+3. Màn hình hỏi **Em là …?** Đúng thì bấm **Đúng, vào phòng**; sai thì bấm **Không phải, chọn lại**.
+4. Giữ nguyên màn hình **Chờ thầy/cô cho vào lớp**. Lỡ chọn nhầm tên thì bấm **Em chọn nhầm tên**.
+5. Không thấy tên mình, hoặc máy báo tên đã có máy khác chọn: giơ tay báo thầy/cô.
+6. Lỡ đóng trang: quét lại QR trên **cùng điện thoại và cùng trình duyệt**, bấm **Tiếp tục làm bài**.
 
 ---
 

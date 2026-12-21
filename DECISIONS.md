@@ -18,7 +18,7 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Decision: network WAN không cần; local AP/router không WAN là phương án đề nghị; Mobile Hotspot Windows chỉ option sau compatibility check.
 - Tradeoff: không cloud push, remote auth, serverless DB, CDN; cần hướng dẫn LAN/firewall.
 
-## ADR-004 — No-account roster-based identity — Accepted
+## ADR-004 — No-account roster-based identity — Superseded by ADR-018
 
 - Decision: roster ID, per-exam one-time invite, teacher approval, attempt token và optional browser binding key.
 - Tradeoff: không thể xác minh danh tính thật tuyệt đối bằng phần mềm; cần giám sát tại lớp; browser reset có thể thay binding.
@@ -98,6 +98,17 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Alternatives considered: tự bù giờ không hỏi; đồng hồ chạy tiếp.
 - Consequences: lớp phải chờ giáo viên trả lời. Từ lúc laptop thức dậy đến khi tạm dừng (tối đa khoảng 2 giây), máy chủ chưa nhận đáp án hay bài tự nộp; điện thoại giữ lại và gửi sau.
 - Để điện thoại nối lại được, trên macOS/Linux ứng dụng mở lại đúng cổng cũ dù còn kết nối thừa.
+
+## ADR-018 — Học sinh chọn tên để vào phòng — Accepted
+
+- Date / owner: 2026-12-20, người dùng quyết khi duyệt spec remaster; plan đợt 3 duyệt 2026-12-21. Thay ADR-004. ADR-017 để dành cho đợt 2 (app Mac).
+- Context: phát cho mỗi học sinh một mã tham gia riêng rất bất tiện; giáo viên phải in hoặc đọc từng mã, học sinh gõ sai.
+- Decision: bỏ mã mời cá nhân. Học sinh quét QR của phòng (chứa địa chỉ và mã phòng), chạm tên mình trong danh sách lớp, xác nhận, rồi chờ giáo viên cho vào. Một tên chỉ có một máy giữ. Trường hợp bất thường (máy khác chọn cùng tên, một máy chọn hai tên, vào khi đang thi) được đánh dấu và đưa vào mục "Cần xem"; "Cho cả lớp vào" bỏ qua các em này.
+- Alternatives considered: giữ mã mời cá nhân; mã chung cho cả lớp; tài khoản học sinh.
+- Consequences (đổi lại): ai có mã phòng và ở trong Wi-Fi lớp đều xem được họ tên học sinh của phòng đang mở. Danh sách chỉ có họ tên, mã học sinh khi trùng họ tên, và cờ "đã vào"; phòng đóng thì trả 404; dò mã phòng bị giới hạn theo IP.
+- Bảo vệ còn lại: giáo viên có mặt trong lớp và duyệt từng em; một tên một máy; mục "Cần xem"; học sinh tự trả tên được khi còn chờ, sau khi được duyệt thì chỉ giáo viên gỡ (kèm lý do, có audit). App không khẳng định đã xác minh danh tính và không lời nhắn nào ngụ ý gian lận.
+- Migration: `0010_join_by_name` thêm cột `attempts.join_flags`, xóa trắng `student_invites.invite_code` (bản mã đọc được) sau khi `upgrade_to_head` đã sao lưu; `code_hash` và các dòng cũ giữ nguyên. Có `downgrade` bỏ cột.
+- Test: `backend/tests/test_v03_join_by_name.py`, `frontend/src/pages/student/StudentJoin.test.tsx`, các test phòng chờ trong `TeacherAlerts.test.tsx`.
 
 ## New ADR template
 

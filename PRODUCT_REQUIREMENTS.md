@@ -27,7 +27,7 @@
 | FR-04 | Import PDF văn bản và XLSX mẫu biến thể | P1 | Báo cáo vị trí không chắc; giáo viên sửa trước duyệt |
 | FR-05 | Scan PDF OCR/AI hỗ trợ đa định dạng | P2 | Thử trên benchmark riêng; không tự sửa key; tùy chọn offline |
 | FR-06 | Cấu hình 15/45/60/custom, trộn đề, random seed | P0 | Mapping câu hỏi/option/đáp án bảo toàn |
-| FR-07 | Phòng chờ, QR, roster login, mã cá nhân | P0 | Không tạo tài khoản cloud; teacher approval |
+| FR-07 | Phòng chờ, QR, học sinh chọn tên trong danh sách lớp (ADR-018) | P0 | Không tạo tài khoản cloud; teacher approval; một tên một máy; ca bất thường vào mục "Cần xem" |
 | FR-08 | Session/device binding, chống đăng nhập đồng thời | P0 | Hai phiên cùng học sinh bị từ chối/giáo viên xử lý |
 | FR-09 | Server timer, start/finish, pause theo quyền | P0 | Reload không reset giờ; clock client lệch không ảnh hưởng |
 | FR-10 | WebSocket + heartbeat + presence/dashboard | P0 | Dashboard cập nhật trạng thái, reconnect, tiến độ |

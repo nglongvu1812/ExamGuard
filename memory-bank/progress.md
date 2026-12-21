@@ -1,5 +1,11 @@
 # Progress Log — không được tự bịa trạng thái
 
+2026-12-21 — v0.2 đợt 3 "Vào phòng bằng tên" (V3-301..V3-306): REVIEW
+- Kiểm tra tự động: `tools/verify.sh` đạt (154 pytest, 93 vitest, ruff, mypy, eslint, tsc, build, cargo clippy, cargo test 7/7).
+- Đo tải 45 máy vào bằng tên (Core i3-12100F, macOS): theo nhịp lớp (nghỉ 2 giây) vào phòng p95 188 ms, lưu p95 19 ms, 0/45 xác nhận mất; gửi liên tục 3 lượt vào phòng p95 246 ms, lưu p95 490 ms, 0/135 xác nhận mất. RAM máy chủ đỉnh 130 MB.
+- Đi thử bằng trình duyệt trong app (khung điện thoại) với máy chủ thật và lớp giả 4 em: danh sách tên (hai em trùng tên hiện mã), tìm "duc" ra "Đỗ Minh Đức", xác nhận, chờ duyệt; máy thứ hai giả bằng curl chọn cùng tên nhận 409 đúng lời nhắn; một máy chọn hai tên bị đánh dấu; trang giáo viên hiện QR, địa chỉ ngắn, mã phòng, mục "Cần xem (2)"; "Cho cả lớp vào" báo "Đã cho 1 em vào. 2 em trong mục Cần xem cần duyệt riêng."; mở tab mới hiện "Tiếp tục làm bài"; "Em chọn nhầm tên" trả tên; giáo viên duyệt thì điện thoại tự chuyển; trả tên sau khi duyệt nhận 409. API danh sách tên không có `join_flags`.
+- Chưa thử: iPhone thật và máy thứ hai thật (bước 1), chế độ riêng tư của Safari, rút nguồn laptop (bước 4), Windows.
+
 2026-12-21 — v0.2 đợt 1 "Không mất bài" (V2-101..V2-113): REVIEW
 - Kiểm tra tự động: `tools/verify.sh` đạt (111 pytest, 73 vitest, ruff, mypy, eslint, tsc, build).
 - Đo tải 45 máy (Core i3-12100F, SSD SATA, macOS 15.8.3), đối chiếu từng xác nhận với CSDL: 0 mất trong 7.020 lần lưu. p95 theo nhịp lớp học 23–34 ms; gửi liên tục không nghỉ 617, 1.020, 909 ms.

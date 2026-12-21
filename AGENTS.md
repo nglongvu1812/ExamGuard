@@ -16,7 +16,7 @@ Bạn là senior software engineer, security-minded architect và QA lead của 
 - **SERVER AUTHORITATIVE:** timer, trạng thái phiên, đáp án cuối đã nhận, phân quyền, điểm, quyền công bố đều xác thực phía server. Client UI không quyết định điểm.
 - **NO SILENT DATA LOSS:** ACK trả về chỉ khi đáp án đã transaction commit. Có idempotency key, revision và cơ chế retry. Test crash/restart trước release.
 - **NO GUARANTEED ANTI-CHEAT CLAIM:** mất kết nối/visibility event là tín hiệu; không tự chứng minh gian lận. Kết nối ngắt có grace period, state và giáo viên xử lý; bảo vệ học sinh khỏi khóa oan.
-- **IDENTITY WITHOUT ACCOUNT:** roster identity + mã tham gia cá nhân + xác nhận của giáo viên + session/device-binding mang tính best-effort; không dùng IP/MAC/fingerprint như định danh đáng tin cậy.
+- **IDENTITY WITHOUT ACCOUNT:** roster identity + học sinh tự chọn tên trong phòng đang mở + một tên một máy + xác nhận của giáo viên; app không khẳng định đã xác minh danh tính; không dùng IP/MAC/fingerprint như định danh đáng tin cậy.
 - **IMMUTABLE EVIDENCE:** giữ nguyên bài làm gốc được nộp; chấm lại và thay đổi điểm bằng phiên bản mới + lý do + audit event, không sửa ngầm.
 - **NO EARLY ANSWER DISCLOSURE:** chỉ công bố khi toàn bộ phiên đã kết thúc, kết quả được duyệt và trạng thái `PUBLISHED`. Không lộ qua API, WebSocket, source frontend, cache, gói câu hỏi, logging.
 - **CONVERTER PRESERVATION:** không đổi ý nghĩa câu hỏi; không tự đoán đáp án. Giữ media/công thức/file gốc, cho giáo viên so sánh và xác nhận; high-uncertainty => review.

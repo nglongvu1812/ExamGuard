@@ -136,6 +136,20 @@ Plan: `docs/superpowers/plans/2026-12-20-dot-1-khong-mat-bai.md`. Gộp luôn EG
 | V2-113 | REVIEW | Đo tải đối chiếu từng xác nhận; sửa máy chủ đứng khi cả lớp tải đề cùng lúc |
 | V2-114 | BLOCKED | Thử iPhone thật, rút nguồn laptop thật, Windows: cần thiết bị |
 
+## v0.2, đợt 3 — Vào phòng bằng tên
+
+Plan: `docs/superpowers/plans/2026-12-21-dot-3-vao-phong-bang-ten.md`. Nhánh `feat/v03-join-by-name`, tách từ `feat/v02-app-mac`.
+
+| ID | Status | Definition of Done |
+| --- | --- | --- |
+| V3-301 | REVIEW | Migration 0010: cột `attempts.join_flags`, xóa trắng mã mời cũ, hạ cấp được |
+| V3-302 | REVIEW | Cổng học sinh trả danh sách tên của phòng đang mở, chỉ 4 trường; dò mã bị giới hạn |
+| V3-303 | REVIEW | Vào phòng bằng `student_id` + khóa trình duyệt; một tên một máy; đánh dấu ca lạ |
+| V3-304 | REVIEW | Trả tên khi còn chờ; "Đã xem"; "Cho cả lớp vào" bỏ qua ca lạ; liên kết QR của phòng |
+| V3-305 | REVIEW | Màn hình học sinh chọn tên, tìm không dấu, xác nhận, tiếp tục bài |
+| V3-306 | REVIEW | Phòng chờ giáo viên: QR, mục "Cần xem", bỏ bảng mã mời |
+| V3-307 | BLOCKED | Thử thật trên iPhone và máy thứ hai, rút nguồn laptop: cần người dùng và thiết bị |
+
 ## Quy tắc cập nhật
 
 Agent bắt đầu một task -> `IN_PROGRESS` + ghi `activeContext`; hoàn tất test và báo cáo -> `REVIEW`; người dùng chấp thuận/gate pass -> `DONE`. Nếu không chạy được test (thiếu Windows/AP/điện thoại), ghi `BLOCKED`, không tự đánh dấu DONE.
