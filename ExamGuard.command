@@ -11,7 +11,7 @@ ROOT="$(pwd)"
 VENV="$ROOT/backend/.venv"
 REQ="$ROOT/backend/requirements.lock.txt"
 STAMP="$VENV/.requirements.sha256"
-DIST_INDEX="$ROOT/frontend/dist/index.html"
+DIST_INDEX="$ROOT/frontend/dist/admin/index.html"
 
 fail() {
     echo ""

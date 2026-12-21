@@ -106,7 +106,7 @@ def _seed_question_with_asset(client: TestClient) -> dict[str, str]:
 def test_offline_zero_cdn_and_static_bundle_audit() -> None:
     """EG-703: Ensure built frontend dist and backend templates contain zero external CDN URLs."""
     dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
-    assert (dist_dir / "index.html").is_file()
+    assert (dist_dir / "admin" / "index.html").is_file()
 
     forbidden_cdn_markers = (
         "fonts.googleapis.com",
@@ -117,7 +117,11 @@ def test_offline_zero_cdn_and_static_bundle_audit() -> None:
     )
     asset_url_re = re.compile(r"""(?:src|href)\s*=\s*["']https?://""", re.IGNORECASE)
 
-    files_to_scan = [dist_dir / "index.html", *(dist_dir / "assets").glob("*.css")]
+    files_to_scan = [
+        dist_dir / "admin" / "index.html",
+        dist_dir / "student" / "index.html",
+        *(dist_dir / "admin" / "assets").glob("*.css"),
+    ]
     for f in files_to_scan:
         content = f.read_text(encoding="utf-8", errors="ignore")
         for marker in forbidden_cdn_markers:

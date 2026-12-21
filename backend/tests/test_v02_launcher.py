@@ -33,7 +33,8 @@ def test_student_page_is_rebuilt_when_its_source_changes(tmp_path: Path) -> None
         folder.mkdir(parents=True)
     shutil.copy(ROOT / "ExamGuard.command", app)
     (app / "frontend/src/main.tsx").write_text("v1")
-    (app / "frontend/dist/index.html").write_text("page left by v0.1.1")
+    (app / "frontend/dist/admin").mkdir()
+    (app / "frontend/dist/admin/index.html").write_text("page left by v0.1.1")
     (app / "frontend/node_modules").mkdir()
     (app / "backend/requirements.lock.txt").write_text("")
     log = tmp_path / "log"
@@ -43,7 +44,7 @@ def test_student_page_is_rebuilt_when_its_source_changes(tmp_path: Path) -> None
         path.chmod(0o755)
 
     script(app / "backend/.venv/bin/python", f'case "$*" in *launcher.py*) echo start >> "{log}";; esac')
-    script(tools / "npm", f'echo build >> "{log}"; mkdir -p dist; echo new > dist/index.html')
+    script(tools / "npm", f'echo build >> "{log}"; mkdir -p dist/admin; echo new > dist/admin/index.html')
     (tools / "python3.12").symlink_to(sys.executable)
     env = {**os.environ, "PATH": f"{tools}:/usr/bin:/bin"}
 

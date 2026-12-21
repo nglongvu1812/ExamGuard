@@ -109,10 +109,10 @@ def test_launcher_port_fallback_and_migrations(tmp_path: Path) -> None:
 
 def test_offline_spa_serving_and_zero_external_cdn(tmp_path: Path) -> None:
     dist_dir = Path(__file__).resolve().parents[2] / "frontend" / "dist"
-    if not (dist_dir / "index.html").exists():
+    if not (dist_dir / "admin" / "index.html").exists():
         return
 
-    index_html = (dist_dir / "index.html").read_text(encoding="utf-8")
+    index_html = (dist_dir / "admin" / "index.html").read_text(encoding="utf-8")
     for forbidden in ("fonts.googleapis.com", "unpkg.com", "jsdelivr.net", "cdnjs.cloudflare.com"):
         assert forbidden not in index_html
 

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./App";
+import { StudentApp } from "./student/StudentApp";
 import {
   auditApi,
   backupApi,
@@ -108,9 +109,7 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/join"]}>
-        <AppRoutes />
-      </MemoryRouter>
+      <StudentApp />
     );
 
     fireEvent.change(await screen.findByLabelText("Mã phòng thi"), { target: { value: "AB12CD" } });
@@ -205,9 +204,7 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/join"]}>
-        <AppRoutes />
-      </MemoryRouter>
+      <StudentApp />
     );
 
     expect(await screen.findByText("1 + 1 bằng mấy?")).toBeInTheDocument();
@@ -398,9 +395,7 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/join"]}>
-        <AppRoutes />
-      </MemoryRouter>
+      <StudentApp />
     );
 
     expect(
@@ -601,9 +596,7 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/join"]}>
-        <AppRoutes />
-      </MemoryRouter>
+      <StudentApp />
     );
 
     expect(await screen.findByText(/Có kết quả cập nhật \(Biên nhận v2\)/i)).toBeInTheDocument();

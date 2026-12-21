@@ -56,15 +56,59 @@ def _resolve_static_dir(settings: Settings) -> Path | None:
     meipass = getattr(sys, "_MEIPASS", None)
     if isinstance(meipass, str):
         frozen_dist = Path(meipass) / "frontend" / "dist"
-        if frozen_dist.exists() and (frozen_dist / "index.html").exists():
+        if (frozen_dist / "admin" / "index.html").exists():
             return frozen_dist
     candidate = Path(__file__).resolve().parents[2] / "frontend" / "dist"
-    if candidate.exists() and (candidate / "index.html").exists():
+    if (candidate / "admin" / "index.html").exists():
         return candidate
     candidate_alt = Path(__file__).resolve().parents[3] / "frontend" / "dist"
-    if candidate_alt.exists() and (candidate_alt / "index.html").exists():
+    if (candidate_alt / "admin" / "index.html").exists():
         return candidate_alt
     return None
+
+
+STUDENT_PAGE_PATHS = frozenset({"join", "student"})
+
+
+def serve_web_pages(
+    app: FastAPI, dist: Path, *, bundles: tuple[str, ...], allow_lan_teacher_console: bool = False
+) -> None:
+    """Serve the built pages: each bundle under /<name>/, every other path gets a page.
+
+    The first bundle is the default page; the student bundle also answers /join and /student.
+    """
+    for name in bundles:
+        assets = dist / name / "assets"
+        if assets.is_dir():
+            app.mount(f"/{name}/assets", StaticFiles(directory=assets), name=f"{name}-assets")
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def get_favicon_ico() -> FileResponse:
+        ico_file = dist / bundles[0] / "favicon.ico"
+        if ico_file.is_file():
+            return FileResponse(
+                ico_file, media_type="image/x-icon", headers={"Cache-Control": "public, max-age=86400"}
+            )
+        raise HTTPException(status_code=404, detail="Favicon not found")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(request: Request, full_path: str) -> Response:
+        if full_path.startswith("api/") or full_path.startswith("ws/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        first, _, rest = full_path.partition("/")
+        if first in bundles and rest:
+            root = (dist / first).resolve()
+            target = (root / rest).resolve()
+            if target.is_file() and target.is_relative_to(root):
+                return FileResponse(target)
+            raise HTTPException(status_code=404, detail="Not Found")
+
+        if "student" in bundles and (first in STUDENT_PAGE_PATHS or bundles[0] == "student"):
+            return FileResponse(dist / "student" / "index.html")
+        # LAN Isolation: Devices connecting across LAN must never default to Teacher Console
+        if not is_loopback_client(request) and not allow_lan_teacher_console and "student" in bundles:
+            return RedirectResponse(url="/join", status_code=307)
+        return FileResponse(dist / bundles[0] / "index.html")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -180,62 +224,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     static_dir = _resolve_static_dir(resolved_settings)
     if static_dir is not None:
-        assets_path = static_dir / "assets"
-        if assets_path.exists():
-            app.mount("/assets", StaticFiles(directory=assets_path), name="static-assets")
-
-        @app.get("/favicon.ico", include_in_schema=False)
-        def get_favicon_ico() -> FileResponse:
-            ico_file = static_dir / "favicon.ico"
-            if ico_file.is_file():
-                return FileResponse(
-                    ico_file,
-                    media_type="image/x-icon",
-                    headers={"Cache-Control": "public, max-age=86400"},
-                )
-            raise HTTPException(status_code=404, detail="Favicon not found")
-
-        @app.get("/favicon.svg", include_in_schema=False)
-        def get_favicon_svg() -> FileResponse:
-            svg_file = static_dir / "favicon.svg"
-            if svg_file.is_file():
-                return FileResponse(
-                    svg_file,
-                    media_type="image/svg+xml",
-                    headers={"Cache-Control": "public, max-age=86400"},
-                )
-            raise HTTPException(status_code=404, detail="Favicon not found")
-
-        @app.get("/{full_path:path}", include_in_schema=False)
-        def serve_spa(request: Request, full_path: str) -> Response:
-            if full_path.startswith("api/") or full_path.startswith("ws/"):
-                raise HTTPException(status_code=404, detail="Not Found")
-
-            # LAN Isolation: Devices connecting across LAN must never default to Teacher Console
-            if not is_loopback_client(request):
-                clean_path = full_path.strip("/")
-                teacher_paths = {
-                    "",
-                    "index.html",
-                    "classes",
-                    "exams",
-                    "questions",
-                    "results",
-                    "settings",
-                    "paper",
-                    "lan-help",
-                    "dashboard",
-                    "teacher",
-                }
-                if clean_path in {"", "index.html"}:
-                    return RedirectResponse(url="/join", status_code=307)
-                if not resolved_settings.allow_lan_teacher_console and clean_path in teacher_paths:
-                    return RedirectResponse(url="/join", status_code=307)
-
-            target = (static_dir / full_path).resolve()
-            if full_path and target.is_file() and target.is_relative_to(static_dir.resolve()):
-                return FileResponse(target)
-            return FileResponse(static_dir / "index.html")
+        serve_web_pages(app, static_dir, bundles=("admin", "student"), allow_lan_teacher_console=(
+            resolved_settings.allow_lan_teacher_console
+        ))
 
     return app
 

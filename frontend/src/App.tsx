@@ -7,7 +7,6 @@ import {
   type NetworkStatusResponse,
 } from "./api/client";
 import { TeacherLayout } from "./layouts/TeacherLayout";
-import { StudentJoinShell } from "./pages/student/StudentJoinShell";
 import { ClassesPage } from "./pages/teacher/ClassesPage";
 import { DashboardPage } from "./pages/teacher/DashboardPage";
 import { LanHelpPage } from "./pages/teacher/LanHelpPage";
@@ -66,16 +65,6 @@ export function AppRoutes() {
 
   return (
     <Routes>
-      {/* Student Entry Routes — Available to all LAN and Local clients */}
-      <Route
-        path="/join"
-        element={<StudentJoinShell health={health} healthError={healthError} />}
-      />
-      <Route
-        path="/student"
-        element={<StudentJoinShell health={health} healthError={healthError} />}
-      />
-
       {/* Explicit Teacher Login Route */}
       <Route
         path="/teacher/login"
