@@ -119,7 +119,8 @@ class SlidingWindowRateLimiter:
         self._buckets: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
 
-    def check_and_record(self, key: str) -> None:
+    def check_and_record(self, key: str, *, record: bool = True) -> None:
+        """Raise 429 when ``key`` is over the limit; otherwise count this attempt unless ``record`` is False."""
         now = time.monotonic()
         cutoff = now - self.window_seconds
         with self._lock:
@@ -131,7 +132,8 @@ class SlidingWindowRateLimiter:
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                     detail="Thử sai quá nhiều lần. Vui lòng đợi 1 phút rồi thử lại.",
                 )
-            bucket.append(now)
+            if record:
+                bucket.append(now)
 
     def reset(self, key: str) -> None:
         with self._lock:

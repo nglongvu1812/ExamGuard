@@ -172,11 +172,15 @@ def test_names_skip_archived_and_left_students(room: Room) -> None:
 
 
 def test_names_rate_limited(room: Room) -> None:
+    code = running_room_code(room)
+    # Reloading the list of a real room never counts against the student.
+    for _ in range(15):
+        assert room.phone.get(f"/api/v1/room/{code}/names").status_code == 200
     for _ in range(10):
         assert room.phone.get("/api/v1/room/ZZZZZZ/names").status_code == 404
     assert room.phone.get("/api/v1/room/ZZZZZY/names").status_code == 429
-    # A student reloading the list of a real room is never blocked by the guessing above.
-    assert room.phone.get(f"/api/v1/room/{running_room_code(room)}/names").status_code == 200
+    # Once blocked, guessing the right code does not reveal the names either.
+    assert room.phone.get(f"/api/v1/room/{code}/names").status_code == 429
 
 
 # --- Task 3: joining by name -------------------------------------------------------------------------

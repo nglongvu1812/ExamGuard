@@ -391,11 +391,14 @@ class RoomNamesResponse(BaseModel):
 
 @router.get("/room/{room_code}/names", response_model=RoomNamesResponse)
 def get_room_names(room_code: str, request: Request, db: Session = Depends(get_db)) -> RoomNamesResponse:
+    # Only misses count, so reloading a real room never blocks a student; once blocked, a guess
+    # that happens to be right reveals nothing either.
+    client_ip = request.client.host if request.client else "unknown"
+    limiter = request.app.state.join_rate_limiter
+    limiter.check_and_record(f"{client_ip}:names", record=False)
     room = list_room_names(db, room_code=room_code)
     if room is None:
-        # Only misses count, so guessing codes is slowed but reloading a real room never is.
-        client_ip = request.client.host if request.client else "unknown"
-        request.app.state.join_rate_limiter.check_and_record(f"{client_ip}:names")
+        limiter.check_and_record(f"{client_ip}:names")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ROOM_NOT_FOUND)
     return RoomNamesResponse(
         room_code=room.room_code,

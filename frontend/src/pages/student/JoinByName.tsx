@@ -7,6 +7,8 @@ const LAST_JOIN_KEY = "eg_last_join";
 interface LastJoin {
   room_code: string;
   student_id: string;
+  /** Shown before "Tiếp tục làm bài" so a shared phone says whose work it is. */
+  full_name?: string;
   exam_title: string;
 }
 
@@ -85,7 +87,12 @@ export function JoinByName({ initialRoom, browserKey, onJoined }: JoinByNameProp
       const res = await roomApi.join(room.room_code, studentId, browserKey());
       writeItem(
         LAST_JOIN_KEY,
-        JSON.stringify({ room_code: room.room_code, student_id: studentId, exam_title: room.exam_title })
+        JSON.stringify({
+          room_code: room.room_code,
+          student_id: studentId,
+          full_name: room.names.find((n) => n.student_id === studentId)?.full_name ?? "",
+          exam_title: room.exam_title,
+        })
       );
       onJoined(res);
     } catch (err) {
@@ -159,6 +166,7 @@ export function JoinByName({ initialRoom, browserKey, onJoined }: JoinByNameProp
     return (
       <div className="space-y-4">
         {heading}
+        {lastJoin.full_name ? <p className="text-xl font-bold text-slate-900">{lastJoin.full_name}</p> : null}
         <p className="text-lg font-bold text-slate-900">Em đang làm bài {lastJoin.exam_title}.</p>
         {errorBox}
         <button

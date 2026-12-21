@@ -103,6 +103,10 @@ describe("Học sinh chọn tên để vào phòng", () => {
 
     expect(await screen.findByText("Chờ thầy/cô cho vào lớp")).toBeInTheDocument();
     expect(join).toHaveBeenCalledWith("ABC123", "s-an", expect.stringMatching(/.{8,}/));
+    expect(JSON.parse(window.localStorage.getItem("eg_last_join") ?? "{}")).toMatchObject({
+      student_id: "s-an",
+      full_name: "Nguyễn Văn An",
+    });
   });
 
   it("tên vừa bị máy khác chọn thì báo đúng lời nhắn", async () => {
@@ -133,11 +137,18 @@ describe("Học sinh chọn tên để vào phòng", () => {
   it("quét lại QR trên cùng máy thì mời tiếp tục bài đang làm", async () => {
     window.localStorage.setItem(
       "eg_last_join",
-      JSON.stringify({ room_code: "ABC123", student_id: "s-an", exam_title: "Kiểm tra 15 phút" })
+      JSON.stringify({
+        room_code: "ABC123",
+        student_id: "s-an",
+        full_name: "Nguyễn Văn An",
+        exam_title: "Kiểm tra 15 phút",
+      })
     );
     const join = vi.spyOn(roomApi, "join").mockResolvedValue({ attempt_token: "tok-2", attempt: PENDING });
     openAt("/join?room=ABC123");
     expect(await screen.findByText("Em đang làm bài Kiểm tra 15 phút.")).toBeInTheDocument();
+    // A shared phone must say whose work this is before anyone taps "continue".
+    expect(screen.getByText("Nguyễn Văn An")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Tiếp tục làm bài" }));
     await waitFor(() => expect(join).toHaveBeenCalledWith("ABC123", "s-an", expect.any(String)));
     expect(await screen.findByText("Chờ thầy/cô cho vào lớp")).toBeInTheDocument();
