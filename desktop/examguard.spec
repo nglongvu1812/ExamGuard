@@ -1,5 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller onedir build spec for ExamGuard Windows Portable."""
+"""PyInstaller onedir build spec: ExamGuard.exe on Windows, the server inside ExamGuard.app on macOS."""
+
+import sys
 
 from pathlib import Path
 
@@ -9,6 +11,9 @@ ROOT = Path(SPECPATH).resolve().parent
 BACKEND = ROOT / "backend"
 FRONTEND_DIST = ROOT / "frontend" / "dist"
 ICON_PATH = ROOT / "frontend" / "public" / "favicon.ico"
+IS_MAC = sys.platform == "darwin"
+# On macOS the Tauri shell is ExamGuard.app; this is only the server it starts.
+NAME = "examguard-server" if IS_MAC else "ExamGuard"
 
 hiddenimports = [
     *collect_submodules("app"),
@@ -70,8 +75,8 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="ExamGuard",
-    icon=str(ICON_PATH) if ICON_PATH.exists() else None,
+    name=NAME,
+    icon=str(ICON_PATH) if ICON_PATH.exists() and not IS_MAC else None,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -89,5 +94,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="ExamGuard",
+    name=NAME,
 )

@@ -26,10 +26,11 @@ pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="app shell targe
 class Server:
     """``launcher.py --app`` as the Tauri shell runs it."""
 
-    def __init__(self, data_dir: Path, *args: str, key: str = KEY) -> None:
+    def __init__(self, data_dir: Path, *args: str, key: str = KEY, program: list[str] | None = None) -> None:
         self.data_dir = data_dir
+        program = program or [sys.executable, str(ROOT / "desktop" / "launcher.py")]
         self.proc = subprocess.Popen(
-            [sys.executable, str(ROOT / "desktop" / "launcher.py"), "--app", "--data-dir", str(data_dir), *args],
+            [*program, "--app", "--data-dir", str(data_dir), *args],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -198,3 +199,24 @@ def test_keep_awake_runs_caffeinate_only_when_busy() -> None:
     awake.set(False)
     time.sleep(0.2)
     assert caffeinate_children() == []
+
+
+PACKAGED = ROOT / "build" / "server" / "examguard-server" / "examguard-server"
+
+
+@pytest.mark.skipif(not PACKAGED.is_file(), reason="run tools/build_mac_app.sh server first")
+def test_packaged_server_reaches_ready(tmp_path: Path) -> None:
+    started = time.monotonic()
+    server = Server(tmp_path, "--student-port", "0", program=[str(PACKAGED)])
+    try:
+        ready = server.wait_for("ready", timeout=60)
+        print(f"packaged server ready in {time.monotonic() - started:.1f} s")
+        page = httpx.get(f"http://127.0.0.1:{ready['student_port']}/join")
+        assert page.status_code == 200 and "/student/assets/" in page.text
+        admin = httpx.get(f"http://127.0.0.1:{ready['admin_port']}/")
+        assert admin.status_code == 200 and "/admin/assets/" in admin.text
+        assert server.proc.stdin is not None
+        server.proc.stdin.close()
+        assert server.proc.wait(timeout=10) == 0
+    finally:
+        server.stop()
