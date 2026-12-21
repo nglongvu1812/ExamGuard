@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from app.db.session import check_db_integrity
 from app.launcher.network import discover_lan_interfaces, generate_qr_svg, get_firewall_guide
@@ -56,20 +57,32 @@ def get_health(request: Request) -> HealthResponse:
     )
 
 
+def student_port(state: Any) -> int:
+    return int(getattr(state, "student_port", None) or getattr(state, "bound_port", state.settings.port))
+
+
+def _pick_url(interfaces: list[Any], selected_ip: str | None, port: int) -> str:
+    """The /join address on the chosen Wi-Fi interface (or the recommended one)."""
+    if not interfaces:
+        return f"http://127.0.0.1:{port}/join"
+    matched = next((iface for iface in interfaces if iface.ip == selected_ip), None)
+    return str(matched.url if matched else interfaces[0].url)
+
+
+def student_base_url(state: Any, selected_ip: str | None = None) -> str:
+    """http://<ip>:<student port> that phones in the classroom can reach."""
+    port = student_port(state)
+    return _pick_url(discover_lan_interfaces(port), selected_ip, port).removesuffix("/join")
+
+
 @router.get("/system/network", response_model=NetworkStatusResponse)
 def get_network_status(
     request: Request,
     selected_ip: str | None = Query(default=None),
 ) -> NetworkStatusResponse:
-    settings = request.app.state.settings
-    state = request.app.state
-    port = int(getattr(state, "student_port", None) or getattr(state, "bound_port", settings.port))
+    port = student_port(request.app.state)
     interfaces = discover_lan_interfaces(port)
-
-    selected_url = f"http://127.0.0.1:{port}/join"
-    if interfaces:
-        matched = next((iface for iface in interfaces if iface.ip == selected_ip), None)
-        selected_url = matched.url if matched else interfaces[0].url
+    selected_url = _pick_url(interfaces, selected_ip, port)
 
     return NetworkStatusResponse(
         port=port,

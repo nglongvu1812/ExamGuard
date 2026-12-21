@@ -377,48 +377,118 @@ def _join_locked(
     return JoinRoomResult(attempt, student, exam, _attempt_token(exam, student, attempt, server_secret))
 
 
-def approve_attempt(db: Session, *, exam_id: str, attempt_id: str, teacher_id: int) -> Attempt:
-    attempt = db.get(Attempt, attempt_id)
-    if attempt is None or attempt.exam_id != exam_id:
-        raise HTTPException(status_code=404, detail="Không tìm thấy phiên học sinh.")
-    if attempt.state == "PENDING_APPROVAL":
-        attempt.state = "READY"
+RELEASE_AFTER_APPROVAL = "Thầy/cô đã cho em vào phòng, nên chỉ thầy/cô đổi được tên."
+
+
+def _revoke_device(attempt: Attempt, db: Session, now: datetime) -> int:
+    """Free the name from every browser holding it; returns how many held it."""
+    holders = db.execute(
+        select(DeviceBinding).where(DeviceBinding.attempt_id == attempt.id, DeviceBinding.revoked_at.is_(None))
+    ).scalars().all()
+    for binding in holders:
+        binding.revoked_at = now
+    # A new session id makes the old token useless.
+    attempt.session_id = str(uuid.uuid4())
+    attempt.presence_state = "OFFLINE"
+    return len(holders)
+
+
+def release_attempt_name(db: Session, *, attempt_id: str, student_id: str, session_id: str) -> Attempt:
+    """The student picked the wrong name and hands it back before the teacher let them in."""
+    with EXAM_WRITE_LOCK:
+        attempt = db.get(Attempt, attempt_id)
+        if attempt is None or attempt.student_id != student_id:
+            raise HTTPException(status_code=404, detail="Không tìm thấy phiên thi.")
+        if attempt.session_id != session_id:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Thiết bị này đã bị giáo viên đặt lại hoặc thay thế.",
+            )
+        if attempt.state != "PENDING_APPROVAL":
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=RELEASE_AFTER_APPROVAL)
+        _revoke_device(attempt, db, datetime.now(UTC))
         record_audit_event(
             db,
-            actor_type="teacher",
-            actor_id=str(teacher_id),
-            action="APPROVE_STUDENT_ATTEMPT",
+            actor_type="student",
+            actor_id=student_id,
+            action="STUDENT_RELEASED_NAME",
             target_type="attempt",
             target_id=attempt.id,
-            details={"exam_id": exam_id, "student_id": attempt.student_id},
+            details={"exam_id": attempt.exam_id},
         )
         db.commit()
         db.refresh(attempt)
-    return attempt
+        return attempt
 
 
-def approve_all_pending(db: Session, *, exam_id: str, teacher_id: int) -> int:
-    pending = (
-        db.execute(
-            select(Attempt).where(Attempt.exam_id == exam_id, Attempt.state == "PENDING_APPROVAL")
+def dismiss_join_review(db: Session, *, exam_id: str, attempt_id: str, teacher_id: int) -> Attempt:
+    """The teacher has looked at a flagged join; it leaves the "Cần xem" list."""
+    with EXAM_WRITE_LOCK:
+        attempt = db.get(Attempt, attempt_id)
+        if attempt is None or attempt.exam_id != exam_id:
+            raise HTTPException(status_code=404, detail="Không tìm thấy phiên học sinh.")
+        if attempt.join_flags:
+            record_audit_event(
+                db,
+                actor_type="teacher",
+                actor_id=str(teacher_id),
+                action="JOIN_REVIEW_DISMISSED",
+                target_type="attempt",
+                target_id=attempt.id,
+                details={"exam_id": exam_id, "flags": attempt.join_flags},
+            )
+            attempt.join_flags = []
+            db.commit()
+            db.refresh(attempt)
+        return attempt
+
+
+def approve_attempt(db: Session, *, exam_id: str, attempt_id: str, teacher_id: int) -> Attempt:
+    with EXAM_WRITE_LOCK:
+        attempt = db.get(Attempt, attempt_id)
+        if attempt is None or attempt.exam_id != exam_id:
+            raise HTTPException(status_code=404, detail="Không tìm thấy phiên học sinh.")
+        if attempt.state == "PENDING_APPROVAL":
+            attempt.state = "READY"
+            record_audit_event(
+                db,
+                actor_type="teacher",
+                actor_id=str(teacher_id),
+                action="APPROVE_STUDENT_ATTEMPT",
+                target_type="attempt",
+                target_id=attempt.id,
+                details={"exam_id": exam_id, "student_id": attempt.student_id, "flags": attempt.join_flags},
+            )
+            # Letting a flagged student in one by one is the teacher's answer to the flag.
+            attempt.join_flags = []
+            db.commit()
+            db.refresh(attempt)
+        return attempt
+
+
+def approve_all_pending(db: Session, *, exam_id: str, teacher_id: int) -> tuple[int, int]:
+    """Let in every waiting student without a flag; returns (approved, skipped because flagged)."""
+    with EXAM_WRITE_LOCK:
+        pending = (
+            db.execute(select(Attempt).where(Attempt.exam_id == exam_id, Attempt.state == "PENDING_APPROVAL"))
+            .scalars()
+            .all()
         )
-        .scalars()
-        .all()
-    )
-    for att in pending:
-        att.state = "READY"
-    if pending:
-        record_audit_event(
-            db,
-            actor_type="teacher",
-            actor_id=str(teacher_id),
-            action="APPROVE_ALL_PENDING",
-            target_type="exam",
-            target_id=exam_id,
-            details={"approved_count": len(pending)},
-        )
-        db.commit()
-    return len(pending)
+        clean = [att for att in pending if not att.join_flags]
+        for att in clean:
+            att.state = "READY"
+        if clean:
+            record_audit_event(
+                db,
+                actor_type="teacher",
+                actor_id=str(teacher_id),
+                action="APPROVE_ALL_PENDING",
+                target_type="exam",
+                target_id=exam_id,
+                details={"approved_count": len(clean), "skipped_count": len(pending) - len(clean)},
+            )
+            db.commit()
+        return len(clean), len(pending) - len(clean)
 
 
 def reset_attempt_device(
@@ -440,21 +510,7 @@ def reset_attempt_device(
         raise HTTPException(status_code=404, detail="Không tìm thấy phiên học sinh.")
 
     now = datetime.now(UTC)
-    active_bindings = (
-        db.execute(
-            select(DeviceBinding).where(
-                DeviceBinding.attempt_id == attempt.id,
-                DeviceBinding.revoked_at.is_(None),
-            )
-        )
-        .scalars()
-        .all()
-    )
-    for binding in active_bindings:
-        binding.revoked_at = now
-
-    attempt.session_id = str(uuid.uuid4())
-    attempt.presence_state = "OFFLINE"
+    revoked_count = _revoke_device(attempt, db, now)
     db.add(
         PresenceEvent(
             id=str(uuid.uuid4()),
@@ -477,7 +533,7 @@ def reset_attempt_device(
             "exam_id": exam_id,
             "student_id": attempt.student_id,
             "reason": clean_reason,
-            "revoked_count": len(active_bindings),
+            "revoked_count": revoked_count,
         },
     )
     db.commit()

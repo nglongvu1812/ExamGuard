@@ -310,3 +310,97 @@ def test_open_waiting_issues_no_codes(room: Room) -> None:
             select(func.count()).select_from(StudentInvite).where(StudentInvite.exam_id == exam_id)
         ).scalar_one()
     assert count == 0
+
+
+# --- Task 4: handing a name back, "Cần xem", the room's QR link --------------------------------------
+
+AFTER_APPROVAL = "Thầy/cô đã cho em vào phòng, nên chỉ thầy/cô đổi được tên."
+
+
+def release(room: Room, joined: Response) -> Response:
+    body = joined.json()
+    return room.phone.post(
+        f"/api/v1/attempts/{body['attempt']['attempt_id']}/release",
+        headers={"Authorization": f"Bearer {body['attempt_token']}"},
+    )
+
+
+def taken(room: Room, code: str, student_id: str) -> bool:
+    names = room.phone.get(f"/api/v1/room/{code}/names").json()["names"]
+    return bool({n["student_id"]: n["taken"] for n in names}[student_id])
+
+
+def test_release_before_approval(room: Room) -> None:
+    exam_id, code, (an,) = open_waiting(room, ["Lê An"])
+    joined = join(room, code, an, "phone-an-0001")
+    res = release(room, joined)
+    assert res.status_code == 200 and res.json() == {"status": "released"}
+
+    att = attempt_of(room, exam_id, an)
+    assert att.state == "PENDING_APPROVAL" and active_bindings(room, att.id) == 0
+    assert taken(room, code, an) is False
+    token = {"Authorization": f"Bearer {joined.json()['attempt_token']}"}
+    assert room.phone.get("/api/v1/attempts/me", headers=token).status_code == 401
+    assert join(room, code, an, "phone-other-02").status_code == 200
+
+
+def test_release_after_approval_refused(room: Room) -> None:
+    exam_id, code, (an,) = open_waiting(room, ["Lê An"])
+    joined = join(room, code, an, "phone-an-0001")
+    att_id = joined.json()["attempt"]["attempt_id"]
+    assert room.teacher("POST", f"/rooms/{exam_id}/attempts/{att_id}/approve").status_code == 200
+
+    res = release(room, joined)
+    assert res.status_code == 409 and res.json()["detail"] == AFTER_APPROVAL
+    assert active_bindings(room, att_id) == 1 and taken(room, code, an) is True
+
+
+def test_approve_all_skips_flagged(room: Room) -> None:
+    exam_id, code, (an, binh, chi) = open_waiting(room, ["Lê An", "Trần Bình", "Đỗ Chi"])
+    join(room, code, an, "phone-an-0001")
+    join(room, code, binh, "phone-binh-001")
+    join(room, code, chi, "phone-binh-001")  # same phone, second name -> SECOND_NAME
+    res = room.teacher("POST", f"/rooms/{exam_id}/approve-all")
+    assert res.json() == {"approved_count": 2, "skipped_count": 1}
+    flagged = attempt_of(room, exam_id, chi)
+    assert flagged.state == "PENDING_APPROVAL"
+
+    assert room.teacher("POST", f"/rooms/{exam_id}/attempts/{flagged.id}/approve").status_code == 200
+    after = attempt_of(room, exam_id, chi)
+    assert after.state == "READY" and after.join_flags == []
+
+
+def test_dismiss_review_clears_flags(room: Room) -> None:
+    exam_id, code, (an,) = open_waiting(room, ["Lê An"])
+    join(room, code, an, "phone-an-0001")
+    join(room, code, an, "phone-other-02")
+    att = attempt_of(room, exam_id, an)
+    assert att.join_flags == ["NAME_CONTESTED"]
+
+    res = room.teacher("POST", f"/rooms/{exam_id}/attempts/{att.id}/dismiss-review")
+    assert res.status_code == 200
+    assert attempt_of(room, exam_id, an).join_flags == []
+    with room.db() as db:
+        actions = db.execute(select(AuditEvent.action).where(AuditEvent.target_id == att.id)).scalars().all()
+    assert "JOIN_REVIEW_DISMISSED" in actions
+
+
+def test_join_link_contains_room_code(room: Room) -> None:
+    exam_id, code, _ = open_waiting(room, ["Lê An"])
+    room.app.state.student_port = 8123
+    link = room.teacher("GET", f"/rooms/{exam_id}/join-link").json()
+    assert link["room_code"] == code
+    assert link["url"].endswith(f":8123/join?room={code}")
+    assert link["url"].startswith(link["short_url"]) and link["short_url"].endswith(":8123")
+    assert link["qr_svg"].startswith("<")
+    assert room.phone.get(f"/api/v1/rooms/{exam_id}/join-link").status_code == 404
+
+
+def test_snapshot_has_join_flags(room: Room) -> None:
+    exam_id, code, (an, binh) = open_waiting(room, ["Lê An", "Trần Bình"])
+    join(room, code, an, "shared-phone-1")
+    join(room, code, binh, "shared-phone-1")
+    snap = room.teacher("GET", f"/monitoring/exams/{exam_id}").json()
+    flags = {e["student_id"]: e["join_flags"] for e in snap["roster"]}
+    assert flags == {an: [], binh: ["SECOND_NAME"]}
+    assert snap["summary"]["review_count"] == 1

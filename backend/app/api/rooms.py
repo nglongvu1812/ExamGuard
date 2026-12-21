@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from app.api.deps import get_db
+from app.api.health import student_base_url
 from app.db.models import (
     AnswerRevision,
     Attempt,
@@ -12,6 +13,7 @@ from app.db.models import (
     Incident,
     Student,
 )
+from app.launcher.network import generate_qr_svg
 from app.security.auth import (
     StudentPrincipal,
     TeacherPrincipal,
@@ -25,8 +27,11 @@ from app.services.room_service import (
     approve_all_pending,
     approve_attempt,
     create_waiting_room_session,
+    dismiss_join_review,
+    find_open_exam,
     join_exam_room,
     list_room_names,
+    release_attempt_name,
     reset_attempt_device,
 )
 from app.services.roster_service import list_classroom_students
@@ -270,12 +275,78 @@ async def post_approve_all(
     teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> dict[str, int]:
-    count = await run_in_threadpool(approve_all_pending, db, exam_id=exam_id, teacher_id=teacher.teacher_id)
+    approved, skipped = await run_in_threadpool(
+        approve_all_pending, db, exam_id=exam_id, teacher_id=teacher.teacher_id
+    )
+    if approved > 0:
+        await _push_teacher_snapshot(request, db, exam_id)
+    return {"approved_count": approved, "skipped_count": skipped}
+
+
+async def _push_teacher_snapshot(request: Request, db: Session, exam_id: str) -> None:
     ws_manager = getattr(request.app.state, "ws_manager", None)
-    if ws_manager is not None and count > 0:
+    if ws_manager is not None:
         snap = await run_in_threadpool(get_room_monitoring_snapshot, db, exam_id=exam_id)
         await ws_manager.broadcast_teacher_snapshot(exam_id, snap)
-    return {"approved_count": count}
+
+
+@router.post("/rooms/{exam_id}/attempts/{attempt_id}/dismiss-review")
+async def post_dismiss_review(
+    exam_id: str,
+    attempt_id: str,
+    request: Request,
+    teacher: TeacherPrincipal = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    att = await run_in_threadpool(
+        dismiss_join_review, db, exam_id=exam_id, attempt_id=attempt_id, teacher_id=teacher.teacher_id
+    )
+    await _push_teacher_snapshot(request, db, exam_id)
+    return {"attempt_id": att.id, "join_flags": att.join_flags}
+
+
+@router.post("/attempts/{attempt_id}/release")
+async def post_release_name(
+    attempt_id: str,
+    request: Request,
+    student: StudentPrincipal = Depends(require_student),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    att = await run_in_threadpool(
+        release_attempt_name,
+        db,
+        attempt_id=attempt_id,
+        student_id=student.student_id,
+        session_id=student.session_id,
+    )
+    ws_manager = getattr(request.app.state, "ws_manager", None)
+    if ws_manager is not None:
+        await ws_manager.revoke_attempt_sockets(att.exam_id, att.id, "Em đã trả lại tên này.")
+    await _push_teacher_snapshot(request, db, att.exam_id)
+    return {"status": "released"}
+
+
+class JoinLinkResponse(BaseModel):
+    room_code: str
+    url: str
+    short_url: str
+    qr_svg: str
+
+
+@router.get("/rooms/{exam_id}/join-link", response_model=JoinLinkResponse)
+def get_join_link(
+    exam_id: str,
+    request: Request,
+    selected_ip: str | None = None,
+    _teacher: TeacherPrincipal = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> JoinLinkResponse:
+    exam = db.get(Exam, exam_id)
+    if exam is None or find_open_exam(db, exam.room_code) is None:
+        raise HTTPException(status_code=404, detail="Phòng này không còn mở.")
+    short_url = student_base_url(request.app.state, selected_ip)
+    url = f"{short_url}/join?room={exam.room_code}"
+    return JoinLinkResponse(room_code=exam.room_code, url=url, short_url=short_url, qr_svg=generate_qr_svg(url))
 
 
 @router.post("/rooms/{exam_id}/attempts/{attempt_id}/reset-device")
