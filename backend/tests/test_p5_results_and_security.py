@@ -207,7 +207,7 @@ def test_pure_scoring_engine_unit() -> None:
 def test_results_security_gates_publish_and_receipts(tmp_path: Path) -> None:
     settings = Settings(data_dir=tmp_path / "ExamGuardData")
     app = create_app(settings)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         ctx = _setup_completed_exam_context(
             client,
             student_specs=[("HS001", "Nguyễn Văn An"), ("HS002", "Trần Thị Bình")],
@@ -338,7 +338,7 @@ def test_results_security_gates_publish_and_receipts(tmp_path: Path) -> None:
 def test_regrade_after_publish_supersedes_scores_and_receipts_and_audit(tmp_path: Path) -> None:
     settings = Settings(data_dir=tmp_path / "ExamGuardData")
     app = create_app(settings)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         ctx = _setup_completed_exam_context(
             client,
             student_specs=[("HS001", "Lê Văn Một"), ("HS002", "Phạm Thị Hai")],
@@ -482,7 +482,7 @@ def test_excel_formula_injection_stats_and_phuc_khao_trace(tmp_path: Path) -> No
 
     settings = Settings(data_dir=tmp_path / "ExamGuardData")
     app = create_app(settings)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         ctx = _setup_completed_exam_context(
             client,
             student_specs=[

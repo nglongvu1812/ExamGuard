@@ -142,7 +142,7 @@ def test_models_match_migrations(tmp_path: Path) -> None:
 
 def test_app_startup_uses_alembic(tmp_path: Path) -> None:
     s = _settings(tmp_path)
-    with TestClient(create_app(s)):
+    with TestClient(create_app(s), base_url="http://127.0.0.1"):
         assert _version(s) == HEAD
 
 
@@ -194,7 +194,7 @@ def test_restore_v011_backup(tmp_path: Path) -> None:
 
     assert _version(new) == HEAD
     _assert_evidence_intact(new)
-    with TestClient(create_app(new)) as client:
+    with TestClient(create_app(new), base_url="http://127.0.0.1") as client:
         listed = client.get("/api/v1/exams", headers=teacher_headers(client))
         assert [e["room_code"] for e in listed.json()] == ["ROOM01"]
 

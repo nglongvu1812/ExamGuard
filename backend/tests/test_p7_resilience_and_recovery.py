@@ -149,7 +149,7 @@ def test_permission_denied_and_disk_full_during_backup_preserve_db(tmp_path: Pat
     # 2. Simulated ENOSPC during backup zipfile creation leaves zero partial zips & DB intact
     data_dir = tmp_path / "ExamGuardData"
     app = create_app(Settings(data_dir=data_dir))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         hdrs = _teacher_headers(client)
         seeded = _seed_question_with_asset(client)
         cls_res = client.post(
@@ -190,7 +190,7 @@ def test_mid_exam_crash_restart_wal_recovery_and_cross_pc_restore(tmp_path: Path
     pc1_data = tmp_path / "PC1_ExamGuardData"
     app1 = create_app(Settings(data_dir=pc1_data))
 
-    with TestClient(app1) as c1:
+    with TestClient(app1, base_url="http://127.0.0.1") as c1:
         hdrs1 = _teacher_headers(c1)
         seeded = _seed_question_with_asset(c1)
         cls_id = c1.post(
@@ -245,7 +245,7 @@ def test_mid_exam_crash_restart_wal_recovery_and_cross_pc_restore(tmp_path: Path
 
     # Restart completely fresh app instance against PC1_ExamGuardData -> ACKed answer must survive!
     app1_restart = create_app(Settings(data_dir=pc1_data))
-    with TestClient(app1_restart) as c1_re:
+    with TestClient(app1_restart, base_url="http://127.0.0.1") as c1_re:
         hdrs_re = _teacher_headers(c1_re)
         assert c1_re.post(f"/api/v1/attempts/{att1_id}/submit", headers=s1_hdrs).status_code == 200
         c1_re.post(
@@ -315,7 +315,7 @@ def test_mid_exam_crash_restart_wal_recovery_and_cross_pc_restore(tmp_path: Path
     assert restore_report.record_counts["omr_scan_submissions"] == 1
 
     app2 = create_app(Settings(data_dir=pc2_data))
-    with TestClient(app2) as c2:
+    with TestClient(app2, base_url="http://127.0.0.1") as c2:
         hdrs2 = _teacher_headers(c2)
         ov2 = c2.get(f"/api/v1/results/exams/{exam_id}", headers=hdrs2).json()
         by_code = {row["roster_code"]: row for row in ov2["students"]}

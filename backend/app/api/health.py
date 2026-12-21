@@ -62,7 +62,8 @@ def get_network_status(
     selected_ip: str | None = Query(default=None),
 ) -> NetworkStatusResponse:
     settings = request.app.state.settings
-    port = int(getattr(request.app.state, "bound_port", settings.port))
+    state = request.app.state
+    port = int(getattr(state, "student_port", None) or getattr(state, "bound_port", settings.port))
     interfaces = discover_lan_interfaces(port)
 
     selected_url = f"http://127.0.0.1:{port}/join"

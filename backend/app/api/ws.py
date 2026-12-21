@@ -170,6 +170,8 @@ async def room_websocket(websocket: WebSocket, exam_id: str) -> None:
         raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason="Token không hợp lệ.") from exc
 
     role = claims.get("role")
+    if role != "student" and getattr(websocket.app, "examguard_surface", None) == "student":
+        raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION, reason="Token không hợp lệ.")
     session_factory = websocket.app.state.session_factory
     ws_manager: RoomConnectionManager = websocket.app.state.ws_manager
 

@@ -52,7 +52,7 @@ def _seed_bank_with_n_questions(client: TestClient, headers: dict[str, str], n: 
 
 def test_exam_invalid_state_transitions_and_permutation_mapping(tmp_path: Path) -> None:
     app = create_app(Settings(data_dir=tmp_path / "Data"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
         cls_id = client.post(
             "/api/v1/classes",
@@ -154,7 +154,7 @@ def test_five_student_e2e_pause_resume_restart_and_no_key_leak(tmp_path: Path) -
     student_tokens: list[tuple[str, str]] = []
     exam_id = ""
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
         cls_id = client.post(
             "/api/v1/classes",
@@ -297,7 +297,7 @@ def test_five_student_e2e_pause_resume_restart_and_no_key_leak(tmp_path: Path) -
 
     # SIMULATE CRASH / FULL SERVER RESTART with fresh app instance on same data_dir
     restarted_app = create_app(Settings(data_dir=data_dir))
-    with TestClient(restarted_app) as restarted_client:
+    with TestClient(restarted_app, base_url="http://127.0.0.1") as restarted_client:
         att0_id, tok0 = student_tokens[0]
         sync = restarted_client.get(
             f"/api/v1/attempts/{att0_id}/sync",
@@ -340,7 +340,7 @@ def test_five_student_e2e_pause_resume_restart_and_no_key_leak(tmp_path: Path) -
 
 def test_concurrent_double_submit_and_close_race(tmp_path: Path) -> None:
     app = create_app(Settings(data_dir=tmp_path / "Data"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
         cls_id = client.post(
             "/api/v1/classes",
@@ -440,7 +440,7 @@ def test_backup_create_verify_dry_run_and_restore_recovery(tmp_path: Path) -> No
     data_dir = tmp_path / "Data"
     settings = Settings(data_dir=data_dir)
     app = create_app(settings)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
         client.post(
             "/api/v1/classes",
@@ -471,7 +471,7 @@ def test_backup_create_verify_dry_run_and_restore_recovery(tmp_path: Path) -> No
     assert restore_report.sqlite_integrity_ok is True
 
     restored_app = create_app(settings)
-    with TestClient(restored_app) as client2:
+    with TestClient(restored_app, base_url="http://127.0.0.1") as client2:
         headers2 = _teacher_headers(client2)
         classes = client2.get("/api/v1/classes", headers=headers2).json()
         assert len(classes) == 1

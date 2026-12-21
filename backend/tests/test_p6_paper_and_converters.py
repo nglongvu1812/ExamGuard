@@ -147,7 +147,7 @@ def _setup_two_student_class_and_exam(
 
 def test_paper_versions_booklet_pdf_and_omr_sheet_pdf(tmp_path: Path) -> None:
     app = create_app(Settings(data_dir=tmp_path / "ExamGuardData"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         hdrs = _teacher_headers(client)
         seeded = _seed_rich_questions(client)
         ctx = _setup_two_student_class_and_exam(client, hdrs, [q["qvid"] for q in seeded])
@@ -197,7 +197,7 @@ def test_paper_versions_booklet_pdf_and_omr_sheet_pdf(tmp_path: Path) -> None:
 
 def test_omr_rectification_ambiguity_detection_and_shared_grade_bridge(tmp_path: Path) -> None:
     app = create_app(Settings(data_dir=tmp_path / "ExamGuardData"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         hdrs = _teacher_headers(client)
         seeded = _seed_rich_questions(client)
         ctx = _setup_two_student_class_and_exam(client, hdrs, [q["qvid"] for q in seeded])
@@ -395,7 +395,7 @@ def test_omr_rectification_ambiguity_detection_and_shared_grade_bridge(tmp_path:
 
 def test_pdf_two_column_vector_low_text_and_xlsx_profiles_benchmark(tmp_path: Path) -> None:
     app = create_app(Settings(data_dir=tmp_path / "ExamGuardData"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         hdrs = _teacher_headers(client)
         font_reg, _font_bold = ensure_pdf_fonts()
 

@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 def test_health_endpoint_and_no_pii(tmp_path: Path) -> None:
     settings = Settings(data_dir=tmp_path / "ExamGuardData")
     app = create_app(settings)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         res = client.get("/api/v1/health")
         assert res.status_code == 200
         body = res.json()
@@ -70,7 +70,7 @@ def test_sqlite_wal_and_alembic_upgrade_downgrade(tmp_path: Path) -> None:
 def test_network_discovery_and_qr_offline(tmp_path: Path) -> None:
     settings = Settings(data_dir=tmp_path / "ExamGuardData", port=8123)
     app = create_app(settings)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         res = client.get("/api/v1/system/network")
         assert res.status_code == 200
         payload = res.json()
@@ -118,7 +118,7 @@ def test_offline_spa_serving_and_zero_external_cdn(tmp_path: Path) -> None:
 
     settings = Settings(data_dir=tmp_path / "ExamGuardData", static_dir=dist_dir)
     app = create_app(settings)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         teacher_res = client.get("/")
         assert teacher_res.status_code == 200
         assert "ExamGuard" in teacher_res.text

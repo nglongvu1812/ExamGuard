@@ -25,7 +25,7 @@ def _teacher_headers(client: TestClient) -> dict[str, str]:
 
 def test_classroom_student_crud_preserves_uuid_on_rename(tmp_path: Path) -> None:
     app = create_app(Settings(data_dir=tmp_path / "Data"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
 
         cls_res = client.post(
@@ -65,7 +65,7 @@ def test_classroom_student_crud_preserves_uuid_on_rename(tmp_path: Path) -> None
 
 def test_import_40_students_xlsx_dry_run_duplicates_and_malformed(tmp_path: Path) -> None:
     app = create_app(Settings(data_dir=tmp_path / "Data"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
         cls_id = client.post(
             "/api/v1/classes",
@@ -137,7 +137,7 @@ def test_import_40_students_xlsx_dry_run_duplicates_and_malformed(tmp_path: Path
 
 def test_room_join_two_devices_reset_audit_and_cross_student_isolation(tmp_path: Path) -> None:
     app = create_app(Settings(data_dir=tmp_path / "Data"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
         cls_id = client.post(
             "/api/v1/classes",
@@ -270,7 +270,7 @@ def test_room_join_two_devices_reset_audit_and_cross_student_isolation(tmp_path:
 
 def test_join_rate_limit_and_expired_invite(tmp_path: Path) -> None:
     app = create_app(Settings(data_dir=tmp_path / "Data"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
         cls_id = client.post(
             "/api/v1/classes",
@@ -320,7 +320,7 @@ def test_join_rate_limit_and_expired_invite(tmp_path: Path) -> None:
 
 def test_concurrent_join_race_produces_single_attempt(tmp_path: Path) -> None:
     app = create_app(Settings(data_dir=tmp_path / "Data"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
         cls_id = client.post(
             "/api/v1/classes",
@@ -359,7 +359,7 @@ def test_concurrent_join_race_produces_single_attempt(tmp_path: Path) -> None:
 def test_waiting_room_cancellation_and_active_exam_endpoint(tmp_path: Path) -> None:
     """Verifies that an active WAITING room can be retrieved and cancelled without leaving conflicts."""
     app = create_app(Settings(data_dir=tmp_path / "Data"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
         cls_id = client.post(
             "/api/v1/classes",
@@ -441,13 +441,13 @@ def test_waiting_room_cancellation_and_active_exam_endpoint(tmp_path: Path) -> N
 def test_teacher_pin_authentication_and_lan_boundary(tmp_path: Path) -> None:
     """Verify Teacher PIN authentication, PIN change, and strict LAN boundary isolation."""
     settings = Settings(data_dir=tmp_path / "ExamGuardData", static_dir=tmp_path / "static")
-    (tmp_path / "static").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "static" / "index.html").write_text("<html>ExamGuard</html>", encoding="utf-8")
+    (tmp_path / "static" / "admin").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "static" / "admin" / "index.html").write_text("<html>ExamGuard</html>", encoding="utf-8")
 
     app = create_app(settings)
 
     # 1. Loopback client login with default PIN "123456"
-    with TestClient(app) as local_client:
+    with TestClient(app, base_url="http://127.0.0.1") as local_client:
         res_fail = local_client.post("/api/v1/auth/teacher/login", json={"pin": "wrongpin"})
         assert res_fail.status_code == 401
         assert "không chính xác" in res_fail.json()["detail"]
@@ -473,7 +473,7 @@ def test_teacher_pin_authentication_and_lan_boundary(tmp_path: Path) -> None:
         assert new_login.status_code == 200
 
     # 3. LAN client (e.g. Phone 192.168.1.100) attempts to access teacher endpoints
-    with TestClient(app, client=("192.168.1.100", 55432)) as lan_client:
+    with TestClient(app, base_url="http://127.0.0.1", client=("192.168.1.100", 55432)) as lan_client:
         # LAN login rejected with 403
         lan_login = lan_client.post("/api/v1/auth/teacher/login", json={"pin": "secure888"})
         assert lan_login.status_code == 403
@@ -482,16 +482,3 @@ def test_teacher_pin_authentication_and_lan_boundary(tmp_path: Path) -> None:
         # LAN local-session rejected with 403
         lan_sess = lan_client.post("/api/v1/auth/teacher/local-session")
         assert lan_sess.status_code == 403
-
-        # LAN client accessing root / is redirected to /join with 307
-        root_res = lan_client.get("/", follow_redirects=False)
-        assert root_res.status_code == 307
-        assert root_res.headers["location"] == "/join"
-
-        # LAN client accessing /classes or /exams is redirected to /join with 307
-        classes_res = lan_client.get("/classes", follow_redirects=False)
-        assert classes_res.status_code == 307
-        assert classes_res.headers["location"] == "/join"
-
-
-

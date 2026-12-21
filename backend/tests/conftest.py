@@ -17,6 +17,7 @@ from app.core.config import Settings
 from app.db.models import Attempt, Exam, Submission
 from app.main import create_app
 from app.security.auth import StudentPrincipal
+from app.student_app import create_student_app
 from docx import Document
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -45,8 +46,9 @@ class Room:
 
     def _open(self) -> None:
         self.app: FastAPI = create_app(self.settings)
-        self.client = TestClient(self.app)
+        self.client = TestClient(self.app, base_url="http://127.0.0.1")
         self.client.__enter__()
+        self.phone = phone_client(self.app)
 
     def shutdown(self) -> None:
         self.client.__exit__(None, None, None)
@@ -142,6 +144,13 @@ class Room:
         assert sub is not None
         answers: dict[str, list[str]] = json.loads(sub.answer_snapshot_json)
         return answers
+
+
+def phone_client(app: FastAPI) -> TestClient:
+    """A phone on the Wi-Fi talking to the student port of a running ``app`` (shares its state)."""
+    return TestClient(
+        create_student_app(app), base_url="http://192.168.1.50:8000", client=("192.168.1.50", 50000)
+    )
 
 
 def teacher_headers(client: TestClient) -> dict[str, str]:

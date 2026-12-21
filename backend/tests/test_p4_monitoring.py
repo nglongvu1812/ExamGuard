@@ -94,17 +94,17 @@ def _setup_running_exam_with_two_students(
 
 def test_websocket_auth_rejection_cross_scope_and_zero_key_leak(tmp_path: Path) -> None:
     app = create_app(Settings(data_dir=tmp_path / "Data"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers, exam_id, students = _setup_running_exam_with_two_students(client)
         t_tok = headers["Authorization"].removeprefix("Bearer ")
         att1_id, s1_tok = students[0]
 
         # 1. Missing or tampered token rejected
-        with pytest.raises(WebSocketDisconnect), client.websocket_connect(f"/ws/v1/room/{exam_id}"):
+        with pytest.raises(WebSocketDisconnect), client.websocket_connect(f"ws://127.0.0.1/ws/v1/room/{exam_id}"):
             pass
         with (
             pytest.raises(WebSocketDisconnect),
-            client.websocket_connect(f"/ws/v1/room/{exam_id}?token=bad.sig"),
+            client.websocket_connect(f"ws://127.0.0.1/ws/v1/room/{exam_id}?token=bad.sig"),
         ):
             pass
 
@@ -112,12 +112,12 @@ def test_websocket_auth_rejection_cross_scope_and_zero_key_leak(tmp_path: Path) 
         other_exam_id = str(uuid.uuid4())
         with (
             pytest.raises(WebSocketDisconnect),
-            client.websocket_connect(f"/ws/v1/room/{other_exam_id}?token={s1_tok}"),
+            client.websocket_connect(f"ws://127.0.0.1/ws/v1/room/{other_exam_id}?token={s1_tok}"),
         ):
             pass
 
         # 3. Student WS receives welcome & heartbeat_ack with ZERO peer student info or answer keys
-        with client.websocket_connect(f"/ws/v1/room/{exam_id}?token={s1_tok}") as ws_s1:
+        with client.websocket_connect(f"ws://127.0.0.1/ws/v1/room/{exam_id}?token={s1_tok}") as ws_s1:
             welcome = ws_s1.receive_json()
             assert welcome["type"] == "welcome"
             assert welcome["attempt_id"] == att1_id
@@ -142,7 +142,7 @@ def test_websocket_auth_rejection_cross_scope_and_zero_key_leak(tmp_path: Path) 
             assert ev_ack["event_type"] == "APP_HIDDEN"
 
         # 4. Teacher WS receives live snapshot including student 1's hidden_event_count == 1
-        with client.websocket_connect(f"/ws/v1/room/{exam_id}?token={t_tok}") as ws_t:
+        with client.websocket_connect(f"ws://127.0.0.1/ws/v1/room/{exam_id}?token={t_tok}") as ws_t:
             t_welcome = ws_t.receive_json()
             assert t_welcome["type"] == "welcome"
             roster = {r["attempt_id"]: r for r in t_welcome["snapshot"]["roster"]}
@@ -158,14 +158,14 @@ def test_websocket_auth_rejection_cross_scope_and_zero_key_leak(tmp_path: Path) 
         )
         with (
             pytest.raises(WebSocketDisconnect),
-            client.websocket_connect(f"/ws/v1/room/{exam_id}?token={s1_tok}"),
+            client.websocket_connect(f"ws://127.0.0.1/ws/v1/room/{exam_id}?token={s1_tok}"),
         ):
             pass
 
 
 def test_grace_thresholds_auto_lock_and_teacher_resolution_flows(tmp_path: Path) -> None:
     app = create_app(Settings(data_dir=tmp_path / "Data"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers, exam_id, students = _setup_running_exam_with_two_students(client)
         att1_id, s1_tok = students[0]
         att2_id, s2_tok = students[1]

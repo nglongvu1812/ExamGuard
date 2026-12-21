@@ -69,7 +69,7 @@ def test_docx_text_inline_options_omml_and_image_pipeline(tmp_path: Path) -> Non
     doc.save(docx_buf)
 
     app = create_app(Settings(data_dir=tmp_path / "Data"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
         res = client.post(
             "/api/v1/questions/import",
@@ -151,7 +151,7 @@ def test_docx_ambiguous_multiple_styled_keys_flagged(tmp_path: Path) -> None:
     doc.save(buf)
 
     app = create_app(Settings(data_dir=tmp_path / "Data"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
         mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         res = client.post(
@@ -168,7 +168,7 @@ def test_docx_ambiguous_multiple_styled_keys_flagged(tmp_path: Path) -> None:
 
 def test_malformed_zip_bomb_and_path_traversal_security(tmp_path: Path) -> None:
     app = create_app(Settings(data_dir=tmp_path / "Data"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
 
         # 1. Fake non-DOCX file
@@ -285,7 +285,7 @@ def test_external_image_blocked_and_benchmark_categories(tmp_path: Path) -> None
         )
 
     app = create_app(Settings(data_dir=tmp_path / "Data"))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         headers = _teacher_headers(client)
         mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         res = client.post(

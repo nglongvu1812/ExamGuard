@@ -11,12 +11,12 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.assets import router as assets_router
 from app.api.auth import router as auth_router
@@ -36,7 +36,7 @@ from app.core.logging import configure_logging
 from app.db.migrate import upgrade_to_head
 from app.db.models import Exam
 from app.db.session import create_session_factory, create_sqlite_engine
-from app.security.auth import SlidingWindowRateLimiter, is_loopback_client, load_or_create_server_secret
+from app.security.auth import SlidingWindowRateLimiter, load_or_create_server_secret
 from app.services.interruption_service import MAX_SILENCE_S, mark_alive_or_interrupted
 from app.services.monitoring_service import (
     evaluate_room_presence,
@@ -67,12 +67,28 @@ def _resolve_static_dir(settings: Settings) -> Path | None:
     return None
 
 
+API_ROUTERS = (
+    system_router,
+    auth_router,
+    roster_router,
+    rooms_router,
+    exams_router,
+    monitoring_router,
+    results_router,
+    paper_router,
+    questions_router,
+    assets_router,
+    ws_router,
+)
 STUDENT_PAGE_PATHS = frozenset({"join", "student"})
 
 
-def serve_web_pages(
-    app: FastAPI, dist: Path, *, bundles: tuple[str, ...], allow_lan_teacher_console: bool = False
-) -> None:
+# The admin port listens on 127.0.0.1 only; checking Host stops web pages that reach it through a
+# domain pointed at 127.0.0.1 (DNS rebinding).
+ADMIN_HOSTS = ["127.0.0.1", "localhost"]
+
+
+def serve_web_pages(app: FastAPI, dist: Path, *, bundles: tuple[str, ...]) -> None:
     """Serve the built pages: each bundle under /<name>/, every other path gets a page.
 
     The first bundle is the default page; the student bundle also answers /join and /student.
@@ -92,7 +108,7 @@ def serve_web_pages(
         raise HTTPException(status_code=404, detail="Favicon not found")
 
     @app.get("/{full_path:path}", include_in_schema=False)
-    def serve_spa(request: Request, full_path: str) -> Response:
+    def serve_spa(full_path: str) -> Response:
         if full_path.startswith("api/") or full_path.startswith("ws/"):
             raise HTTPException(status_code=404, detail="Not Found")
         first, _, rest = full_path.partition("/")
@@ -103,11 +119,8 @@ def serve_web_pages(
                 return FileResponse(target)
             raise HTTPException(status_code=404, detail="Not Found")
 
-        if "student" in bundles and (first in STUDENT_PAGE_PATHS or bundles[0] == "student"):
+        if "student" in bundles and first in STUDENT_PAGE_PATHS:
             return FileResponse(dist / "student" / "index.html")
-        # LAN Isolation: Devices connecting across LAN must never default to Teacher Console
-        if not is_loopback_client(request) and not allow_lan_teacher_console and "student" in bundles:
-            return RedirectResponse(url="/join", status_code=307)
         return FileResponse(dist / bundles[0] / "index.html")
 
 
@@ -195,38 +208,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="ExamGuard Local Server",
         version=resolved_settings.app_version,
         lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
     )
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=[
-            "http://127.0.0.1:5173",
-            "http://localhost:5173",
-            "http://127.0.0.1:8000",
-            "http://localhost:8000",
-        ],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=ADMIN_HOSTS)
 
-    app.include_router(system_router)
-    app.include_router(auth_router)
-    app.include_router(roster_router)
-    app.include_router(rooms_router)
-    app.include_router(exams_router)
-    app.include_router(monitoring_router)
-    app.include_router(results_router)
-    app.include_router(paper_router)
-    app.include_router(questions_router)
-    app.include_router(assets_router)
-    app.include_router(ws_router)
+    for api_router in API_ROUTERS:
+        app.include_router(api_router)
 
     static_dir = _resolve_static_dir(resolved_settings)
+    app.state.static_dir = static_dir
     if static_dir is not None:
-        serve_web_pages(app, static_dir, bundles=("admin", "student"), allow_lan_teacher_console=(
-            resolved_settings.allow_lan_teacher_console
-        ))
+        serve_web_pages(app, static_dir, bundles=("admin", "student"))
 
     return app
 

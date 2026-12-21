@@ -135,7 +135,7 @@ def test_waiting_for_the_exam_lock_does_not_stop_the_server(room: Room, action: 
 
     def ws_event() -> None:
         token = s.headers["Authorization"].removeprefix("Bearer ")
-        with room.client.websocket_connect(f"/ws/v1/room/{room.exam_id}?token={token}") as sock:
+        with room.client.websocket_connect(f"ws://127.0.0.1/ws/v1/room/{room.exam_id}?token={token}") as sock:
             sock.receive_json()
             sock.send_json({"type": "client_event", "event_type": "APP_HIDDEN"})
             while sock.receive_json()["type"] != "event_ack":
@@ -176,7 +176,7 @@ def test_students_do_not_wait_for_the_teacher_screen(room: Room, monkeypatch: py
         return original(db, **kwargs)  # type: ignore[arg-type]
 
     token = room.headers["Authorization"].removeprefix("Bearer ")
-    with room.client.websocket_connect(f"/ws/v1/room/{room.exam_id}?token={token}") as teacher:
+    with room.client.websocket_connect(f"ws://127.0.0.1/ws/v1/room/{room.exam_id}?token={token}") as teacher:
         assert teacher.receive_json()["type"] == "welcome"
         for module in (ws, exams):
             monkeypatch.setattr(module, "get_room_monitoring_snapshot", slow_snapshot)
