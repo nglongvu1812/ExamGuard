@@ -17,9 +17,11 @@ from docx import Document
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from conftest import teacher_token
+
 
 def _teacher_headers(client: TestClient) -> dict[str, str]:
-    token = client.post("/api/v1/auth/teacher/local-session").json()["token"]
+    token = teacher_token(client)
     return {"Authorization": f"Bearer {token}"}
 
 
@@ -150,7 +152,8 @@ def test_exam_invalid_state_transitions_and_permutation_mapping(tmp_path: Path) 
 
 def test_five_student_e2e_pause_resume_restart_and_no_key_leak(tmp_path: Path) -> None:
     data_dir = tmp_path / "Data"
-    app = create_app(Settings(data_dir=data_dir))
+    app_key = "d" * 64  # the app restarts its server with the same launch key
+    app = create_app(Settings(data_dir=data_dir), app_key=app_key)
     student_tokens: list[tuple[str, str]] = []
     exam_id = ""
 
@@ -296,7 +299,7 @@ def test_five_student_e2e_pause_resume_restart_and_no_key_leak(tmp_path: Path) -
             assert sub.json()["already_submitted"] is False
 
     # SIMULATE CRASH / FULL SERVER RESTART with fresh app instance on same data_dir
-    restarted_app = create_app(Settings(data_dir=data_dir))
+    restarted_app = create_app(Settings(data_dir=data_dir), app_key=app_key)
     with TestClient(restarted_app, base_url="http://127.0.0.1") as restarted_client:
         att0_id, tok0 = student_tokens[0]
         sync = restarted_client.get(

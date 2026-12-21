@@ -19,9 +19,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from starlette.websockets import WebSocketDisconnect
 
+from conftest import teacher_token
+
 
 def _teacher_headers(client: TestClient) -> dict[str, str]:
-    token = client.post("/api/v1/auth/teacher/local-session").json()["token"]
+    token = teacher_token(client)
     return {"Authorization": f"Bearer {token}"}
 
 

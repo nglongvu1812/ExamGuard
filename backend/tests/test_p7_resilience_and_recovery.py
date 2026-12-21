@@ -33,11 +33,11 @@ from desktop.launcher import main as launcher_main
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from conftest import teacher_headers
+
 
 def _teacher_headers(client: TestClient) -> dict[str, str]:
-    res = client.post("/api/v1/auth/teacher/local-session")
-    assert res.status_code == 200
-    return {"Authorization": f"Bearer {res.json()['token']}"}
+    return teacher_headers(client)
 
 
 def _seed_question_with_asset(client: TestClient) -> dict[str, str]:

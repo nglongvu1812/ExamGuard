@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import logging
+import secrets
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -19,6 +21,7 @@ from sqlalchemy import select
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.assets import router as assets_router
+from app.api.auth import app_key_id
 from app.api.auth import router as auth_router
 from app.api.exams import broadcast_exam_transition
 from app.api.exams import router as exams_router
@@ -124,8 +127,10 @@ def serve_web_pages(app: FastAPI, dist: Path, *, bundles: tuple[str, ...]) -> No
         return FileResponse(dist / bundles[0] / "index.html")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, app_key: str | None = None) -> FastAPI:
+    """The admin app. ``app_key`` is this launch's key (random when not given): see /auth/app-session."""
     resolved_settings = settings or get_settings()
+    launch_key = app_key or secrets.token_hex(32)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -218,6 +223,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for api_router in API_ROUTERS:
         app.include_router(api_router)
 
+    app.state.app_key_digest = hashlib.sha256(launch_key.encode("utf-8")).digest()
+    app.state.app_key_id = app_key_id(launch_key)
     static_dir = _resolve_static_dir(resolved_settings)
     app.state.static_dir = static_dir
     if static_dir is not None:

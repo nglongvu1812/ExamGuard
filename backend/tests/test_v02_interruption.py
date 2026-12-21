@@ -19,7 +19,7 @@ from app.services.interruption_service import mark_alive_or_interrupted
 from desktop.launcher import find_available_port
 from sqlalchemy import select
 
-from conftest import Room
+from conftest import Room, launch_token
 
 
 def _aware(value: datetime) -> datetime:
@@ -191,14 +191,22 @@ def _wait_until_ready(base: str, proc: subprocess.Popen[bytes]) -> None:
     raise AssertionError("server did not start")
 
 
+APP_KEY = "c" * 64
+
+
 def _launch(data_dir: Path, port: int) -> subprocess.Popen[bytes]:
     launcher = Path(__file__).resolve().parents[2] / "desktop" / "launcher.py"
-    return subprocess.Popen(
-        [sys.executable, str(launcher), "--data-dir", str(data_dir), "--host", "127.0.0.1",
-         "--port", str(port), "--no-browser"],
+    proc = subprocess.Popen(
+        [sys.executable, str(launcher), "--app", "--data-dir", str(data_dir), "--host", "127.0.0.1",
+         "--port", str(port)],
+        stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
+    assert proc.stdin is not None
+    proc.stdin.write(f"{APP_KEY}\n".encode())
+    proc.stdin.flush()
+    return proc
 
 
 def test_kill_server_keeps_every_ack(room: Room) -> None:
@@ -212,7 +220,7 @@ def test_kill_server_keeps_every_ack(room: Room) -> None:
     try:
         _wait_until_ready(base, proc)
         with httpx.Client(base_url=base) as teacher:
-            token = teacher.post("/api/v1/auth/teacher/local-session").json()["token"]
+            token = launch_token(data_dir, APP_KEY)
             resumed = teacher.post(
                 f"/api/v1/exams/{room.exam_id}/resume", headers={"Authorization": f"Bearer {token}"}
             )
@@ -276,7 +284,7 @@ def test_opening_the_app_twice_leaves_the_exam_alone(room: Room) -> None:
     try:
         _wait_until_ready(base, first)
         with httpx.Client(base_url=base) as teacher:
-            token = teacher.post("/api/v1/auth/teacher/local-session").json()["token"]
+            token = launch_token(data_dir, APP_KEY)
             headers = {"Authorization": f"Bearer {token}"}
             assert teacher.post(f"/api/v1/exams/{room.exam_id}/resume", headers=headers).status_code == 200
 

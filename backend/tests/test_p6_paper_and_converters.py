@@ -27,11 +27,11 @@ from PIL import Image, ImageEnhance
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas as rl_canvas
 
+from conftest import teacher_headers
+
 
 def _teacher_headers(client: TestClient) -> dict[str, str]:
-    res = client.post("/api/v1/auth/teacher/local-session")
-    assert res.status_code == 200
-    return {"Authorization": f"Bearer {res.json()['token']}"}
+    return teacher_headers(client)
 
 
 def _seed_rich_questions(client: TestClient) -> list[dict[str, Any]]:

@@ -32,12 +32,11 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import select
 
+from conftest import teacher_headers
+
 
 def _teacher_headers(client: TestClient) -> dict[str, str]:
-    res = client.post("/api/v1/auth/teacher/local-session")
-    assert res.status_code == 200
-    token = res.json()["token"]
-    return {"Authorization": f"Bearer {token}"}
+    return teacher_headers(client)
 
 
 def _seed_two_questions(client: TestClient) -> list[dict[str, Any]]:

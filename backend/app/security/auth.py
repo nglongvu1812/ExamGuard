@@ -152,11 +152,6 @@ class StudentPrincipal:
     session_id: str
 
 
-def is_loopback_client(request: Request) -> bool:
-    host = request.client.host if request.client else ""
-    return host in {"127.0.0.1", "::1", "localhost", "testclient"}
-
-
 def require_teacher(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
@@ -172,6 +167,10 @@ def require_teacher(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Tài khoản học sinh không có quyền truy cập chức năng giáo viên.",
+        )
+    if payload.get("launch") != request.app.state.app_key_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Hãy mở bằng app ExamGuard."
         )
     teacher_id = payload.get("teacher_id")
     display_name = payload.get("display_name", "Giáo viên")

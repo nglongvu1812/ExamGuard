@@ -158,18 +158,18 @@ export function setStoredTeacherToken(token: string | null): void {
   }
 }
 
-export function isTeacherLoggedIn(): boolean {
-  return !!getStoredTeacherToken();
-}
+export const TEACHER_SIGNED_OUT = "eg-teacher-signed-out";
 
-export function teacherLogout(): void {
+/** The token is gone or refused: drop it and let AppKeyGate show "Hãy mở bằng app ExamGuard". */
+export function signalTeacherSignedOut(): void {
   setStoredTeacherToken(null);
+  window.dispatchEvent(new Event(TEACHER_SIGNED_OUT));
 }
 
 export async function ensureTeacherToken(): Promise<string> {
   const stored = getStoredTeacherToken();
   if (stored) return stored;
-  throw new Error("Phiên làm việc giáo viên chưa đăng nhập. Vui lòng nhập mã PIN.");
+  throw new Error("Hãy mở bằng app ExamGuard.");
 }
 
 /** An answer from the server that is not a success; a lost connection throws something else. */
@@ -198,11 +198,7 @@ async function fetchJson<T>(url: string, init?: RequestInit, authMode?: "teacher
 
   const response = await fetch(url, { ...init, headers });
   if (response.status === 401 && authMode === "teacher") {
-    cachedTeacherToken = null;
-    const retryToken = await ensureTeacherToken();
-    headers.set("Authorization", `Bearer ${retryToken}`);
-    const retry = await fetch(url, { ...init, headers });
-    if (retry.ok) return (await retry.json()) as T;
+    signalTeacherSignedOut();
   }
 
   if (!response.ok) {
@@ -219,35 +215,12 @@ async function fetchJson<T>(url: string, init?: RequestInit, authMode?: "teacher
 }
 
 export const authApi = {
-  async teacherLogin(pin: string): Promise<{ token: string; teacher_id: number; display_name: string }> {
-    const res = await fetch("/api/v1/auth/teacher/login", {
+  /** Trade this launch's app key (from the ExamGuard window's address) for a teacher token. */
+  appSession(appKey: string): Promise<{ token: string }> {
+    return fetchJson<{ token: string }>("/api/v1/auth/app-session", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pin }),
+      headers: { "X-ExamGuard-App-Key": appKey },
     });
-    if (!res.ok) {
-      let detail = "Đăng nhập giáo viên thất bại.";
-      try {
-        const data = (await res.json()) as { detail?: string };
-        if (data.detail) detail = data.detail;
-      } catch {
-        // ignore parse
-      }
-      throw new Error(detail);
-    }
-    const data = (await res.json()) as { token: string; teacher_id: number; display_name: string };
-    setStoredTeacherToken(data.token);
-    return data;
-  },
-  async changeTeacherPin(currentPin: string, newPin: string): Promise<{ status: string; message: string }> {
-    return fetchJson<{ status: string; message: string }>(
-      "/api/v1/auth/teacher/change-pin",
-      {
-        method: "POST",
-        body: JSON.stringify({ current_pin: currentPin, new_pin: newPin }),
-      },
-      "teacher"
-    );
   },
 };
 

@@ -32,7 +32,6 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     sqlite_busy_timeout_ms: int = 5000
     static_dir: Path | None = None
-    allow_lan_teacher_console: bool = False
 
     @property
     def db_path(self) -> Path:

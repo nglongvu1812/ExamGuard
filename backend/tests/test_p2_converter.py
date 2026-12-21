@@ -14,6 +14,8 @@ from docx import Document
 from docx.oxml import parse_xml
 from fastapi.testclient import TestClient
 
+from conftest import teacher_token
+
 
 def _make_minimal_png() -> bytes:
     """Create a valid 1x1 PNG image in memory (no external asset needed)."""
@@ -26,7 +28,7 @@ def _make_minimal_png() -> bytes:
 
 
 def _teacher_headers(client: TestClient) -> dict[str, str]:
-    token = client.post("/api/v1/auth/teacher/local-session").json()["token"]
+    token = teacher_token(client)
     return {"Authorization": f"Bearer {token}"}
 
 

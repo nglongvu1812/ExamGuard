@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import secrets
+import sqlite3
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -13,10 +15,12 @@ from typing import Any
 
 import httpx
 import pytest
+from app.api.auth import app_key_id
 from app.core.config import Settings
 from app.db.models import Attempt, Exam, Submission
 from app.main import create_app
-from app.security.auth import StudentPrincipal
+from app.security.auth import StudentPrincipal, load_or_create_server_secret, sign_token
+from app.services.roster_service import ensure_default_teacher
 from app.student_app import create_student_app
 from docx import Document
 from fastapi import FastAPI
@@ -39,13 +43,15 @@ class Room:
 
     def __init__(self, data_dir: Path) -> None:
         self.settings = Settings(data_dir=data_dir)
+        # One key for the room's life: the app restarts its server with the same launch key.
+        self.app_key = secrets.token_hex(32)
         self.students: list[StudentSession] = []
         self._open()
         self.headers = teacher_headers(self.client)
         self._create_running_exam()
 
     def _open(self) -> None:
-        self.app: FastAPI = create_app(self.settings)
+        self.app: FastAPI = create_app(self.settings, app_key=self.app_key)
         self.client = TestClient(self.app, base_url="http://127.0.0.1")
         self.client.__enter__()
         self.phone = phone_client(self.app)
@@ -153,9 +159,25 @@ def phone_client(app: FastAPI) -> TestClient:
     )
 
 
+def teacher_token(client: TestClient) -> str:
+    """A token as the ExamGuard window would get it for this launch (client must be started)."""
+    state = client.app.state  # type: ignore[attr-defined]
+    with state.session_factory() as db:
+        teacher = ensure_default_teacher(db)
+        claims = {"role": "teacher", "teacher_id": teacher.id, "display_name": teacher.display_name}
+    return sign_token({**claims, "launch": state.app_key_id}, state.server_secret)
+
+
+def launch_token(data_dir: Path, app_key: str) -> str:
+    """The token a server started with ``app_key`` on ``data_dir`` accepts (for out-of-process servers)."""
+    with sqlite3.connect(Settings(data_dir=data_dir).db_path) as conn:
+        teacher_id, name = conn.execute("SELECT id, display_name FROM teacher_profiles ORDER BY id").fetchone()
+    claims = {"role": "teacher", "teacher_id": teacher_id, "display_name": name, "launch": app_key_id(app_key)}
+    return sign_token(claims, load_or_create_server_secret(data_dir))
+
+
 def teacher_headers(client: TestClient) -> dict[str, str]:
-    token = client.post("/api/v1/auth/teacher/local-session").json()["token"]
-    return {"Authorization": f"Bearer {token}"}
+    return {"Authorization": f"Bearer {teacher_token(client)}"}
 
 
 def seed_questions(client: TestClient, headers: dict[str, str], n: int = 3) -> list[str]:

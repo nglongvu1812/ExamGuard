@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
+import secrets
 import signal
 import socket
 import sqlite3
@@ -155,6 +157,7 @@ def launch_server(
     port: int = 8000,
     open_browser: bool = True,
     host: str = "0.0.0.0",
+    app_key: str | None = None,
 ) -> None:
     paths = _ensure_backend_on_path()
     from app.core.config import Settings
@@ -179,10 +182,13 @@ def launch_server(
         (resolved_data / "server.port").write_text(str(chosen_port), encoding="ascii")
         allow_many_open_files()
         run_safe_migrations(settings)
-        _serve(create_app(settings), host, chosen_port, resolved_data, open_browser)
+        key = app_key or secrets.token_hex(32)
+        _serve(create_app(settings, app_key=key), host, chosen_port, resolved_data, open_browser, key)
 
 
-def _serve(app: FastAPI, host: str, chosen_port: int, data_dir: Path, open_browser: bool) -> None:
+def _serve(
+    app: FastAPI, host: str, chosen_port: int, data_dir: Path, open_browser: bool, app_key: str
+) -> None:
     config = uvicorn.Config(
         app,
         host=host,
@@ -204,7 +210,7 @@ def _serve(app: FastAPI, host: str, chosen_port: int, data_dir: Path, open_brows
         def _open_when_ready() -> None:
             for _ in range(40):
                 if server.started:
-                    webbrowser.open(f"http://127.0.0.1:{chosen_port}/")
+                    webbrowser.open(f"http://127.0.0.1:{chosen_port}/#app-key={app_key}")
                     return
                 time.sleep(0.15)
 
@@ -224,7 +230,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--port", type=int, default=int(os.getenv("EXAMGUARD_PORT", "8000")))
     parser.add_argument("--no-browser", action="store_true", help="Không tự mở trình duyệt")
     parser.add_argument("--version", action="store_true", help="Hiển thị phiên bản và thoát")
+    parser.add_argument("--app", action="store_true", help="Chạy dưới app ExamGuard: đọc khóa phiên từ stdin")
     return parser
+
+
+def read_app_key(stream: IO[str]) -> str | None:
+    """The app writes its launch key (64 hex characters) as the first stdin line."""
+    key = stream.readline().strip()
+    return key if re.fullmatch(r"[0-9a-f]{64}", key) else None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -234,12 +247,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ExamGuard {APP_RELEASE_VERSION}")
         return 0
 
+    app_key = None
+    if args.app:
+        app_key = read_app_key(sys.stdin)
+        if app_key is None:
+            print("[LỖI KHỞI ĐỘNG] Khóa phiên không hợp lệ.", file=sys.stderr)
+            return 2
     try:
         launch_server(
             data_dir=args.data_dir,
             port=args.port,
-            open_browser=not args.no_browser,
+            open_browser=not args.no_browser and not args.app,
             host=args.host,
+            app_key=app_key,
         )
     except PermissionError as exc:
         print(f"[LỖI QUYỀN GHI] {exc}", file=sys.stderr)
