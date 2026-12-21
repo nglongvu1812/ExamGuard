@@ -40,6 +40,7 @@ const student = (extra: Partial<Roster> = {}): Roster => ({
   open_incident_id: null,
   open_incident_summary: null,
   submitted_at: null,
+  join_flags: [],
   ...extra,
 });
 
@@ -69,6 +70,7 @@ function snapshot(
       suspected_count: 0,
       disconnected_count: 0,
       locked_count: 0,
+      review_count: 0,
       open_incidents_count: 0,
       time_up_unsubmitted_count: 0,
       extra_time_running_count: 0,
@@ -174,7 +176,12 @@ async function openRoom(status: string, snap: RoomMonitoringSnapshotDTO) {
   vi.spyOn(rosterApi, "listClasses").mockResolvedValue([]);
   vi.spyOn(questionApi, "listBank").mockResolvedValue([]);
   vi.spyOn(examApi, "getActiveExam").mockResolvedValue(null);
-  vi.spyOn(roomApi, "getRoomInvites").mockResolvedValue([]);
+  vi.spyOn(roomApi, "joinLink").mockResolvedValue({
+    room_code: "PHONG1",
+    url: "http://192.168.1.5:8000/join?room=PHONG1",
+    short_url: "http://192.168.1.5:8000",
+    qr_svg: "<svg></svg>",
+  });
   // A new object every time, as the real API returns
   vi.spyOn(roomApi, "listRooms").mockImplementation(async () => [
     {
@@ -434,5 +441,57 @@ describe("ResultsAuditPage", () => {
     fireEvent.click(screen.getByLabelText("Hiện buổi thi đã ẩn"));
     fireEvent.click(await screen.findByRole("button", { name: "Khôi phục" }));
     expect(restore).toHaveBeenCalledWith("ex");
+  });
+});
+
+describe("WaitingRoomPage vào phòng bằng tên", () => {
+  it("phòng chờ hiện QR, địa chỉ ngắn và mã phòng, không còn bảng mã mời", async () => {
+    await openRoom("WAITING", snapshot());
+    expect(screen.getByText("http://192.168.1.5:8000")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mã QR vào phòng PHONG1")).toBeInTheDocument();
+    expect(screen.queryByText(/mã tham gia/i)).toBeNull();
+    expect(screen.queryByText(/mã mời/i)).toBeNull();
+  });
+
+  it("em có dấu nằm trong mục Cần xem với câu giải thích", async () => {
+    const approve = vi.spyOn(roomApi, "approveAttempt").mockResolvedValue({ attempt_id: "att-2", state: "READY" });
+    const dismiss = vi.spyOn(roomApi, "dismissReview").mockResolvedValue({ attempt_id: "att-3", join_flags: [] });
+    await openRoom(
+      "WAITING",
+      snapshot(
+        {
+          roster: [
+            student({ student_id: "s2", full_name: "Em Hai", attempt_id: "att-2", attempt_state: "PENDING_APPROVAL", join_flags: ["SECOND_NAME"] }),
+            student({ student_id: "s3", full_name: "Em Ba", attempt_id: "att-3", attempt_state: "READY", join_flags: ["NAME_CONTESTED", "LATE_JOIN"] }),
+          ],
+        },
+        { review_count: 2 }
+      )
+    );
+    const review = screen.getByRole("region", { name: "Cần xem" });
+    expect(within(review).getByText("Máy này đã chọn một tên khác")).toBeInTheDocument();
+    expect(within(review).getByText("Có máy khác chọn tên này")).toBeInTheDocument();
+    expect(within(review).getByText("Vào khi đang thi")).toBeInTheDocument();
+    fireEvent.click(within(review).getByRole("button", { name: "Cho vào Em Hai" }));
+    fireEvent.click(within(review).getByRole("button", { name: "Đã xem Em Ba" }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(approve).toHaveBeenCalledWith("ex", "att-2");
+    expect(dismiss).toHaveBeenCalledWith("ex", "att-3");
+    expect(within(review).queryByRole("button", { name: "Cho vào Em Ba" })).toBeNull();
+  });
+
+  it("Cho cả lớp vào báo số em phải duyệt riêng", async () => {
+    vi.spyOn(roomApi, "approveAll").mockResolvedValue({ approved_count: 30, skipped_count: 2 });
+    await openRoom("WAITING", snapshot({ roster: [student({ attempt_state: "PENDING_APPROVAL" })] }));
+    fireEvent.click(screen.getByRole("button", { name: "Cho cả lớp vào" }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cho cả lớp vào" }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(screen.getByText("Đã cho 30 em vào. 2 em trong mục Cần xem cần duyệt riêng.")).toBeInTheDocument();
+  });
+
+  it("em đã được cho vào có nút Gỡ tên khỏi máy này", async () => {
+    await openRoom("RUNNING", snapshot());
+    expect(screen.getByRole("button", { name: "Gỡ tên khỏi máy này" })).toBeInTheDocument();
   });
 });

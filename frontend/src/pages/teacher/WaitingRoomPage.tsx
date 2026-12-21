@@ -32,7 +32,6 @@ import {
   type ApprovedQuestionDTO,
   type AttemptTimelineResponse,
   type ClassroomDTO,
-  type IssuedInviteResponse,
   type MonitoringPolicyDTO,
   type RoomMonitoringSnapshotDTO,
   type RoomSummaryDTO,
@@ -40,6 +39,7 @@ import {
 import { StatusBadge } from "../../components/StatusBadge";
 import { isClassTimeUp, RoomAlerts } from "./RoomAlerts";
 import { useConfirm } from "../../components/ConfirmDialog";
+import { RoomJoinPanel } from "./RoomJoinPanel";
 
 function formatClock(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -71,7 +71,6 @@ export function WaitingRoomPage() {
 
   // Live Monitoring T5/T6 State
   const [activeRoom, setActiveRoom] = useState<RoomSummaryDTO | null>(null);
-  const [invites, setInvites] = useState<IssuedInviteResponse[]>([]);
   const [snapshot, setSnapshot] = useState<RoomMonitoringSnapshotDTO | null>(null);
   const [wsLive, setWsLive] = useState(false);
   const [showPolicyEditor, setShowPolicyEditor] = useState(false);
@@ -164,17 +163,13 @@ export function WaitingRoomPage() {
     void loadBase();
   }, [loadBase]);
 
-  // Real-time WebSocket stream + 3s HTTP fallback polling + auto-load invites for WAITING rooms
+  // Real-time WebSocket stream + 3s HTTP fallback polling
   // Depend on the id and status only: activeRoom is a new object after every refresh, and depending on it
   // would refresh again at once, without end.
   const activeExamId = activeRoom?.exam_id;
   const activeStatus = activeRoom?.status;
   useEffect(() => {
     if (!activeExamId) return;
-
-    if (activeStatus === "WAITING") {
-      void roomApi.getRoomInvites(activeExamId).then(setInvites).catch(() => {});
-    }
 
     void loadMonitoringSnapshot(activeExamId);
     const pollTimer = setInterval(() => void loadMonitoringSnapshot(activeExamId), 3000);
@@ -269,9 +264,8 @@ export function WaitingRoomPage() {
         is_paused: res.exam.is_paused,
         question_count: res.exam.question_count,
       });
-      setInvites(res.invites);
       setNotice(
-        `Đã mở phòng chờ ${res.exam.room_code} (${res.exam.question_count} câu) và cấp ${res.invites.length} mã mời.`
+        `Đã mở phòng chờ ${res.exam.room_code} (${res.exam.question_count} câu). Học sinh quét mã QR rồi chạm tên mình.`
       );
       await loadMonitoringSnapshot(res.exam.exam_id);
     } catch (err) {
@@ -352,7 +346,6 @@ export function WaitingRoomPage() {
     try {
       await examApi.cancelExam(activeRoom.exam_id, "Giáo viên hủy phòng chờ cũ");
       setNotice(`Đã hủy thành công phòng chờ ${activeRoom.room_code}.`);
-      setInvites([]);
       setSnapshot(null);
       await loadBase();
     } catch (err) {
@@ -373,7 +366,6 @@ export function WaitingRoomPage() {
       setNotice(`Đã xóa phòng ${activeRoom.room_code}.`);
       setActiveRoom(null);
       setSnapshot(null);
-      setInvites([]);
       await loadBase();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể xóa phòng thi.");
@@ -406,12 +398,32 @@ export function WaitingRoomPage() {
     }
   };
 
+  const handleDismissReview = async (attemptId: string) => {
+    if (!activeRoom) return;
+    try {
+      await roomApi.dismissReview(activeRoom.exam_id, attemptId);
+      await loadMonitoringSnapshot(activeRoom.exam_id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không cập nhật được mục Cần xem.");
+    }
+  };
+
   const handleApproveAll = async () => {
     if (!activeRoom) return;
-    if (!(await askConfirm({ title: "Duyệt học sinh", confirmLabel: "Duyệt", message: "Xác nhận duyệt tất cả học sinh đang ở trạng thái chờ?" }))) return;
+    if (
+      !(await askConfirm({
+        title: "Cho cả lớp vào",
+        confirmLabel: "Cho cả lớp vào",
+        message: "Cho tất cả học sinh đang chờ vào phòng? Em trong mục Cần xem vẫn phải duyệt riêng.",
+      }))
+    )
+      return;
     try {
       const res = await roomApi.approveAll(activeRoom.exam_id);
-      setNotice(`Đã duyệt ${res.approved_count} học sinh vào phòng.`);
+      setNotice(
+        `Đã cho ${res.approved_count} em vào.` +
+          (res.skipped_count > 0 ? ` ${res.skipped_count} em trong mục Cần xem cần duyệt riêng.` : "")
+      );
       await loadMonitoringSnapshot(activeRoom.exam_id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Lỗi duyệt hàng loạt.");
@@ -720,43 +732,19 @@ export function WaitingRoomPage() {
             disabled={!selectedClassId || selectedQIds.length === 0}
             className="rounded-lg bg-[#1E3A5F] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#162C49] disabled:opacity-50"
           >
-            Mở phòng chờ & Cấp mã mời
+            Mở phòng chờ
           </button>
         </form>
       </section>
 
-      {invites.length > 0 && activeRoom?.status === "WAITING" ? (
-        <section className="rounded-xl border border-amber-200 bg-amber-50 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-amber-950">
-                Danh sách mã tham gia cho phòng {activeRoom.room_code}
-              </h2>
-              <p className="mt-0.5 text-xs text-amber-800">
-                Cung cấp mã cho từng học sinh để đăng nhập bài thi trên điện thoại.
-              </p>
-            </div>
-            <span className="font-mono-data rounded-full bg-amber-200/80 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-              {invites.length} học sinh
-            </span>
-          </div>
-          <div className="mt-3 grid gap-2 sm:grid-cols-3 md:grid-cols-4">
-            {invites.map((inv) => (
-              <div
-                key={inv.student_id}
-                className="flex items-center justify-between rounded border border-amber-200 bg-white px-3 py-2 text-xs"
-              >
-                <div>
-                  <p className="font-mono-data font-bold text-slate-900">{inv.roster_code}</p>
-                  <p className="text-slate-600">{inv.full_name}</p>
-                </div>
-                <span className="font-mono-data rounded bg-slate-100 px-2 py-1 text-sm font-bold text-[#1E3A5F]">
-                  {inv.invite_code}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
+      {activeRoom && (activeRoom.status === "WAITING" || activeRoom.status === "RUNNING") ? (
+        <RoomJoinPanel
+          examId={activeRoom.exam_id}
+          roomCode={activeRoom.room_code}
+          roster={rosterEntries}
+          onApprove={handleApprove}
+          onDismiss={handleDismissReview}
+        />
       ) : null}
 
       {activeRoom ? (
@@ -830,7 +818,7 @@ export function WaitingRoomPage() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F766E]"
               >
                 <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Duyệt tất cả chờ</span>
+                <span>Cho cả lớp vào</span>
               </button>
               {activeRoom.status === "WAITING" ? (
                 <>
@@ -1205,7 +1193,7 @@ export function WaitingRoomPage() {
                             className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
                           >
                             <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                            <span>Đổi máy</span>
+                            <span>Gỡ tên khỏi máy này</span>
                           </button>
                         ) : null}
                       </div>

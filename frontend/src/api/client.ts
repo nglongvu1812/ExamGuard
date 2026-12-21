@@ -75,17 +75,15 @@ export interface RoomSummaryDTO {
   question_count?: number;
 }
 
-export interface IssuedInviteResponse {
-  student_id: string;
-  roster_code: string;
-  full_name: string;
-  invite_code: string;
-  expires_at: string;
-}
-
 export interface CreateRoomResponse {
   room: RoomSummaryDTO;
-  invites: IssuedInviteResponse[];
+}
+
+export interface JoinLinkResponse {
+  room_code: string;
+  url: string;
+  short_url: string;
+  qr_svg: string;
 }
 
 export interface RoomRosterEntryDTO {
@@ -319,8 +317,15 @@ export const roomApi = {
   getRoomRoster(examId: string): Promise<RoomRosterEntryDTO[]> {
     return fetchJson<RoomRosterEntryDTO[]>(`/api/v1/rooms/${examId}/roster`, undefined, "teacher");
   },
-  getRoomInvites(examId: string): Promise<IssuedInviteResponse[]> {
-    return fetchJson<IssuedInviteResponse[]>(`/api/v1/rooms/${examId}/invites`, undefined, "teacher");
+  joinLink(examId: string): Promise<JoinLinkResponse> {
+    return fetchJson<JoinLinkResponse>(`/api/v1/rooms/${examId}/join-link`, undefined, "teacher");
+  },
+  dismissReview(examId: string, attemptId: string): Promise<{ attempt_id: string; join_flags: string[] }> {
+    return fetchJson<{ attempt_id: string; join_flags: string[] }>(
+      `/api/v1/rooms/${examId}/attempts/${attemptId}/dismiss-review`,
+      { method: "POST" },
+      "teacher"
+    );
   },
   approveAttempt(examId: string, attemptId: string): Promise<{ attempt_id: string; state: string }> {
     return fetchJson<{ attempt_id: string; state: string }>(
@@ -329,8 +334,8 @@ export const roomApi = {
       "teacher"
     );
   },
-  approveAll(examId: string): Promise<{ approved_count: number }> {
-    return fetchJson<{ approved_count: number }>(
+  approveAll(examId: string): Promise<{ approved_count: number; skipped_count: number }> {
+    return fetchJson<{ approved_count: number; skipped_count: number }>(
       `/api/v1/rooms/${examId}/approve-all`,
       { method: "POST" },
       "teacher"
@@ -505,7 +510,6 @@ export interface ExamDetailDTO {
 
 export interface CreateExamResponse {
   exam: ExamDetailDTO;
-  invites: IssuedInviteResponse[];
 }
 
 export interface StudentPaperOptionDTO {
@@ -779,6 +783,8 @@ export interface MonitoringRosterEntryDTO {
   open_incident_id: string | null;
   open_incident_summary: string | null;
   submitted_at: string | null;
+  /** NAME_CONTESTED | SECOND_NAME | LATE_JOIN: the join needs the teacher's look ("Cần xem"). */
+  join_flags: string[];
 }
 
 export interface IncidentDTO {
@@ -811,6 +817,7 @@ export interface RoomMonitoringSnapshotDTO {
     suspected_count: number;
     disconnected_count: number;
     locked_count: number;
+    review_count: number;
     open_incidents_count: number;
     time_up_unsubmitted_count: number;
     extra_time_running_count: number;
