@@ -16,8 +16,24 @@ build_server() {
   du -sh "$ROOT/build/server/examguard-server"
 }
 
+build_app() {
+  [ -x "$ROOT/build/server/examguard-server/examguard-server" ] || { echo "Run '$0 server' first" >&2; exit 1; }
+  export PATH="$HOME/.cargo/bin:$PATH"
+  command -v cargo >/dev/null || { echo "Rust is missing: install it from https://rustup.rs" >&2; exit 1; }
+  echo "=== Tauri shell ==="
+  (cd "$ROOT/desktop/tauri" && "$ROOT/frontend/node_modules/.bin/tauri" build --bundles app --target x86_64-apple-darwin)
+  local built="$ROOT/desktop/tauri/target/x86_64-apple-darwin/release/bundle/macos/ExamGuard.app"
+  rm -rf "$ROOT/build/ExamGuard.app"
+  cp -R "$built" "$ROOT/build/ExamGuard.app"
+  # The server goes in as-is (cp keeps PyInstaller's symlinks), then the bundle is signed ad hoc as a whole.
+  cp -R "$ROOT/build/server/examguard-server" "$ROOT/build/ExamGuard.app/Contents/Resources/examguard-server"
+  codesign --force --deep --sign - "$ROOT/build/ExamGuard.app"
+  du -sh "$ROOT/build/ExamGuard.app"
+}
+
 case "$STEP" in
   server) build_server ;;
-  all) build_server ;;
+  app) build_app ;;
+  all) build_server; build_app ;;
   *) echo "Usage: $0 [server|app|all]" >&2; exit 2 ;;
 esac

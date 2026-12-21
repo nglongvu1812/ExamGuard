@@ -26,4 +26,14 @@ run "ruff" "$BIN/ruff" check app tests
 run "mypy" "$BIN/mypy" --config-file pyproject.toml app
 run "pytest" "$BIN/python" -m pytest -q
 
+# The Tauri shell is only checked where Rust is installed.
+CARGO="${CARGO:-$HOME/.cargo/bin/cargo}"
+if [ -x "$CARGO" ]; then
+  cd "$ROOT/desktop/tauri"
+  run "cargo clippy" "$CARGO" clippy --all-targets -- -D warnings
+  run "cargo test" "$CARGO" test
+else
+  echo "=== cargo: skipped (Rust not installed) ==="
+fi
+
 echo "ALL CHECKS PASSED!"

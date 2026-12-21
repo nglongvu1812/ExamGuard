@@ -44,3 +44,7 @@ logs/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Tauri shell build output
+desktop/tauri/target/
+desktop/tauri/gen/

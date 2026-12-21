@@ -1,0 +1,312 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod paths;
+mod server;
+
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use server::{parse_event, server_command, RestartBudget, ServerEvent};
+use tauri::webview::DownloadEvent;
+use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+
+const READY_TIMEOUT: Duration = Duration::from_secs(30);
+const STOP_TIMEOUT: Duration = Duration::from_secs(10);
+
+#[derive(Default)]
+struct Shared {
+    busy: AtomicBool,
+    quitting: AtomicBool,
+    admin_port: Mutex<Option<u16>>,
+    /// Closing the server's stdin is how it is told to stop.
+    stdin: Mutex<Option<ChildStdin>>,
+    child: Mutex<Option<Child>>,
+    downloads: Mutex<HashMap<String, PathBuf>>,
+}
+
+fn new_app_key() -> std::io::Result<String> {
+    // shortcut: /dev/urandom is macOS/Linux only; use the Windows RNG with the Windows build
+    let mut bytes = [0u8; 32];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn fail(app: &AppHandle, shared: &Shared, message: &str, logs: Option<PathBuf>) {
+    shared.quitting.store(true, Ordering::SeqCst);
+    let app_for_exit = app.clone();
+    let dialog = app
+        .dialog()
+        .message(message)
+        .title("ExamGuard")
+        .kind(MessageDialogKind::Error);
+    let dialog = match logs {
+        Some(_) => dialog.buttons(MessageDialogButtons::OkCancelCustom(
+            "Mở thư mục nhật ký".into(),
+            "Đóng".into(),
+        )),
+        None => dialog.buttons(MessageDialogButtons::OkCustom("Đóng".into())),
+    };
+    dialog.show(move |open_logs| {
+        if let (true, Some(dir)) = (open_logs, logs) {
+            let _ = Command::new("open").arg(dir).spawn();
+        }
+        app_for_exit.exit(1);
+    });
+}
+
+fn stop_server(shared: &Shared) {
+    shared.stdin.lock().unwrap().take(); // EOF: the server shuts down cleanly
+    let Some(mut child) = shared.child.lock().unwrap().take() else {
+        return;
+    };
+    let give_up = Instant::now() + STOP_TIMEOUT;
+    while Instant::now() < give_up {
+        if !matches!(child.try_wait(), Ok(None)) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Start the server, show the teacher page when it is ready, restart it after a crash (3 times in 5 minutes).
+fn supervise(app: AppHandle, shared: Arc<Shared>, data_dir: PathBuf, key: String) {
+    let logs = data_dir.join("logs");
+    let resources = app.path().resource_dir().unwrap_or_default();
+    let mut budget = RestartBudget::new(3, Duration::from_secs(300));
+    let mut first_start = true;
+    loop {
+        if !first_start && !budget.allow(Instant::now()) {
+            let text = "Máy chủ ExamGuard dừng 3 lần trong 5 phút nên app không tự chạy lại nữa. \
+                        Đáp án đã lưu vẫn còn trong thư mục dữ liệu.";
+            return fail(&app, &shared, text, Some(logs));
+        }
+        first_start = false;
+        let _ = std::fs::create_dir_all(&logs);
+        let stderr = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(logs.join("server-stderr.log"));
+        let mut cmd = server_command(&resources);
+        cmd.arg("--app")
+            .arg("--data-dir")
+            .arg(&data_dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(stderr.map(Stdio::from).unwrap_or_else(|_| Stdio::null()));
+        let mut child = match cmd.spawn() {
+            Ok(child) => child,
+            Err(_) => {
+                return fail(
+                    &app,
+                    &shared,
+                    "ExamGuard chưa khởi động được máy chủ.",
+                    Some(logs),
+                )
+            }
+        };
+        let mut stdin = child.stdin.take().expect("piped stdin");
+        if writeln!(stdin, "{key}")
+            .and_then(|_| stdin.flush())
+            .is_err()
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            continue;
+        }
+        let stdout = child.stdout.take().expect("piped stdout");
+        *shared.stdin.lock().unwrap() = Some(stdin);
+        *shared.child.lock().unwrap() = Some(child);
+
+        let (tx, rx) = mpsc::channel::<Option<ServerEvent>>();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if let Some(event) = parse_event(&line) {
+                    let _ = tx.send(Some(event));
+                }
+            }
+            let _ = tx.send(None);
+        });
+
+        let mut deadline = Instant::now() + READY_TIMEOUT;
+        let mut told_about_port = false;
+        let mut ready = false;
+        while !ready {
+            match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(Some(ServerEvent::Ready { admin_port, .. })) => {
+                    *shared.admin_port.lock().unwrap() = Some(admin_port);
+                    let url = format!("http://127.0.0.1:{admin_port}/#app-key={key}");
+                    if let (Some(window), Ok(url)) =
+                        (app.get_webview_window("main"), Url::parse(&url))
+                    {
+                        let _ = window.navigate(url);
+                    }
+                    ready = true;
+                }
+                Ok(Some(ServerEvent::WaitingForPort(port))) => {
+                    deadline = Instant::now() + READY_TIMEOUT; // waiting for the port is not a failed start
+                    if !told_about_port {
+                        told_about_port = true;
+                        let text = format!(
+                            "Cổng {port} đang bị chương trình khác dùng. Học sinh đang làm bài cần đúng cổng \
+                             này nên ExamGuard sẽ chờ. Hãy tắt chương trình đó."
+                        );
+                        app.dialog()
+                            .message(text)
+                            .title("ExamGuard")
+                            .kind(MessageDialogKind::Warning)
+                            .buttons(MessageDialogButtons::OkCustom("Đã hiểu".into()))
+                            .show(|_| {});
+                    }
+                }
+                Ok(Some(ServerEvent::Busy(busy))) => shared.busy.store(busy, Ordering::SeqCst),
+                Ok(None) | Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    stop_server(&shared);
+                    return fail(
+                        &app,
+                        &shared,
+                        "ExamGuard chưa khởi động được sau 30 giây.",
+                        Some(logs),
+                    );
+                }
+            }
+        }
+        if ready {
+            for event in rx.iter() {
+                match event {
+                    Some(ServerEvent::Busy(busy)) => shared.busy.store(busy, Ordering::SeqCst),
+                    Some(_) => {}
+                    None => break,
+                }
+            }
+        }
+        // stdout closed: the server stopped (or is stopping).
+        if let Some(mut child) = shared.child.lock().unwrap().take() {
+            let _ = child.wait();
+        }
+        shared.stdin.lock().unwrap().take();
+        if shared.quitting.load(Ordering::SeqCst) {
+            return;
+        }
+    }
+}
+
+fn ask_before_closing(app: &AppHandle, shared: &Arc<Shared>) {
+    let app_for_exit = app.clone();
+    let shared = shared.clone();
+    app.dialog()
+        .message("Học sinh sẽ mất kết nối tới khi thầy/cô mở lại ExamGuard. Đáp án đã lưu vẫn còn nguyên.")
+        .title("Đang có buổi thi")
+        .kind(MessageDialogKind::Warning)
+        // The first button is the default one, so "Ở lại" comes first.
+        .buttons(MessageDialogButtons::OkCancelCustom("Ở lại".into(), "Đóng ExamGuard".into()))
+        .show(move |stay| {
+            if !stay {
+                shared.quitting.store(true, Ordering::SeqCst);
+                app_for_exit.exit(0);
+            }
+        });
+}
+
+fn main() {
+    let shared = Arc::new(Shared::default());
+    let on_window = shared.clone();
+    let on_run = shared.clone();
+
+    let app = tauri::Builder::default()
+        // Opening ExamGuard again brings this window forward instead of a second server.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .setup(move |app| {
+            let nav = shared.clone();
+            let dl = shared.clone();
+            let dl_done = shared.clone();
+            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                .title("ExamGuard")
+                .inner_size(1280.0, 820.0)
+                .min_inner_size(900.0, 600.0)
+                .on_navigation(move |url| {
+                    // Only our own loading page and this launch's teacher page; nothing from outside.
+                    let admin = *nav.admin_port.lock().unwrap();
+                    url.scheme() == "tauri"
+                        || (url.scheme() == "http"
+                            && url.host_str() == Some("127.0.0.1")
+                            && admin.is_some()
+                            && url.port() == admin)
+                })
+                .on_download(move |_webview, event| {
+                    match event {
+                        // wry already picks ~/Downloads/<name>, adding " (1)", " (2)"... when taken.
+                        DownloadEvent::Requested { url, destination } => {
+                            dl.downloads.lock().unwrap().insert(url.to_string(), destination.clone());
+                        }
+                        DownloadEvent::Finished { url, success, .. } => {
+                            let saved = dl_done.downloads.lock().unwrap().remove(url.as_str());
+                            if let (true, Some(path)) = (success, saved) {
+                                let _ = Command::new("open").arg("-R").arg(path).spawn();
+                            }
+                        }
+                        _ => {}
+                    }
+                    true
+                })
+                .build()?;
+
+            let handle = app.handle().clone();
+            let exe = std::env::current_exe().unwrap_or_default();
+            match paths::data_dir_for(&exe) {
+                Ok(data_dir) => {
+                    let key = new_app_key()?;
+                    let shared = shared.clone();
+                    std::thread::spawn(move || supervise(handle, shared, data_dir, key));
+                }
+                Err(_) => fail(
+                    &handle,
+                    &shared,
+                    "ExamGuard đang chạy từ một thư mục không ghi được. Hãy kéo ExamGuard.app sang thư mục \
+                     khác, ví dụ Tài liệu, rồi mở lại.",
+                    None,
+                ),
+            }
+            Ok(())
+        })
+        .on_window_event(move |window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if on_window.busy.load(Ordering::SeqCst) && !on_window.quitting.load(Ordering::SeqCst) {
+                    api.prevent_close();
+                    ask_before_closing(window.app_handle(), &on_window);
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("ExamGuard could not start");
+
+    app.run(move |handle, event| match event {
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } if on_run.busy.load(Ordering::SeqCst) && !on_run.quitting.load(Ordering::SeqCst) => {
+            api.prevent_exit();
+            ask_before_closing(handle, &on_run);
+        }
+        RunEvent::Exit => {
+            on_run.quitting.store(true, Ordering::SeqCst);
+            stop_server(&on_run);
+        }
+        _ => {}
+    });
+}
