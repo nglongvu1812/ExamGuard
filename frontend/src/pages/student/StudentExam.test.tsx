@@ -317,11 +317,11 @@ describe("màn hình làm bài", () => {
     expect(opened).toHaveBeenCalledTimes(1);
   });
 
-  it("thiết bị bị đặt lại thì về màn hình nhập mã", async () => {
+  it("thiết bị bị đặt lại thì về màn hình chọn tên", async () => {
     await openExam();
     vi.mocked(roomApi.getMyAttempt).mockRejectedValue(new ApiError("Phiên đã bị đặt lại.", 401, null));
     await pass(4000);
-    expect(screen.getByLabelText("Mã phòng thi")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mã phòng")).toBeInTheDocument();
     expect(window.sessionStorage.getItem("eg_student_token")).toBeNull();
   });
 

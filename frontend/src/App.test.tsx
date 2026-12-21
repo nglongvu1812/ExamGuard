@@ -81,46 +81,6 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     expect(screen.getByText("Nhập Excel / CSV")).toBeInTheDocument();
   });
 
-  it("allows student to join and displays pending approval state on /join", async () => {
-    vi.spyOn(roomApi, "joinRoom").mockResolvedValue({
-      attempt_token: "tok-1",
-      attempt: {
-        attempt_id: "att-1",
-        exam_id: "ex-1",
-        room_code: "AB12CD",
-        exam_title: "Kiểm tra 15 phút",
-        exam_status: "WAITING",
-        student_id: "s1",
-        student_name: "Nguyễn Văn An",
-        roster_code: "HS001",
-        state: "PENDING_APPROVAL",
-      },
-    });
-    vi.spyOn(roomApi, "getMyAttempt").mockResolvedValue({
-      attempt_id: "att-1",
-      exam_id: "ex-1",
-      room_code: "AB12CD",
-      exam_title: "Kiểm tra 15 phút",
-      exam_status: "WAITING",
-      student_id: "s1",
-      student_name: "Nguyễn Văn An",
-      roster_code: "HS001",
-      state: "PENDING_APPROVAL",
-    });
-
-    render(
-      <StudentApp />
-    );
-
-    fireEvent.change(await screen.findByLabelText("Mã phòng thi"), { target: { value: "AB12CD" } });
-    fireEvent.change(screen.getByLabelText("Mã học sinh"), { target: { value: "HS001" } });
-    fireEvent.change(screen.getByLabelText("Mã tham gia cá nhân"), { target: { value: "XYZ999" } });
-    fireEvent.click(screen.getByRole("button", { name: "Gửi yêu cầu vào phòng" }));
-
-    expect(await screen.findByText("Đang chờ giáo viên xác nhận vào phòng")).toBeInTheDocument();
-    expect(screen.getByText("Nguyễn Văn An")).toBeInTheDocument();
-  });
-
   it("renders question bank & converter page with approved KaTeX item", async () => {
     vi.spyOn(questionApi, "listBank").mockResolvedValue([
       {

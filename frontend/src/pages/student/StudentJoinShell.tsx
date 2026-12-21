@@ -6,10 +6,12 @@ import {
   studentExamApi,
   type AttemptStatusResponse,
   type HealthResponse,
+  type JoinRoomResponse,
 } from "../../api/client";
 import { createAnswerQueue, type AnswerQueue } from "../../lib/answerQueue";
 import { readItem, readSessionItem, writeItem, writeSessionItem } from "../../lib/safeStorage";
 import { StatusBadge } from "../../components/StatusBadge";
+import { forgetLastJoin, JoinByName } from "./JoinByName";
 import { StudentExamPage } from "./StudentExamPage";
 import { StudentResultPage } from "./StudentResultPage";
 import { UnsentNotice } from "./UnsentNotice";
@@ -36,12 +38,14 @@ function getOrCreateBrowserKey(): string {
   return generated;
 }
 
+function roomFromAddress(): string | null {
+  const room = new URLSearchParams(window.location.search).get("room");
+  return room ? room.trim().toUpperCase() : null;
+}
+
 export function StudentJoinShell({ health, healthError }: StudentJoinShellProps) {
-  const [roomCode, setRoomCode] = useState("");
-  const [studentCode, setStudentCode] = useState("");
-  const [inviteSecret, setInviteSecret] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [initialRoom, setInitialRoom] = useState<string | null>(roomFromAddress);
 
   const [studentToken, setStudentToken] = useState<string | null>(() => readSessionItem(TOKEN_KEY));
   const [attempt, setAttempt] = useState<AttemptStatusResponse | null>(null);
@@ -87,7 +91,7 @@ export function StudentJoinShell({ health, healthError }: StudentJoinShellProps)
         }
       } catch (err) {
         // Only the server can end a session. A dropped connection must not send the student back to
-        // the join form, where they would need a new invite code.
+        // the name list and make it pick its name again.
         const ended = err instanceof ApiError && [401, 403, 404].includes(err.status);
         if (!cancelled && ended) {
           setError(err.message);
@@ -105,30 +109,27 @@ export function StudentJoinShell({ health, healthError }: StudentJoinShellProps)
     };
   }, [studentToken]);
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!roomCode.trim() || !studentCode.trim() || !inviteSecret.trim()) {
-      setError("Vui lòng nhập đầy đủ mã phòng, mã học sinh và mã tham gia cá nhân.");
+  const handleJoined = (res: JoinRoomResponse) => {
+    setError(null);
+    writeSessionItem(TOKEN_KEY, res.attempt_token);
+    setStudentToken(res.attempt_token);
+    setAttempt(res.attempt);
+  };
+
+  const handleRelease = async () => {
+    if (!studentToken || !attempt) return;
+    try {
+      await roomApi.releaseName(studentToken, attempt.attempt_id);
+    } catch (err) {
+      // Already let in by the teacher: say so and stay on this screen.
+      setError(err instanceof Error ? err.message : "Không trả lại được tên.");
       return;
     }
-    try {
-      setSubmitting(true);
-      setError(null);
-      const browserKey = getOrCreateBrowserKey();
-      const res = await roomApi.joinRoom(
-        roomCode.trim(),
-        studentCode.trim(),
-        inviteSecret.trim(),
-        browserKey
-      );
-      writeSessionItem(TOKEN_KEY, res.attempt_token);
-      setStudentToken(res.attempt_token);
-      setAttempt(res.attempt);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể vào phòng thi.");
-    } finally {
-      setSubmitting(false);
-    }
+    forgetLastJoin();
+    setInitialRoom(attempt.room_code);
+    writeSessionItem(TOKEN_KEY, null);
+    setStudentToken(null);
+    setAttempt(null);
   };
 
   const refreshNow = useCallback(async () => {
@@ -239,11 +240,23 @@ export function StudentJoinShell({ health, healthError }: StudentJoinShellProps)
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 space-y-2">
                 <div className="flex items-center gap-2 font-semibold">
                   <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Đang chờ giáo viên xác nhận vào phòng</span>
+                  <span>Chờ thầy/cô cho vào lớp</span>
                 </div>
                 <p className="text-xs leading-relaxed">
-                  Màn hình tự động cập nhật khi giáo viên bấm duyệt. Không tắt trình duyệt.
+                  Màn hình tự cập nhật khi thầy/cô cho em vào. Không tắt trình duyệt.
                 </p>
+                {error ? (
+                  <p role="alert" className="text-xs font-semibold text-red-800">
+                    {error}
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => void handleRelease()}
+                  className="min-h-[44px] w-full text-sm font-medium text-amber-900 underline"
+                >
+                  Em chọn nhầm tên
+                </button>
               </div>
             ) : (
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 space-y-2">
@@ -264,75 +277,18 @@ export function StudentJoinShell({ health, healthError }: StudentJoinShellProps)
             Đang nối lại với máy thầy cô. Em đợi một chút, đừng đóng trang.
           </div>
         ) : (
-          <div className="rounded-xl border border-slate-200 bg-white p-5">
-            <h1 className="text-xl font-bold text-slate-900">Vào phòng kiểm tra</h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-              Nhập mã phòng và thông tin do giáo viên cung cấp. Đảm bảo điện thoại đang kết nối đúng Wi-Fi phòng thi.
-            </p>
-
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-              <div>
-                <label htmlFor="room-code" className="block text-sm font-medium text-slate-800">
-                  Mã phòng thi
-                </label>
-                <input
-                  id="room-code"
-                  type="text"
-                  autoComplete="off"
-                  placeholder="Ví dụ: AB12CD"
-                  value={roomCode}
-                  onChange={(e) => setRoomCode(e.target.value)}
-                  className="font-mono-data mt-1.5 min-h-[48px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base uppercase text-slate-900"
-                />
+          <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+            {error ? (
+              <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                {error}
               </div>
-
-              <div>
-                <label htmlFor="student-code" className="block text-sm font-medium text-slate-800">
-                  Mã học sinh
-                </label>
-                <input
-                  id="student-code"
-                  type="text"
-                  autoComplete="off"
-                  placeholder="Ví dụ: HS001"
-                  value={studentCode}
-                  onChange={(e) => setStudentCode(e.target.value)}
-                  className="font-mono-data mt-1.5 min-h-[48px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base uppercase text-slate-900"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="invite-secret" className="block text-sm font-medium text-slate-800">
-                  Mã tham gia cá nhân
-                </label>
-                <input
-                  id="invite-secret"
-                  type="text"
-                  autoComplete="off"
-                  placeholder="Mã 6 ký tự từ giáo viên"
-                  value={inviteSecret}
-                  onChange={(e) => setInviteSecret(e.target.value)}
-                  className="font-mono-data mt-1.5 min-h-[48px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-base uppercase text-slate-900"
-                />
-              </div>
-
-              {error ? (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-                >
-                  {error}
-                </div>
-              ) : null}
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="min-h-[48px] w-full rounded-lg bg-[#1E3A5F] px-4 py-3 text-base font-semibold text-white hover:bg-[#162C49] disabled:opacity-60"
-              >
-                {submitting ? "Đang xác thực..." : "Gửi yêu cầu vào phòng"}
-              </button>
-            </form>
+            ) : null}
+            <JoinByName
+              key={initialRoom ?? ""}
+              initialRoom={initialRoom}
+              browserKey={getOrCreateBrowserKey}
+              onJoined={handleJoined}
+            />
           </div>
         )}
 
@@ -355,7 +311,7 @@ function QueueFooter({ queue, onLeave }: { queue: AnswerQueue; onLeave: () => vo
           onClick={onLeave}
           className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700"
         >
-          Thoát về màn hình nhập mã
+          Thoát về màn hình chọn tên
         </button>
       ) : null}
     </>

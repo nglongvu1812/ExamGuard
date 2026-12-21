@@ -124,6 +124,21 @@ export interface AttemptStatusResponse {
   incident_reason?: string | null;
 }
 
+export interface RoomNameDTO {
+  student_id: string;
+  full_name: string;
+  roster_code: string | null;
+  taken: boolean;
+}
+
+export interface RoomNamesResponse {
+  room_code: string;
+  exam_title: string;
+  class_name: string;
+  exam_status: string;
+  names: RoomNameDTO[];
+}
+
 export interface JoinRoomResponse {
   attempt_token: string;
   attempt: AttemptStatusResponse;
@@ -328,16 +343,22 @@ export const roomApi = {
       "teacher"
     );
   },
-  joinRoom(
-    roomCode: string,
-    roster_code: string,
-    invite_code: string,
-    browser_key: string
-  ): Promise<JoinRoomResponse> {
+  names(roomCode: string): Promise<RoomNamesResponse> {
+    return fetchJson<RoomNamesResponse>(`/api/v1/room/${encodeURIComponent(roomCode)}/names`);
+  },
+  join(roomCode: string, student_id: string, browser_key: string): Promise<JoinRoomResponse> {
     return fetchJson<JoinRoomResponse>(`/api/v1/room/${encodeURIComponent(roomCode)}/join`, {
       method: "POST",
-      body: JSON.stringify({ roster_code, invite_code, browser_key }),
+      body: JSON.stringify({ student_id, browser_key }),
     });
+  },
+  releaseName(studentToken: string, attemptId: string): Promise<{ status: string }> {
+    return fetchJson<{ status: string }>(
+      `/api/v1/attempts/${attemptId}/release`,
+      { method: "POST" },
+      "student",
+      studentToken
+    );
   },
   getMyAttempt(studentToken: string): Promise<AttemptStatusResponse> {
     return fetchJson<AttemptStatusResponse>("/api/v1/attempts/me", undefined, "student", studentToken);
