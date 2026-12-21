@@ -7,6 +7,7 @@ const FLAG_TEXT: Record<string, string> = {
   NAME_CONTESTED: "Có máy khác chọn tên này",
   SECOND_NAME: "Máy này đã chọn một tên khác",
   LATE_JOIN: "Vào khi đang thi",
+  REBOUND: "Máy mới nhận lại tên này, chờ thầy/cô cho vào",
 };
 
 interface RoomJoinPanelProps {
@@ -77,7 +78,8 @@ export function RoomJoinPanel({ examId, roomCode, roster, onApprove, onDismiss }
                   </ul>
                 </div>
                 <div className="flex gap-1.5">
-                  {e.attempt_state === "PENDING_APPROVAL" ? (
+                  {/* A phone that took a removed name holds the student's answers: only "Cho vào" lets it in. */}
+                  {e.attempt_state === "PENDING_APPROVAL" || e.join_flags.includes("REBOUND") ? (
                     <button
                       type="button"
                       aria-label={`Cho vào ${e.full_name}`}
@@ -87,14 +89,16 @@ export function RoomJoinPanel({ examId, roomCode, roster, onApprove, onDismiss }
                       Cho vào
                     </button>
                   ) : null}
-                  <button
-                    type="button"
-                    aria-label={`Đã xem ${e.full_name}`}
-                    onClick={() => void onDismiss(e.attempt_id!)}
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700"
-                  >
-                    Đã xem
-                  </button>
+                  {e.join_flags.includes("REBOUND") ? null : (
+                    <button
+                      type="button"
+                      aria-label={`Đã xem ${e.full_name}`}
+                      onClick={() => void onDismiss(e.attempt_id!)}
+                      className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700"
+                    >
+                      Đã xem
+                    </button>
+                  )}
                 </div>
               </li>
             ))}

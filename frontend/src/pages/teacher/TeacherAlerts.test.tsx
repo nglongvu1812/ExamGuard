@@ -480,6 +480,27 @@ describe("WaitingRoomPage vào phòng bằng tên", () => {
     expect(within(review).queryByRole("button", { name: "Cho vào Em Ba" })).toBeNull();
   });
 
+  it("máy mới nhận lại tên đang làm bài chỉ có nút Cho vào", async () => {
+    const approve = vi.spyOn(roomApi, "approveAttempt").mockResolvedValue({ attempt_id: "att-4", state: "ACTIVE" });
+    await openRoom(
+      "RUNNING",
+      snapshot(
+        {
+          roster: [
+            student({ student_id: "s4", full_name: "Em Bốn", attempt_id: "att-4", attempt_state: "ACTIVE", join_flags: ["REBOUND"] }),
+          ],
+        },
+        { review_count: 1 }
+      )
+    );
+    const review = screen.getByRole("region", { name: "Cần xem" });
+    expect(within(review).getByText("Máy mới nhận lại tên này, chờ thầy/cô cho vào")).toBeInTheDocument();
+    expect(within(review).queryByRole("button", { name: "Đã xem Em Bốn" })).toBeNull();
+    fireEvent.click(within(review).getByRole("button", { name: "Cho vào Em Bốn" }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(approve).toHaveBeenCalledWith("ex", "att-4");
+  });
+
   it("Cho cả lớp vào báo số em phải duyệt riêng", async () => {
     vi.spyOn(roomApi, "approveAll").mockResolvedValue({ approved_count: 30, skipped_count: 2 });
     await openRoom("WAITING", snapshot({ roster: [student({ attempt_state: "PENDING_APPROVAL" })] }));

@@ -7,10 +7,12 @@ import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from alembic import command
 from app.core.config import Settings
 from app.db.migrate import alembic_config, upgrade_to_head
 from app.db.models import Attempt, AuditEvent, DeviceBinding, Exam, StudentInvite
+from fastapi import WebSocketDisconnect
 from httpx import Response
 from sqlalchemy import func, select
 
@@ -408,3 +410,73 @@ def test_snapshot_has_join_flags(room: Room) -> None:
     flags = {e["student_id"]: e["join_flags"] for e in snap["roster"]}
     assert flags == {an: [], binh: ["SECOND_NAME"]}
     assert snap["summary"]["review_count"] == 1
+
+
+# --- Final review #1: a phone that picks up a removed name waits for the teacher ----------------------
+
+
+def _rebind_after_reset(room: Room) -> tuple[str, dict[str, str], Response]:
+    """The teacher removes student 0's phone; a new phone taps the name. Returns (attempt_id, headers, join)."""
+    s = room.students[0]
+    assert room.save(s).status_code == 200
+    reset_device(room, room.exam_id, s.attempt_id)
+    res = join(room, running_room_code(room), s.principal.student_id, "new-phone-0001")
+    assert res.status_code == 200
+    return s.attempt_id, {"Authorization": f"Bearer {res.json()['attempt_token']}"}, res
+
+
+def test_rebound_phone_waits_for_teacher(room: Room) -> None:
+    att_id, headers, res = _rebind_after_reset(room)
+    before = room.students[0]
+    assert res.json()["attempt"]["state"] == "PENDING_APPROVAL"
+    with room.db() as db:
+        att = db.get(Attempt, att_id)
+        assert att.state not in {"PENDING_APPROVAL"} and att.join_flags == ["REBOUND"]
+    assert room.phone.get("/api/v1/attempts/me", headers=headers).json()["state"] == "PENDING_APPROVAL"
+    assert room.phone.get("/api/v1/attempts/me/paper", headers=headers).status_code == 403
+    q = before.questions[0]
+    save = room.phone.post(
+        f"/api/v1/attempts/{att_id}/answers",
+        json={
+            "question_version_id": q["question_version_id"],
+            "selected_option_ids": [q["options"][1]["option_id"]],
+            "idempotency_key": "rebound-save-1",
+        },
+        headers=headers,
+    )
+    assert save.status_code == 403
+    token = headers["Authorization"].removeprefix("Bearer ")
+    with pytest.raises(WebSocketDisconnect), room.phone.websocket_connect(
+        f"ws://127.0.0.1/ws/v1/room/{room.exam_id}?token={token}"
+    ):
+        pass
+
+
+def test_teacher_lets_rebound_phone_in(room: Room) -> None:
+    att_id, headers, _ = _rebind_after_reset(room)
+    with room.db() as db:
+        state_before = db.get(Attempt, att_id).state
+    assert room.teacher("POST", f"/rooms/{room.exam_id}/attempts/{att_id}/approve").status_code == 200
+    with room.db() as db:
+        att = db.get(Attempt, att_id)
+        assert att.state == state_before and att.join_flags == []
+        actions = db.execute(select(AuditEvent.action).where(AuditEvent.target_id == att_id)).scalars().all()
+    assert "APPROVE_REBOUND_DEVICE" in actions
+    assert room.phone.get("/api/v1/attempts/me", headers=headers).json()["state"] == state_before
+    assert room.phone.get("/api/v1/attempts/me/paper", headers=headers).status_code == 200
+
+
+def test_rebound_phone_may_hand_name_back(room: Room) -> None:
+    att_id, _, res = _rebind_after_reset(room)
+    assert release(room, res).status_code == 200
+    with room.db() as db:
+        assert db.get(Attempt, att_id).join_flags == ["REBOUND"]
+    assert active_bindings(room, att_id) == 0
+
+
+def test_reset_before_approval_adds_no_rebound(room: Room) -> None:
+    exam_id, code, (an,) = open_waiting(room, ["Lê An"])
+    att_id = join(room, code, an, "phone-an-0001").json()["attempt"]["attempt_id"]
+    reset_device(room, exam_id, att_id)
+    assert join(room, code, an, "phone-an-0002").status_code == 200
+    assert attempt_of(room, exam_id, an).join_flags == []

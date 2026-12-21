@@ -111,7 +111,7 @@ def get_student_paper_payload(db: Session, *, student: StudentPrincipal) -> dict
         attempt_id=student.attempt_id,
         student=student,
     )
-    if attempt.state == "PENDING_APPROVAL":
+    if attempt.awaiting_teacher:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Giáo viên chưa duyệt học sinh vào phòng thi.",
@@ -245,7 +245,7 @@ def _late_ack(late: LateAnswer, attempt: Attempt, *, duplicate: bool) -> AnswerA
 
 
 def _refuse_if_locked(attempt: Attempt) -> None:
-    if attempt.state == "PENDING_APPROVAL":
+    if attempt.awaiting_teacher:
         raise student_error(403, "NOT_APPROVED", "Giáo viên chưa duyệt em vào phòng thi.")
     if attempt.state == "LOCKED_PENDING_REVIEW":
         raise student_error(403, "ATTEMPT_LOCKED", "Bài thi đang tạm khóa chờ giáo viên xác minh.")

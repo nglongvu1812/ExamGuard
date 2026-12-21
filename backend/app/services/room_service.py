@@ -206,6 +206,7 @@ class JoinRoomResult:
 JOIN_FLAG_NAME_CONTESTED = "NAME_CONTESTED"
 JOIN_FLAG_SECOND_NAME = "SECOND_NAME"
 JOIN_FLAG_LATE_JOIN = "LATE_JOIN"
+JOIN_FLAG_REBOUND = "REBOUND"
 NAME_CONTESTED = "Tên này đã có máy khác chọn. Hãy báo thầy/cô để được kiểm tra."
 NOT_IN_CLASS = "Học sinh không thuộc danh sách lớp của phòng thi này."
 
@@ -323,6 +324,9 @@ def _join_locked(
             db.commit()
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=NAME_CONTESTED)
         # Nobody holds the name any more (handed back, or removed by the teacher): this phone takes it.
+        # Past approval it holds the student's answers, so the teacher lets this phone in again.
+        if attempt.state != "PENDING_APPROVAL":
+            add_join_flag(db, attempt, JOIN_FLAG_REBOUND)
         attempt.session_id = str(uuid.uuid4())
         attempt.last_seen = now
         action = "DEVICE_REBOUND"
@@ -404,7 +408,7 @@ def release_attempt_name(db: Session, *, attempt_id: str, student_id: str, sessi
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Thiết bị này đã bị giáo viên đặt lại hoặc thay thế.",
             )
-        if attempt.state != "PENDING_APPROVAL":
+        if not attempt.awaiting_teacher:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=RELEASE_AFTER_APPROVAL)
         _revoke_device(attempt, db, datetime.now(UTC))
         record_audit_event(
@@ -460,6 +464,19 @@ def approve_attempt(db: Session, *, exam_id: str, attempt_id: str, teacher_id: i
                 details={"exam_id": exam_id, "student_id": attempt.student_id, "flags": attempt.join_flags},
             )
             # Letting a flagged student in one by one is the teacher's answer to the flag.
+            attempt.join_flags = []
+            db.commit()
+            db.refresh(attempt)
+        elif JOIN_FLAG_REBOUND in attempt.join_flags:
+            record_audit_event(
+                db,
+                actor_type="teacher",
+                actor_id=str(teacher_id),
+                action="APPROVE_REBOUND_DEVICE",
+                target_type="attempt",
+                target_id=attempt.id,
+                details={"exam_id": exam_id, "student_id": attempt.student_id, "flags": attempt.join_flags},
+            )
             attempt.join_flags = []
             db.commit()
             db.refresh(attempt)

@@ -242,7 +242,7 @@ async def room_websocket(websocket: WebSocket, exam_id: str) -> None:
                 or att.exam_id != exam_id
                 or att.student_id != student_id
                 or att.session_id != session_id
-                or att.state == "PENDING_APPROVAL"
+                or att.awaiting_teacher
             ):
                 raise WebSocketException(
                     code=status.WS_1008_POLICY_VIOLATION,

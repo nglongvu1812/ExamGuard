@@ -33,9 +33,9 @@ Tài liệu tóm tắt quy trình tổ chức kiểm tra 1 lớp trên Windows P
 - Chọn **Mở phòng chờ**:
   - Màn hình hiện **mã QR**, **địa chỉ ngắn** và **mã phòng**. Học sinh quét QR, chạm tên mình, bấm **Đúng, vào phòng**. Không cần phát mã riêng cho từng em.
   - Học sinh mở bằng địa chỉ ngắn thì gõ mã phòng 6 ký tự trước.
-  - Mục **Cần xem** liệt kê em cần thầy/cô nhìn lại: *Có máy khác chọn tên này*, *Máy này đã chọn một tên khác*, *Vào khi đang thi*. Bấm **Cho vào** hoặc **Đã xem**.
+  - Mục **Cần xem** liệt kê em cần thầy/cô nhìn lại: *Có máy khác chọn tên này*, *Máy này đã chọn một tên khác*, *Vào khi đang thi*, *Máy mới nhận lại tên này, chờ thầy/cô cho vào*. Bấm **Cho vào** hoặc **Đã xem**.
   - Bấm **Cho cả lớp vào** sau khi đối chiếu sĩ số thật. Em trong mục Cần xem không được cho vào theo cách này, phải duyệt riêng.
-  - Em chọn nhầm tên khi còn chờ thì tự bấm **Em chọn nhầm tên**. Đã được cho vào rồi thì thầy/cô bấm **Gỡ tên khỏi máy này** kèm lý do (tối thiểu 3 ký tự); cũng dùng nút này khi em đổi điện thoại.
+  - Em chọn nhầm tên khi còn chờ thì tự bấm **Em chọn nhầm tên**. Đã được cho vào rồi thì thầy/cô bấm **Gỡ tên khỏi máy này** kèm lý do (tối thiểu 3 ký tự); cũng dùng nút này khi em đổi điện thoại. Sau khi gỡ, máy mới chạm tên em sẽ hiện trong **Cần xem**; nhìn đúng em đang cầm máy rồi mới bấm **Cho vào**. Bài làm và đồng hồ của em giữ nguyên.
 
 ### Bước 4 — Bắt đầu thi & Giám sát (`/exams/new`)
 - Bấm **Bắt đầu làm bài** — đồng hồ đếm ngược chạy chuẩn xác phía máy chủ.

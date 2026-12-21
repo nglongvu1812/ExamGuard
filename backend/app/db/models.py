@@ -182,7 +182,8 @@ class Attempt(Base):
     hidden_event_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     latest_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     extra_time_s: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    # Reasons the teacher should look at this join (NAME_CONTESTED, SECOND_NAME, LATE_JOIN); assign a new list.
+    # Why the teacher should look at this join (NAME_CONTESTED, SECOND_NAME, LATE_JOIN, REBOUND).
+    # Assign a new list; in-place changes are not saved.
     join_flags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -191,6 +192,11 @@ class Attempt(Base):
         default=lambda: datetime.now(UTC),
         nullable=False,
     )
+
+    @property
+    def awaiting_teacher(self) -> bool:
+        """Not let in yet, or a new phone took the name after the teacher removed the old one (REBOUND)."""
+        return self.state == "PENDING_APPROVAL" or "REBOUND" in self.join_flags
 
 
 class DeviceBinding(Base):
