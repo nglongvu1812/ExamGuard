@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from app.db.base import Base
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 
@@ -182,6 +182,8 @@ class Attempt(Base):
     hidden_event_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     latest_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     extra_time_s: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Reasons the teacher should look at this join (NAME_CONTESTED, SECOND_NAME, LATE_JOIN); assign a new list.
+    join_flags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
