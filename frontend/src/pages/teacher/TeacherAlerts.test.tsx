@@ -14,6 +14,7 @@ import {
   type RoomMonitoringSnapshotDTO,
   type TeacherResultsOverviewDTO,
 } from "../../api/client";
+import { ConfirmProvider } from "../../components/ConfirmDialog";
 import { LateAnswersPanel } from "./LateAnswersPanel";
 import { ResultsAuditPage } from "./ResultsAuditPage";
 import { RoomAlerts } from "./RoomAlerts";
@@ -170,7 +171,6 @@ describe("RoomAlerts", () => {
 
 async function openRoom(status: string, snap: RoomMonitoringSnapshotDTO) {
   vi.useFakeTimers();
-  vi.spyOn(window, "confirm").mockReturnValue(true);
   vi.spyOn(rosterApi, "listClasses").mockResolvedValue([]);
   vi.spyOn(questionApi, "listBank").mockResolvedValue([]);
   vi.spyOn(examApi, "getActiveExam").mockResolvedValue(null);
@@ -191,11 +191,13 @@ async function openRoom(status: string, snap: RoomMonitoringSnapshotDTO) {
   ]);
   vi.spyOn(monitoringApi, "getSnapshot").mockImplementation(async () => ({ ...snap, status }));
   render(
-    <MemoryRouter initialEntries={["/exams/ex"]}>
-      <Routes>
-        <Route path="/exams/:examId" element={<WaitingRoomPage />} />
-      </Routes>
-    </MemoryRouter>
+    <ConfirmProvider>
+      <MemoryRouter initialEntries={["/exams/ex"]}>
+        <Routes>
+          <Route path="/exams/:examId" element={<WaitingRoomPage />} />
+        </Routes>
+      </MemoryRouter>
+    </ConfirmProvider>
   );
   await act(async () => void (await vi.advanceTimersByTimeAsync(50)));
 }
@@ -247,6 +249,9 @@ describe("WaitingRoomPage", () => {
     vi.spyOn(examApi, "closeExam").mockResolvedValue(exam({ backup_warning: warning }));
     await openRoom("RUNNING", snapshot());
     fireEvent.click(screen.getByRole("button", { name: "Đóng phòng thu bài" }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    const dialog = screen.getByRole("alertdialog", { name: "Đóng phòng" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Đóng phòng" }));
     await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
     expect(screen.getByText(warning)).toBeInTheDocument();
   });
@@ -391,9 +396,11 @@ describe("ResultsAuditPage", () => {
       recent_events: [],
     });
     render(
-      <MemoryRouter initialEntries={["/results"]}>
-        <ResultsAuditPage />
-      </MemoryRouter>
+      <ConfirmProvider>
+        <MemoryRouter initialEntries={["/results"]}>
+          <ResultsAuditPage />
+        </MemoryRouter>
+      </ConfirmProvider>
     );
   }
 

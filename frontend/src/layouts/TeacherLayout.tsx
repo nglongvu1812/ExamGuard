@@ -17,6 +17,8 @@ import { StatusBadge } from "../components/StatusBadge";
 interface TeacherLayoutProps {
   health: HealthResponse | null;
   healthError: string | null;
+  addressChanged?: boolean;
+  onDismissAddressChange?: () => void;
   children: ReactNode;
 }
 
@@ -31,7 +33,13 @@ const NAV_ITEMS = [
   { to: "/lan-help", label: "Trợ giúp LAN", icon: Wifi, end: false },
 ];
 
-export function TeacherLayout({ health, healthError, children }: TeacherLayoutProps) {
+export function TeacherLayout({
+  health,
+  healthError,
+  addressChanged = false,
+  onDismissAddressChange,
+  children,
+}: TeacherLayoutProps) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
       <aside
@@ -100,6 +108,21 @@ export function TeacherLayout({ health, healthError, children }: TeacherLayoutPr
           </div>
         </header>
 
+        {addressChanged ? (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-6 py-2 text-sm text-amber-900"
+          >
+            <span>Địa chỉ Wi-Fi của máy vừa đổi. Học sinh chưa vào phòng cần quét mã QR mới.</span>
+            <button
+              type="button"
+              onClick={onDismissAddressChange}
+              className="rounded border border-amber-300 px-2 py-0.5 text-xs font-medium hover:bg-amber-100"
+            >
+              Đã hiểu
+            </button>
+          </div>
+        ) : null}
         <main className="mx-auto w-full max-w-6xl flex-1 p-6">{children}</main>
       </div>
     </div>

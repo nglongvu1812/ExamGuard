@@ -39,6 +39,7 @@ import {
 } from "../../api/client";
 import { StatusBadge } from "../../components/StatusBadge";
 import { isClassTimeUp, RoomAlerts } from "./RoomAlerts";
+import { useConfirm } from "../../components/ConfirmDialog";
 
 function formatClock(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -48,6 +49,7 @@ function formatClock(totalSeconds: number): string {
 }
 
 export function WaitingRoomPage() {
+  const askConfirm = useConfirm();
   const { examId: routeExamId } = useParams<{ examId?: string }>();
   const [classes, setClasses] = useState<ClassroomDTO[]>([]);
   const [bankQuestions, setBankQuestions] = useState<ApprovedQuestionDTO[]>([]);
@@ -240,9 +242,7 @@ export function WaitingRoomPage() {
       return;
     }
     if (
-      !window.confirm(
-        `Xác nhận mở phòng chờ "${title}" (${durationMin} phút, ${selectedQIds.length} câu)?`
-      )
+      !(await askConfirm({ title: "Mở phòng chờ", confirmLabel: "Mở phòng chờ", message: `Xác nhận mở phòng chờ "${title}" (${durationMin} phút, ${selectedQIds.length} câu)?` }))
     ) {
       return;
     }
@@ -282,9 +282,7 @@ export function WaitingRoomPage() {
   const handleStartExam = async () => {
     if (!activeRoom) return;
     if (
-      !window.confirm(
-        `BẮT ĐẦU tính giờ cho phòng ${activeRoom.room_code}? Học sinh đã duyệt sẽ nhận đề ngay lập tức.`
-      )
+      !(await askConfirm({ title: "Bắt đầu tính giờ", confirmLabel: "Bắt đầu", message: `BẮT ĐẦU tính giờ cho phòng ${activeRoom.room_code}? Học sinh đã duyệt sẽ nhận đề ngay lập tức.` }))
     ) {
       return;
     }
@@ -330,9 +328,7 @@ export function WaitingRoomPage() {
   const handleCloseExam = async () => {
     if (!activeRoom) return;
     if (
-      !window.confirm(
-        `Xác nhận ĐÓNG phòng ${activeRoom.room_code}? Toàn bộ bài chưa nộp sẽ được hệ thống khóa snapshot tự động.`
-      )
+      !(await askConfirm({ title: "Đóng phòng", confirmLabel: "Đóng phòng", danger: true, message: `Xác nhận ĐÓNG phòng ${activeRoom.room_code}? Toàn bộ bài chưa nộp sẽ được hệ thống khóa snapshot tự động.` }))
     ) {
       return;
     }
@@ -349,9 +345,7 @@ export function WaitingRoomPage() {
   const handleCancelExam = async () => {
     if (!activeRoom) return;
     if (
-      !window.confirm(
-        `Xác nhận HỦY phòng chờ ${activeRoom.room_code}? Trạng thái phòng sẽ chuyển sang CANCELLED.`
-      )
+      !(await askConfirm({ title: "Hủy phòng chờ", confirmLabel: "Hủy phòng", danger: true, message: `Xác nhận HỦY phòng chờ ${activeRoom.room_code}? Trạng thái phòng sẽ chuyển sang CANCELLED.` }))
     ) {
       return;
     }
@@ -369,9 +363,7 @@ export function WaitingRoomPage() {
   const handleDeleteExam = async () => {
     if (!activeRoom) return;
     if (
-      !window.confirm(
-        `Xóa phòng thi ${activeRoom.room_code}? Chưa có học sinh nào vào phòng này. Không thể hoàn tác.`
-      )
+      !(await askConfirm({ title: "Xóa phòng thi", confirmLabel: "Xóa phòng", danger: true, message: `Xóa phòng thi ${activeRoom.room_code}? Chưa có học sinh nào vào phòng này. Không thể hoàn tác.` }))
     ) {
       return;
     }
@@ -416,7 +408,7 @@ export function WaitingRoomPage() {
 
   const handleApproveAll = async () => {
     if (!activeRoom) return;
-    if (!window.confirm("Xác nhận duyệt tất cả học sinh đang ở trạng thái chờ?")) return;
+    if (!(await askConfirm({ title: "Duyệt học sinh", confirmLabel: "Duyệt", message: "Xác nhận duyệt tất cả học sinh đang ở trạng thái chờ?" }))) return;
     try {
       const res = await roomApi.approveAll(activeRoom.exam_id);
       setNotice(`Đã duyệt ${res.approved_count} học sinh vào phòng.`);
@@ -480,7 +472,7 @@ export function WaitingRoomPage() {
       extend_time: `Gia hạn thêm ${extendMinutes} phút và mở lại bài`,
       terminate: "Kết thúc & niêm phong các đáp án đã lưu của học sinh này",
     };
-    if (!window.confirm(`Xác nhận ${labelMap[action]} cho ${drawerTimeline.roster_code}?`)) {
+    if (!(await askConfirm({ title: "Xử lý cho học sinh", confirmLabel: "Xác nhận", danger: action === "terminate", message: `Xác nhận ${labelMap[action]} cho ${drawerTimeline.roster_code}?` }))) {
       return;
     }
     try {

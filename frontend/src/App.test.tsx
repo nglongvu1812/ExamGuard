@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./App";
@@ -694,5 +694,58 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     expect(await screen.findByText("Mã đề 101")).toBeInTheDocument();
     expect(await screen.findByText(/Câu 2: Có dấu hiệu tô đúp/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Xác nhận & Chuyển vào Bảng điểm chung/i })).toBeInTheDocument();
+  });
+
+  it("warns when the laptop's Wi-Fi address changes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const net = (ip: string) => ({
+      port: 8000,
+      selected_url: `http://${ip}:8000/join`,
+      qr_svg: "<svg></svg>",
+      interfaces: [{ name: "Wi-Fi", ip, url: `http://${ip}:8000/join`, kind: "wifi" as const, recommended: true }],
+      firewall_guide: [],
+      offline_ready: true,
+    });
+    vi.spyOn(systemApi, "getNetworkStatus")
+      .mockResolvedValueOnce(net("192.168.1.10"))
+      .mockResolvedValueOnce(net("192.168.1.10"))
+      .mockResolvedValue(net("192.168.1.20"));
+    try {
+      render(
+        <MemoryRouter initialEntries={["/"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      );
+      expect(await screen.findByText("http://192.168.1.10:8000/join")).toBeInTheDocument();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+      expect(screen.queryByText(/Địa chỉ Wi-Fi của máy vừa đổi/)).not.toBeInTheDocument();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+      expect(await screen.findByText(/Địa chỉ Wi-Fi của máy vừa đổi/)).toBeInTheDocument();
+      expect(screen.getByText("http://192.168.1.20:8000/join")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks inside the app, not with the browser's confirm box", async () => {
+    const browserConfirm = vi.spyOn(window, "confirm");
+    vi.spyOn(rosterApi, "listClasses").mockResolvedValue([
+      { id: "c1", name: "12A1", academic_year: "2026-2027", student_count: 1, archived: false },
+    ]);
+    vi.spyOn(rosterApi, "listStudents").mockResolvedValue([
+      { id: "s1", classroom_id: "c1", roster_code: "HS01", full_name: "Nguyễn Văn An", archived: false },
+    ] as never);
+    const archive = vi.spyOn(rosterApi, "archiveStudent").mockResolvedValue({} as never);
+    render(
+      <MemoryRouter initialEntries={["/classes"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Lưu trữ/ }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Lưu trữ học sinh" });
+    expect(browserConfirm).not.toHaveBeenCalled();
+    expect(archive).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Lưu trữ" })));
+    expect(archive).toHaveBeenCalledWith("s1");
   });
 });

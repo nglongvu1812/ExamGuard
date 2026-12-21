@@ -26,6 +26,7 @@ import {
 import { RichContentBlocks } from "../../components/RichContentBlocks";
 import { StatusBadge } from "../../components/StatusBadge";
 import { LateAnswersPanel } from "./LateAnswersPanel";
+import { useConfirm } from "../../components/ConfirmDialog";
 
 function triggerBrowserDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -39,6 +40,7 @@ function triggerBrowserDownload(blob: Blob, filename: string) {
 }
 
 export function ResultsAuditPage() {
+  const askConfirm = useConfirm();
   const [searchParams] = useSearchParams();
   const initialExamId = searchParams.get("examId") ?? "";
 
@@ -146,9 +148,7 @@ export function ResultsAuditPage() {
   const handleReviewConfirm = async () => {
     if (!selectedExamId) return;
     if (
-      !window.confirm(
-        "Xác nhận ĐÃ KIỂM TRA đáp án chuẩn và tình trạng bài nộp của toàn bộ học sinh (Chuyển sang REVIEWED)?"
-      )
+      !(await askConfirm({ title: "Xác nhận đã kiểm tra", confirmLabel: "Xác nhận", message: "Xác nhận ĐÃ KIỂM TRA đáp án chuẩn và tình trạng bài nộp của toàn bộ học sinh (Chuyển sang REVIEWED)?" }))
     ) {
       return;
     }
@@ -257,11 +257,9 @@ export function ResultsAuditPage() {
       }
     }
     if (
-      !window.confirm(
-        overview.exam.status === "PUBLISHED"
+      !(await askConfirm({ title: "Chấm lại", confirmLabel: "Chấm lại", message: overview.exam.status === "PUBLISHED"
           ? "Kỳ thi ĐÃ CÔNG BỐ. Chấm lại sẽ tạo ScoreVersion mới và phát hành ReceiptVersion thay thế biên nhận cũ cho học sinh. Tiếp tục?"
-          : "Xác nhận chạy đợt chấm mới (ScoreVersion mới + lưu nhật ký kiểm toán)?"
-      )
+          : "Xác nhận chạy đợt chấm mới (ScoreVersion mới + lưu nhật ký kiểm toán)?" }))
     ) {
       return;
     }

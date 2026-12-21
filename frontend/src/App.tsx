@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import {
   systemApi,
@@ -6,6 +6,7 @@ import {
   type NetworkStatusResponse,
 } from "./api/client";
 import { AppKeyGate } from "./admin/AppKeyGate";
+import { ConfirmProvider } from "./components/ConfirmDialog";
 import { TeacherLayout } from "./layouts/TeacherLayout";
 import { ClassesPage } from "./pages/teacher/ClassesPage";
 import { DashboardPage } from "./pages/teacher/DashboardPage";
@@ -16,12 +17,18 @@ import { ResultsAuditPage } from "./pages/teacher/ResultsAuditPage";
 import { SettingsBackupPage } from "./pages/teacher/SettingsBackupPage";
 import { WaitingRoomPage } from "./pages/teacher/WaitingRoomPage";
 
+const NETWORK_POLL_MS = 10_000;
+
 export function AppRoutes() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [network, setNetwork] = useState<NetworkStatusResponse | null>(null);
   const [networkError, setNetworkError] = useState<string | null>(null);
   const [selectedIp, setSelectedIp] = useState<string | undefined>(undefined);
+
+  // Address phones were last given, per chosen interface: a change means the QR in their hands is stale.
+  const lastAddress = useRef<{ ip: string | undefined; host: string } | null>(null);
+  const [addressChanged, setAddressChanged] = useState(false);
 
   const loadSystemState = useCallback(async (ip?: string) => {
     try {
@@ -35,6 +42,10 @@ export function AppRoutes() {
 
     try {
       const n = await systemApi.getNetworkStatus(ip);
+      const host = new URL(n.selected_url).hostname;
+      const last = lastAddress.current;
+      if (last && last.ip === ip && last.host !== host) setAddressChanged(true);
+      lastAddress.current = { ip, host };
       setNetwork(n);
       setNetworkError(null);
     } catch (err) {
@@ -45,6 +56,8 @@ export function AppRoutes() {
 
   useEffect(() => {
     void loadSystemState(selectedIp);
+    const timer = window.setInterval(() => void loadSystemState(selectedIp), NETWORK_POLL_MS);
+    return () => window.clearInterval(timer);
   }, [loadSystemState, selectedIp]);
 
   const handleSelectIp = (ip: string) => {
@@ -52,56 +65,63 @@ export function AppRoutes() {
   };
 
   return (
-    <Routes>
-      <Route
-        path="*"
-        element={
-          <TeacherLayout health={health} healthError={healthError}>
-            <Routes>
-              <Route
-                path="/"
-                element={
-                  <DashboardPage
-                    health={health}
-                    network={network}
-                    networkError={networkError}
-                    onSelectIp={handleSelectIp}
-                    onRefresh={() => void loadSystemState(selectedIp)}
-                  />
-                }
-              />
-              <Route
-                path="/dashboard"
-                element={
-                  <DashboardPage
-                    health={health}
-                    network={network}
-                    networkError={networkError}
-                    onSelectIp={handleSelectIp}
-                    onRefresh={() => void loadSystemState(selectedIp)}
-                  />
-                }
-              />
-              <Route path="/classes" element={<ClassesPage />} />
-              <Route path="/questions" element={<QuestionBankPage />} />
-              <Route path="/exams/new" element={<WaitingRoomPage />} />
-              <Route path="/exams/:examId/waiting" element={<WaitingRoomPage />} />
-              <Route path="/paper" element={<PaperBridgePage />} />
-              <Route path="/results" element={<ResultsAuditPage />} />
-              <Route
-                path="/settings"
-                element={<SettingsBackupPage health={health} />}
-              />
-              <Route
-                path="/lan-help"
-                element={<LanHelpPage network={network} onSelectIp={handleSelectIp} />}
-              />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </TeacherLayout>
-        }
-      />
-    </Routes>
+    <ConfirmProvider>
+      <Routes>
+        <Route
+          path="*"
+          element={
+            <TeacherLayout
+                health={health}
+                healthError={healthError}
+                addressChanged={addressChanged}
+                onDismissAddressChange={() => setAddressChanged(false)}
+              >
+              <Routes>
+                <Route
+                  path="/"
+                  element={
+                    <DashboardPage
+                      health={health}
+                      network={network}
+                      networkError={networkError}
+                      onSelectIp={handleSelectIp}
+                      onRefresh={() => void loadSystemState(selectedIp)}
+                    />
+                  }
+                />
+                <Route
+                  path="/dashboard"
+                  element={
+                    <DashboardPage
+                      health={health}
+                      network={network}
+                      networkError={networkError}
+                      onSelectIp={handleSelectIp}
+                      onRefresh={() => void loadSystemState(selectedIp)}
+                    />
+                  }
+                />
+                <Route path="/classes" element={<ClassesPage />} />
+                <Route path="/questions" element={<QuestionBankPage />} />
+                <Route path="/exams/new" element={<WaitingRoomPage />} />
+                <Route path="/exams/:examId/waiting" element={<WaitingRoomPage />} />
+                <Route path="/paper" element={<PaperBridgePage />} />
+                <Route path="/results" element={<ResultsAuditPage />} />
+                <Route
+                  path="/settings"
+                  element={<SettingsBackupPage health={health} />}
+                />
+                <Route
+                  path="/lan-help"
+                  element={<LanHelpPage network={network} onSelectIp={handleSelectIp} />}
+                />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </TeacherLayout>
+          }
+        />
+      </Routes>
+    </ConfirmProvider>
   );
 }
 

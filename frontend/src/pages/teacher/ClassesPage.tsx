@@ -7,8 +7,10 @@ import {
   type StudentDTO,
 } from "../../api/client";
 import { StatusBadge } from "../../components/StatusBadge";
+import { useConfirm } from "../../components/ConfirmDialog";
 
 export function ClassesPage() {
+  const askConfirm = useConfirm();
   const [classes, setClasses] = useState<ClassroomDTO[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>("");
   const [students, setStudents] = useState<StudentDTO[]>([]);
@@ -110,7 +112,7 @@ export function ClassesPage() {
   };
 
   const handleArchiveStudent = async (st: StudentDTO) => {
-    if (!window.confirm(`Lưu trữ học sinh ${st.full_name} (${st.roster_code})? Lịch sử điểm cũ vẫn được giữ nguyên.`)) {
+    if (!(await askConfirm({ title: "Lưu trữ học sinh", confirmLabel: "Lưu trữ", message: `Lưu trữ học sinh ${st.full_name} (${st.roster_code})? Lịch sử điểm cũ vẫn được giữ nguyên.` }))) {
       return;
     }
     try {
