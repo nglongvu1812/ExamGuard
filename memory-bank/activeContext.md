@@ -7,7 +7,7 @@
 - Đợt 3 "Vào phòng bằng tên" (đã gộp vào `feat/v02-app-mac` trên máy): code và tài liệu xong, trạng thái `REVIEW` (ADR-018). Học sinh quét QR, chạm tên, xác nhận; không còn mã tham gia cá nhân. Chưa thử trên iPhone thật.
 - Soát độc lập nhánh đợt 3 xong: đã sửa chặn dò mã khi tải danh sách tên, lời mời "Tiếp tục" ghi họ tên, và máy nhận lại tên sau khi giáo viên gỡ phải chờ duyệt lại (dấu `REBOUND`, người dùng chọn 2026-12-21).
 - Đợt 4 "Giao diện giáo viên" (đã gộp vào `feat/v02-app-mac` trên máy): code và tài liệu xong, trạng thái `REVIEW` (ADR-019). Bốn mục, Đề có thứ tự, một địa chỉ cho cả đời một buổi thi. Chưa push.
-- Làm lại phần nhìn của đợt 4 theo kiểu bản cũ (nhánh `feat/v04b-kieu-cu`, V4-411, ADR-020): năm mục, trang Tổng quan, trang Lịch sử & Kết quả. Trạng thái `REVIEW`, chưa gộp, chưa push.
+- Làm lại phần nhìn của đợt 4 theo kiểu bản cũ (V4-411, ADR-020, đã gộp vào `feat/v02-app-mac` trên máy): năm mục, trang Tổng quan, trang Lịch sử & Kết quả. Trạng thái `REVIEW`, chưa push.
 - Tiếp theo: thử thật cùng người dùng trên iPhone; đợt 5 (đề ba phần) chưa có plan.
 - Đã chốt: không tự khóa bài (ADR-014), đáp án đến muộn do giáo viên xét (ADR-015), gián đoạn thì hỏi bù giờ (ADR-016), học sinh chọn tên để vào phòng (ADR-018), giữ máy chủ Python, thử trên Mac Intel và iPhone trước.
 
