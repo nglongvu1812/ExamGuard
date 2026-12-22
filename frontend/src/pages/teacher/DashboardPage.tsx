@@ -114,7 +114,7 @@ export function DashboardPage({
             </div>
           </div>
           <Link
-            to={`/exams/${activeExam.exam_id}/waiting`}
+            to={`/exams/${activeExam.exam_id}`}
             className="inline-flex items-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0c5f59]"
           >
             <span>Vào lại phòng thi</span>
@@ -151,7 +151,7 @@ export function DashboardPage({
           </Link>
 
           <Link
-            to="/questions"
+            to="/sets"
             className="group flex flex-col justify-between rounded-lg border border-slate-200 bg-slate-50 p-4 transition-colors hover:border-[#1E3A5F] hover:bg-white"
           >
             <div>
@@ -196,7 +196,7 @@ export function DashboardPage({
               <Wifi className="h-4 w-4 text-[#0F766E]" aria-hidden="true" />
               <span>Địa chỉ kết nối mạng LAN cho học sinh</span>
             </h2>
-            <Link to="/lan-help" className="text-xs font-medium text-[#1E3A5F] hover:underline">
+            <Link to="/settings" className="text-xs font-medium text-[#1E3A5F] hover:underline">
               Hướng dẫn khắc phục mạng
             </Link>
           </div>

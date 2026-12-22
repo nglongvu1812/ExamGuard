@@ -1,18 +1,7 @@
 import type { ReactNode } from "react";
-import { NavLink } from "react-router-dom";
-import {
-  BarChart3,
-  BookOpen,
-  DatabaseBackup,
-  FilePlus2,
-  Home,
-  Printer,
-  ShieldCheck,
-  Users,
-  Wifi,
-} from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
+import { BookOpen, ClipboardList, Settings, ShieldCheck, Users } from "lucide-react";
 import { type HealthResponse } from "../api/client";
-import { StatusBadge } from "../components/StatusBadge";
 
 interface TeacherLayoutProps {
   health: HealthResponse | null;
@@ -22,16 +11,17 @@ interface TeacherLayoutProps {
   children: ReactNode;
 }
 
-const NAV_ITEMS = [
-  { to: "/", label: "Tổng quan", icon: Home, end: true },
-  { to: "/classes", label: "Lớp học", icon: Users, end: false },
-  { to: "/questions", label: "Ngân hàng đề", icon: BookOpen, end: false },
-  { to: "/exams/new", label: "Phòng thi & Đề", icon: FilePlus2, end: false },
-  { to: "/paper", label: "Đề giấy & OMR", icon: Printer, end: false },
-  { to: "/results", label: "Lịch sử & Kết quả", icon: BarChart3, end: false },
-  { to: "/settings", label: "Sao lưu / Cài đặt", icon: DatabaseBackup, end: false },
-  { to: "/lan-help", label: "Trợ giúp LAN", icon: Wifi, end: false },
+const SECTIONS = [
+  { to: "/", label: "Buổi thi", icon: ClipboardList },
+  { to: "/classes", label: "Lớp", icon: Users },
+  { to: "/sets", label: "Đề", icon: BookOpen },
+  { to: "/settings", label: "Cài đặt", icon: Settings },
 ];
+
+function isIn(section: string, pathname: string): boolean {
+  if (section === "/") return pathname === "/" || pathname.startsWith("/exams/");
+  return pathname === section || pathname.startsWith(`${section}/`);
+}
 
 export function TeacherLayout({
   health,
@@ -40,73 +30,50 @@ export function TeacherLayout({
   onDismissAddressChange,
   children,
 }: TeacherLayoutProps) {
+  const { pathname } = useLocation();
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
-      <aside
-        aria-label="Điều hướng giáo viên"
-        className="w-full shrink-0 border-b border-slate-200 bg-white lg:min-h-screen lg:w-64 lg:border-b-0 lg:border-r"
-      >
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1E3A5F] text-white">
-              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div>
-              <p className="text-sm font-bold tracking-tight text-slate-900">ExamGuard</p>
-              <p className="text-xs text-slate-500">Phòng thi LAN nội bộ</p>
-            </div>
+      <aside className="flex w-full shrink-0 items-center border-b border-slate-200 bg-white lg:block lg:min-h-screen lg:w-52 lg:border-b-0 lg:border-r">
+        <div className="hidden items-center gap-2.5 px-5 py-5 sm:flex">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1E3A5F] text-white">
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
           </div>
+          <p className="font-bold text-[#1E3A5F]">ExamGuard</p>
         </div>
 
-        <nav className="flex gap-1 overflow-x-auto p-3 lg:flex-col">
-          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                `flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                  isActive
+        <nav aria-label="Mục chính" className="flex gap-1 overflow-x-auto p-3 lg:flex-col">
+          {SECTIONS.map(({ to, label, icon: Icon }) => {
+            const active = isIn(to, pathname);
+            return (
+              <Link
+                key={to}
+                to={to}
+                aria-current={active ? "page" : undefined}
+                className={`flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                  active
                     ? "bg-[#1E3A5F] text-white"
                     : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-                }`
-              }
-            >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{label}</span>
-            </NavLink>
-          ))}
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
         </nav>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {health ? (
-              <>
-                <StatusBadge
-                  tone={health.status === "ok" ? "success" : "warning"}
-                  label={health.status === "ok" ? "Máy chủ sẵn sàng" : "Cần kiểm tra DB"}
-                  detail={`v${health.app_version}`}
-                />
-                <StatusBadge
-                  tone="info"
-                  label={`SQLite ${health.db_journal_mode.toUpperCase()}`}
-                  detail="Offline LAN"
-                />
-              </>
-            ) : healthError ? (
-              <StatusBadge tone="danger" label="Mất kết nối máy chủ" detail={healthError} />
-            ) : (
-              <StatusBadge tone="neutral" label="Đang kiểm tra máy chủ..." />
-            )}
+        {healthError ? (
+          <div role="alert" className="border-b border-red-200 bg-red-50 px-6 py-2 text-sm text-red-900">
+            Mất kết nối với máy chủ ExamGuard trên máy này. Đang thử lại; bài đã lưu không bị mất.
           </div>
-          <div className="flex items-center gap-3">
-            <span className="font-mono-data text-xs text-slate-500">
-              Classroom Mode · Không cần Internet
-            </span>
+        ) : health && health.status !== "ok" ? (
+          <div role="alert" className="border-b border-red-200 bg-red-50 px-6 py-2 text-sm text-red-900">
+            Máy chưa đọc hoặc ghi được dữ liệu. Kiểm tra ổ đĩa còn chỗ trống và thư mục dữ liệu trước khi
+            cho học sinh vào thi.
           </div>
-        </header>
+        ) : null}
 
         {addressChanged ? (
           <div

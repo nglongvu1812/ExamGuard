@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./App";
 import { StudentApp } from "./student/StudentApp";
@@ -50,7 +50,76 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     });
   });
 
-  it("renders teacher dashboard with Vietnamese navigation and LAN QR", async () => {
+  it("shows exactly four sections", async () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+
+    const nav = within(await screen.findByRole("navigation", { name: "Mục chính" }));
+    expect(nav.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Buổi thi", "/"],
+      ["Lớp", "/classes"],
+      ["Đề", "/sets"],
+      ["Cài đặt", "/settings"],
+    ]);
+    expect(nav.getByRole("link", { name: "Buổi thi" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it.each([
+    ["/exams/new", "Buổi thi"],
+    ["/exams/ex-1", "Buổi thi"],
+    ["/sets/set-1", "Đề"],
+  ])("keeps the right section lit on %s", async (address, section) => {
+    render(
+      <MemoryRouter initialEntries={[address]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+    const nav = within(await screen.findByRole("navigation", { name: "Mục chính" }));
+    const lit = nav.getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "page");
+    expect(lit.map((a) => a.textContent)).toEqual([section]);
+  });
+
+  it.each([
+    ["/dashboard", "/"],
+    ["/questions", "/sets"],
+    ["/lan-help", "/settings"],
+    ["/exams/ex-1/waiting", "/exams/ex-1"],
+    ["/khong-co", "/"],
+  ])("redirects old address %s to %s", async (from, to) => {
+    const Where = () => <output data-testid="where">{useLocation().pathname}</output>;
+    render(
+      <MemoryRouter initialEntries={[from]}>
+        <AppRoutes />
+        <Where />
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(new RegExp(`^${to}$`)));
+  });
+
+  it("says nothing at the top while all is well, and says so when the server is gone", async () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+    await screen.findByRole("navigation", { name: "Mục chính" });
+    expect(screen.queryByText(/mất kết nối/i)).toBeNull();
+    cleanup();
+
+    vi.spyOn(systemApi, "getHealth").mockRejectedValue(new Error("Failed to fetch"));
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText(/Mất kết nối với máy chủ/)).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull();
+  });
+
+  it("renders teacher dashboard with LAN QR", async () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
         <AppRoutes />
@@ -59,7 +128,6 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
 
     expect(await screen.findByText("Bảng điều khiển giáo viên")).toBeInTheDocument();
     expect(await screen.findByText("http://192.168.10.20:8000/join")).toBeInTheDocument();
-    expect(screen.getByText("Lớp học")).toBeInTheDocument();
   });
 
   it("renders teacher roster management on /classes", async () => {

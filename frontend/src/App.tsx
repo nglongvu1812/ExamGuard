@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import {
   systemApi,
   type HealthResponse,
@@ -18,6 +18,11 @@ import { SettingsBackupPage } from "./pages/teacher/SettingsBackupPage";
 import { WaitingRoomPage } from "./pages/teacher/WaitingRoomPage";
 
 const NETWORK_POLL_MS = 10_000;
+
+function OldRoomAddress() {
+  const { examId = "" } = useParams();
+  return <Navigate to={`/exams/${encodeURIComponent(examId)}`} replace />;
+}
 
 export function AppRoutes() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -89,32 +94,25 @@ export function AppRoutes() {
                     />
                   }
                 />
-                <Route
-                  path="/dashboard"
-                  element={
-                    <DashboardPage
-                      health={health}
-                      network={network}
-                      networkError={networkError}
-                      onSelectIp={handleSelectIp}
-                      onRefresh={() => void loadSystemState(selectedIp)}
-                    />
-                  }
-                />
                 <Route path="/classes" element={<ClassesPage />} />
-                <Route path="/questions" element={<QuestionBankPage />} />
+                <Route path="/sets" element={<QuestionBankPage />} />
+                <Route path="/sets/:setId" element={<QuestionBankPage />} />
                 <Route path="/exams/new" element={<WaitingRoomPage />} />
-                <Route path="/exams/:examId/waiting" element={<WaitingRoomPage />} />
+                <Route path="/exams/:examId" element={<WaitingRoomPage />} />
                 <Route path="/paper" element={<PaperBridgePage />} />
                 <Route path="/results" element={<ResultsAuditPage />} />
                 <Route
                   path="/settings"
-                  element={<SettingsBackupPage health={health} />}
+                  element={
+                    <div className="space-y-10">
+                      <SettingsBackupPage health={health} />
+                      <LanHelpPage network={network} onSelectIp={handleSelectIp} />
+                    </div>
+                  }
                 />
-                <Route
-                  path="/lan-help"
-                  element={<LanHelpPage network={network} onSelectIp={handleSelectIp} />}
-                />
+                <Route path="/questions" element={<Navigate to="/sets" replace />} />
+                <Route path="/lan-help" element={<Navigate to="/settings" replace />} />
+                <Route path="/exams/:examId/waiting" element={<OldRoomAddress />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </TeacherLayout>
