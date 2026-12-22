@@ -363,7 +363,7 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/exams/new"]}>
+      <MemoryRouter initialEntries={["/exams/ex-mon"]}>
         <AppRoutes />
       </MemoryRouter>
     );

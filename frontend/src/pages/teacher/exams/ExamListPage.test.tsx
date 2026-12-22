@@ -3,7 +3,7 @@ import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { examApi, questionSetApi, rosterApi, type ExamDetailDTO } from "../../../api/client";
 import { ConfirmProvider } from "../../../components/ConfirmDialog";
-import { exam } from "../../../test/teacherFixtures";
+import { classroom, exam, questionSet } from "../../../test/teacherFixtures";
 import { ExamListPage, firstVisit } from "./ExamListPage";
 
 const running = exam({ exam_id: "r", title: "Đang thi giả", status: "RUNNING", remaining_s: 522 });
@@ -13,23 +13,10 @@ const hidden = exam({ exam_id: "h", title: "Buổi đã ẩn", status: "CLOSED",
 function serve(exams: ExamDetailDTO[], { classes = 1, sets = 1 } = {}) {
   vi.spyOn(examApi, "listExams").mockImplementation(async (all) => exams.filter((e) => all || !e.archived_at));
   vi.spyOn(rosterApi, "listClasses").mockResolvedValue(
-    Array.from({ length: classes }, () => ({
-      id: "c1",
-      name: "12A9",
-      academic_year: "2026-2027",
-      student_count: 40,
-      archived: false,
-    }))
+    Array.from({ length: classes }, () => classroom())
   );
   vi.spyOn(questionSetApi, "list").mockResolvedValue(
-    Array.from({ length: sets }, () => ({
-      id: "set",
-      title: "Hàm số",
-      question_count: 3,
-      waiting_count: 0,
-      archived_at: null,
-      created_at: "2026-12-20T00:00:00Z",
-    }))
+    Array.from({ length: sets }, () => questionSet())
   );
 }
 

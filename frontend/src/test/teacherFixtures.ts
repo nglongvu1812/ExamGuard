@@ -1,4 +1,10 @@
-import type { ExamDetailDTO, RoomMonitoringSnapshotDTO } from "../api/client";
+import type {
+  ClassroomDTO,
+  ExamDetailDTO,
+  QuestionSetDetailDTO,
+  QuestionSetDTO,
+  RoomMonitoringSnapshotDTO,
+} from "../api/client";
 
 type Roster = RoomMonitoringSnapshotDTO["roster"][number];
 
@@ -78,5 +84,48 @@ export const exam = (extra: Partial<ExamDetailDTO> = {}): ExamDetailDTO => ({
   interruption: null,
   backup_warning: null,
   policy: {},
+  ...extra,
+});
+
+export const classroom = (extra: Partial<ClassroomDTO> = {}): ClassroomDTO => ({
+  id: "c1",
+  name: "12A9",
+  academic_year: "2026-2027",
+  student_count: 40,
+  archived: false,
+  ...extra,
+});
+
+export const questionSet = (extra: Partial<QuestionSetDTO> = {}): QuestionSetDTO => ({
+  id: "set",
+  title: "Hàm số",
+  question_count: 3,
+  waiting_count: 0,
+  archived_at: null,
+  created_at: "2026-12-20T00:00:00Z",
+  ...extra,
+});
+
+/** A set with questions v1..vN reading "Câu giả 1".."Câu giả N". */
+export const questionSetDetail = (count = 3, extra: Partial<QuestionSetDetailDTO> = {}): QuestionSetDetailDTO => ({
+  id: "set",
+  title: "Hàm số",
+  import_job_id: null,
+  archived_at: null,
+  created_at: "2026-12-20T00:00:00Z",
+  questions: Array.from({ length: count }, (_, i) => ({
+    position: i + 1,
+    question_id: `q${i + 1}`,
+    version_id: `v${i + 1}`,
+    bank_name: "Hàm số",
+    version_number: 1,
+    blocks: [{ type: "text", text: `Câu giả ${i + 1}` }],
+    options: [
+      { option_id: "a", label: "A", blocks: [{ type: "text", text: "một" }] },
+      { option_id: "b", label: "B", blocks: [{ type: "text", text: "hai" }] },
+    ],
+    correct_option_ids: ["b"],
+    approved_at: "2026-12-20T00:00:00Z",
+  })),
   ...extra,
 });

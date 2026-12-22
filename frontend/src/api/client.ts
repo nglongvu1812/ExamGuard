@@ -601,11 +601,34 @@ export interface QuestionSetDTO {
   created_at: string;
 }
 
+export interface QuestionSetDetailDTO {
+  id: string;
+  title: string;
+  /** The file these questions came from, when some of its questions may still need review. */
+  import_job_id: string | null;
+  archived_at: string | null;
+  created_at: string;
+  questions: (ApprovedQuestionDTO & { position: number })[];
+}
+
 export const questionSetApi = {
   list(includeArchived = false): Promise<QuestionSetDTO[]> {
     return fetchJson<QuestionSetDTO[]>(
       `/api/v1/question-sets${includeArchived ? "?archived=true" : ""}`,
       undefined,
+      "teacher"
+    );
+  },
+  get(setId: string): Promise<QuestionSetDetailDTO> {
+    return fetchJson<QuestionSetDetailDTO>(`/api/v1/question-sets/${setId}`, undefined, "teacher");
+  },
+  update(
+    setId: string,
+    change: { title?: string; version_ids?: string[]; archived?: boolean }
+  ): Promise<QuestionSetDetailDTO> {
+    return fetchJson<QuestionSetDetailDTO>(
+      `/api/v1/question-sets/${setId}`,
+      { method: "PATCH", body: JSON.stringify(change) },
       "teacher"
     );
   },
@@ -629,6 +652,7 @@ export const examApi = {
     classroom_id: string;
     title: string;
     duration_s: number;
+    question_set_id?: string;
     question_version_ids: string[];
     shuffle_questions: boolean;
     shuffle_options: boolean;
