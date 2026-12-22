@@ -441,7 +441,8 @@ def dismiss_join_review(db: Session, *, exam_id: str, attempt_id: str, teacher_i
                 target_id=attempt.id,
                 details={"exam_id": exam_id, "flags": attempt.join_flags},
             )
-            attempt.join_flags = []
+            # REBOUND holds a phone back until "Cho vào"; a tap on a stale screen must not lift it.
+            attempt.join_flags = [f for f in attempt.join_flags if f == JOIN_FLAG_REBOUND]
             db.commit()
             db.refresh(attempt)
         return attempt
@@ -522,37 +523,39 @@ def reset_attempt_device(
             status_code=400,
             detail="Vui lòng nhập lý do đặt lại thiết bị (tối thiểu 3 ký tự).",
         )
-    attempt = db.get(Attempt, attempt_id)
-    if attempt is None or attempt.exam_id != exam_id:
-        raise HTTPException(status_code=404, detail="Không tìm thấy phiên học sinh.")
+    # Same lock as joining: a phone binding right now must not end up holding a dead token.
+    with EXAM_WRITE_LOCK:
+        attempt = db.get(Attempt, attempt_id)
+        if attempt is None or attempt.exam_id != exam_id:
+            raise HTTPException(status_code=404, detail="Không tìm thấy phiên học sinh.")
 
-    now = datetime.now(UTC)
-    revoked_count = _revoke_device(attempt, db, now)
-    db.add(
-        PresenceEvent(
-            id=str(uuid.uuid4()),
-            exam_id=exam_id,
-            attempt_id=attempt.id,
-            event_type="TEACHER_REBIND",
-            server_time=now,
-            details_json=json.dumps({"reason": clean_reason[:160]}, ensure_ascii=False),
+        now = datetime.now(UTC)
+        revoked_count = _revoke_device(attempt, db, now)
+        db.add(
+            PresenceEvent(
+                id=str(uuid.uuid4()),
+                exam_id=exam_id,
+                attempt_id=attempt.id,
+                event_type="TEACHER_REBIND",
+                server_time=now,
+                details_json=json.dumps({"reason": clean_reason[:160]}, ensure_ascii=False),
+            )
         )
-    )
 
-    record_audit_event(
-        db,
-        actor_type="teacher",
-        actor_id=str(teacher_id),
-        action="TEACHER_RESET_DEVICE",
-        target_type="attempt",
-        target_id=attempt.id,
-        details={
-            "exam_id": exam_id,
-            "student_id": attempt.student_id,
-            "reason": clean_reason,
-            "revoked_count": revoked_count,
-        },
-    )
-    db.commit()
-    db.refresh(attempt)
-    return attempt
+        record_audit_event(
+            db,
+            actor_type="teacher",
+            actor_id=str(teacher_id),
+            action="TEACHER_RESET_DEVICE",
+            target_type="attempt",
+            target_id=attempt.id,
+            details={
+                "exam_id": exam_id,
+                "student_id": attempt.student_id,
+                "reason": clean_reason,
+                "revoked_count": revoked_count,
+            },
+        )
+        db.commit()
+        db.refresh(attempt)
+        return attempt

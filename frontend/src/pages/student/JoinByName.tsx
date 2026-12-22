@@ -53,7 +53,7 @@ export function JoinByName({ initialRoom, browserKey, onJoined }: JoinByNameProp
   const [busy, setBusy] = useState(false);
   const [lastJoin, setLastJoin] = useState<LastJoin | null>(null);
 
-  const loadRoom = useCallback(async (code: string) => {
+  const loadRoom = useCallback(async (code: string, offerResume = true) => {
     const clean = code.trim().toUpperCase();
     if (!clean) return;
     setBusy(true);
@@ -61,7 +61,7 @@ export function JoinByName({ initialRoom, browserKey, onJoined }: JoinByNameProp
       const res = await roomApi.names(clean);
       setRoom(res);
       const last = readLastJoin();
-      if (last && last.room_code === res.room_code) {
+      if (offerResume && last && last.room_code === res.room_code) {
         setLastJoin(last);
         setStage("resume");
       } else {
@@ -98,7 +98,8 @@ export function JoinByName({ initialRoom, browserKey, onJoined }: JoinByNameProp
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể vào phòng thi.");
       setPicked(null);
-      await loadRoom(room.room_code);
+      // Refused after "Chọn tên khác": stay on the names, not back on the invitation to resume.
+      await loadRoom(room.room_code, stage === "resume");
     } finally {
       setBusy(false);
     }

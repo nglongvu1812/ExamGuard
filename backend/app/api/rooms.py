@@ -417,20 +417,28 @@ def post_join_room(
     db: Session = Depends(get_db),
 ) -> JoinRoomResponse:
     client_ip = request.client.host if request.client else "unknown"
+    limiter = request.app.state.join_rate_limiter
+    # Wrong room codes share one count with the list of names, so neither can be used to guess a code.
+    limiter.check_and_record(f"{client_ip}:names", record=False)
     rate_key = f"{client_ip}:{room_code.strip().upper()}"
-    request.app.state.join_rate_limiter.check_and_record(rate_key)
+    limiter.check_and_record(rate_key)
 
     secret: bytes = request.app.state.server_secret
     user_agent = request.headers.get("user-agent", "")
-    result = join_exam_room(
-        db,
-        room_code=room_code,
-        student_id=payload.student_id,
-        browser_key=payload.browser_key,
-        user_agent=user_agent,
-        server_secret=secret,
-    )
-    request.app.state.join_rate_limiter.reset(rate_key)
+    try:
+        result = join_exam_room(
+            db,
+            room_code=room_code,
+            student_id=payload.student_id,
+            browser_key=payload.browser_key,
+            user_agent=user_agent,
+            server_secret=secret,
+        )
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_404_NOT_FOUND:  # only an unknown room gives 404
+            limiter.check_and_record(f"{client_ip}:names")
+        raise
+    limiter.reset(rate_key)
 
     return JoinRoomResponse(
         attempt_token=result.attempt_token,

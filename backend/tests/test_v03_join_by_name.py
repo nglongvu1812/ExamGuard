@@ -10,8 +10,9 @@ from pathlib import Path
 import pytest
 from alembic import command
 from app.core.config import Settings
+from app.db.locks import EXAM_WRITE_LOCK
 from app.db.migrate import alembic_config, upgrade_to_head
-from app.db.models import Attempt, AuditEvent, DeviceBinding, Exam, StudentInvite
+from app.db.models import Attempt, AuditEvent, ClassMembership, DeviceBinding, Exam, StudentInvite
 from fastapi import WebSocketDisconnect
 from httpx import Response
 from sqlalchemy import func, select
@@ -480,3 +481,87 @@ def test_reset_before_approval_adds_no_rebound(room: Room) -> None:
     reset_device(room, exam_id, att_id)
     assert join(room, code, an, "phone-an-0002").status_code == 200
     assert attempt_of(room, exam_id, an).join_flags == []
+
+
+# --- Leftovers from the final review ---------------------------------------------------------------
+
+
+def test_reset_waits_for_a_join_in_progress(room: Room) -> None:
+    s = room.students[0]
+    done = threading.Event()
+
+    def reset() -> None:
+        reset_device(room, room.exam_id, s.attempt_id)
+        done.set()
+
+    worker = threading.Thread(target=reset)
+    with EXAM_WRITE_LOCK:  # what a join holds while it reads the holders and binds the phone
+        worker.start()
+        assert not done.wait(0.5)
+        assert active_bindings(room, s.attempt_id) == 1
+    worker.join(10)
+    assert done.is_set() and active_bindings(room, s.attempt_id) == 0
+
+
+def test_release_and_approve_race(room: Room) -> None:
+    exam_id, code, ids = open_waiting(room, ["Lê An", "Trần Bình", "Đỗ Chi", "Vũ Dũng"])
+    for i, student_id in enumerate(ids):
+        joined = join(room, code, student_id, f"race-phone-{i:04d}")
+        att_id = joined.json()["attempt"]["attempt_id"]
+        barrier = threading.Barrier(2)
+        codes: dict[str, int] = {}
+
+        def hand_back(b: threading.Barrier = barrier, j: Response = joined, c: dict[str, int] = codes) -> None:
+            b.wait()
+            c["release"] = release(room, j).status_code
+
+        def let_in(b: threading.Barrier = barrier, a: str = att_id, c: dict[str, int] = codes) -> None:
+            b.wait()
+            c["approve"] = room.teacher("POST", f"/rooms/{exam_id}/attempts/{a}/approve").status_code
+
+        threads = [threading.Thread(target=hand_back), threading.Thread(target=let_in)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        assert codes["approve"] == 200 and codes["release"] in {200, 409}
+        assert attempt_of(room, exam_id, student_id).state == "READY"
+        # Handed back: nobody holds it. Refused: the phone still does. Never something in between.
+        assert active_bindings(room, att_id) == (0 if codes["release"] == 200 else 1)
+        if codes["release"] == 200:
+            # The approval was for the old phone; the next one still has to be let in.
+            again = join(room, code, student_id, f"next-phone-{i:04d}").json()
+            assert again["attempt"]["state"] == "PENDING_APPROVAL"
+
+
+def test_student_who_moved_class_is_refused(room: Room) -> None:
+    _, code, (an, binh) = open_waiting(room, ["Lê An", "Trần Bình"])
+    assert join(room, code, an, "phone-an-0001").status_code == 200
+    with room.db() as db:
+        membership = db.execute(select(ClassMembership).where(ClassMembership.student_id == an)).scalar_one()
+        membership.active_to = datetime.now(UTC)
+        db.commit()
+    names = room.phone.get(f"/api/v1/room/{code}/names").json()["names"]
+    assert [n["student_id"] for n in names] == [binh]
+    assert join(room, code, an, "phone-an-0001").status_code == 403
+
+
+def test_join_cannot_probe_room_codes(room: Room) -> None:
+    code = running_room_code(room)
+    guesses = [join(room, f"ZZZZ{i:02d}", "no-such-student", "probe-phone-1").status_code for i in range(12)]
+    assert guesses == [404] * 10 + [429] * 2
+    # Blocked: the right code looks the same as a wrong one, here and on the list of names.
+    assert join(room, code, "no-such-student", "probe-phone-1").status_code == 429
+    assert room.phone.get(f"/api/v1/room/{code}/names").status_code == 429
+
+
+def test_dismiss_never_lets_a_rebound_phone_in(room: Room) -> None:
+    s = room.students[0]
+    code = running_room_code(room)
+    join(room, code, s.principal.student_id, "other-phone-01")  # NAME_CONTESTED, on the teacher's screen
+    att_id, headers, _ = _rebind_after_reset(room)
+    # "Đã xem" tapped on a screen that does not show the new phone yet.
+    assert room.teacher("POST", f"/rooms/{room.exam_id}/attempts/{att_id}/dismiss-review").status_code == 200
+    assert attempt_of(room, room.exam_id, s.principal.student_id).join_flags == ["REBOUND"]
+    assert room.phone.get("/api/v1/attempts/me/paper", headers=headers).status_code == 403

@@ -122,6 +122,24 @@ describe("Học sinh chọn tên để vào phòng", () => {
     expect(await screen.findByLabelText("Tìm tên")).toBeInTheDocument();
   });
 
+  it("chọn tên khác mà bị từ chối thì ở lại danh sách, không quay về lời mời tiếp tục", async () => {
+    window.localStorage.setItem(
+      "eg_last_join",
+      JSON.stringify({ room_code: "ABC123", student_id: "s-old", full_name: "Lê Cũ", exam_title: "Kiểm tra 15 phút" })
+    );
+    vi.spyOn(roomApi, "join").mockRejectedValue(
+      new ApiError("Tên này đã có máy khác chọn. Hãy báo thầy/cô để được kiểm tra.", 409, null)
+    );
+    openAt("/join?room=ABC123");
+    fireEvent.click(await screen.findByRole("button", { name: "Chọn tên khác" }));
+    fireEvent.click(screen.getByRole("button", { name: /Nguyễn Văn An/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Đúng, vào phòng" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Tên này đã có máy khác chọn.");
+    await waitFor(() => expect(roomApi.names).toHaveBeenCalledTimes(2));
+    expect(await screen.findByLabelText("Tìm tên")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tiếp tục làm bài" })).not.toBeInTheDocument();
+  });
+
   it("chọn nhầm tên thì trả lại và quay về danh sách", async () => {
     vi.spyOn(roomApi, "join").mockResolvedValue({ attempt_token: "tok-1", attempt: PENDING });
     const release = vi.spyOn(roomApi, "releaseName").mockResolvedValue({ status: "released" });

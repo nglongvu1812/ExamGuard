@@ -13,7 +13,6 @@
 - Đợt 3: QR ở phòng chờ dùng địa chỉ mạng máy chủ tự chọn. Laptop nối nhiều mạng thì có thể chọn sai; trang tổng quan vẫn có ô chọn card mạng.
 - Đợt 3: ai có mã phòng và ở trong Wi-Fi lớp xem được họ tên cả lớp của phòng đang mở (đổi lại đã chấp nhận ở ADR-018).
 - Đợt 3: em đổi máy giữa giờ phải chờ giáo viên bấm "Cho vào" lần nữa (dấu `REBOUND`); đồng hồ vẫn chạy trong lúc chờ.
-- Đợt 3, để sau (soát cuối): gỡ tên không chạy trong khóa ghi chung, nên máy đang vào đúng lúc đó có thể nhận 401 và phải quét lại; bấm "Chọn tên khác" mà bị từ chối thì quay về màn hình "Tiếp tục"; chưa có test tranh chấp thật giữa trả tên và duyệt, chưa có test em rời lớp giữa chừng; đường `/join` vẫn để dò mã phòng (đếm theo IP và mã, có từ trước).
 - Bản sao lưu tự động chưa có giới hạn số lượng: mỗi buổi thi thêm hai bản.
 - Màn hình "đã nộp" của học sinh còn hiện giờ dạng UTC thô; sửa ở đợt 4.
 
