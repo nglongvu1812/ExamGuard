@@ -1,0 +1,143 @@
+<!doctype html>
+<!-- Bản mẫu tĩnh cho đợt 4: dữ liệu giả, nút không hoạt động. Màu và chữ theo DESIGN.md. -->
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bản mẫu đợt 4: Buổi thi</title>
+<style>
+  :root { --navy:#1E3A5F; --teal:#0F766E; --ink:#0F172A; --ink2:#475569; --line:#E2E8F0; --bg:#F8FAFC;
+          --warn:#B45309; --warnbg:#FFFBEB; --warnline:#FDE68A; --bad:#B91C1C; --ok:#15803D; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 "Be Vietnam Pro",-apple-system,"Segoe UI",sans-serif; }
+  .pick { position:sticky; top:0; z-index:2; display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:10px 16px; background:#0F172A; color:#CBD5E1; font-size:13px; }
+  .pick button { background:transparent; color:#fff; border:1px solid #475569; border-radius:6px; padding:6px 12px; font:inherit; cursor:pointer; }
+  .pick button[aria-pressed=true] { background:#fff; color:var(--ink); }
+  .app { display:grid; grid-template-columns:208px minmax(0,1fr); min-height:calc(100vh - 50px); }
+  nav { background:#fff; border-right:1px solid var(--line); padding:20px 12px; }
+  nav b { display:block; padding:0 12px 16px; font-size:16px; color:var(--navy); }
+  nav a { display:block; padding:10px 12px; border-radius:8px; color:#334155; text-decoration:none; font-weight:500; }
+  nav a[aria-current] { background:var(--navy); color:#fff; }
+  main { padding:28px 32px 48px; max-width:1180px; width:100%; }
+  h1 { font-size:24px; line-height:1.25; margin:0; } h2 { font-size:17px; margin:0; }
+  .sub { color:var(--ink2); margin:4px 0 0; }
+  .head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:24px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .btn { border:1px solid #CBD5E1; background:#fff; color:var(--ink); border-radius:8px; padding:9px 16px; font:inherit; font-weight:600; cursor:pointer; }
+  .btn.main { background:var(--teal); border-color:var(--teal); color:#fff; }
+  .btn.bad { background:#fff; border-color:#FECACA; color:var(--bad); }
+  .btn.small { padding:6px 12px; font-size:14px; }
+  .btn:focus-visible, .pick button:focus-visible, nav a:focus-visible { outline:2px solid var(--teal); outline-offset:2px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:20px; }
+  .wait { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,6fr); gap:20px; align-items:start; }
+  .qr { text-align:center; } .qr svg { width:min(100%,340px); height:auto; }
+  .mono { font-family:"JetBrains Mono",ui-monospace,Menlo,monospace; font-variant-numeric:tabular-nums; }
+  .code { font-size:44px; font-weight:600; letter-spacing:.08em; line-height:1.2; }
+  .big { font-size:40px; font-weight:600; line-height:1.1; }
+  .stack { display:grid; gap:20px; }
+  .need { border-color:var(--warnline); background:var(--warnbg); }
+  .need h2 { color:var(--warn); }
+  ul.people { list-style:none; margin:12px 0 0; padding:0; }
+  ul.people li { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--warnline); }
+  ul.people small { display:block; color:var(--ink2); font-size:14px; }
+  .names { columns:2; column-gap:24px; margin:12px 0 0; padding:0; list-style:none; color:#334155; }
+  .names li { padding:3px 0; break-inside:avoid; } .names .no { color:#64748B; }
+  .bar { display:grid; grid-template-columns:auto 1fr auto; gap:32px; align-items:center; margin-bottom:20px; }
+  .clock { font-size:56px; font-weight:600; line-height:1; }
+  .counts { display:flex; gap:32px; flex-wrap:wrap; } .counts span { display:block; color:var(--ink2); font-size:14px; } .counts strong { font-size:26px; line-height:1.2; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; } th { text-align:left; color:var(--ink2); font-size:14px; font-weight:600; padding:8px 8px 8px 0; }
+  td { padding:10px 8px 10px 0; border-top:1px solid var(--line); } td:last-child, th:last-child { text-align:right; }
+  .prog { display:inline-block; width:110px; height:6px; border-radius:3px; background:var(--line); vertical-align:middle; margin-right:8px; } .prog i { display:block; height:100%; border-radius:3px; background:var(--teal); }
+  .link { background:none; border:0; color:var(--navy); font:inherit; font-weight:600; text-decoration:underline; cursor:pointer; padding:6px; }
+  [hidden] { display:none !important; }
+  @media (max-width:900px) { .app { grid-template-columns:1fr; } nav { display:flex; align-items:center; overflow-x:auto; padding:8px; } nav b { display:none; } .wait,.bar { grid-template-columns:1fr; gap:16px; } main { padding:20px 16px; } }
+</style>
+</head>
+<body>
+<div class="pick">Bản mẫu, dữ liệu giả:
+  <button data-show="wait" aria-pressed="true">Phòng chờ</button>
+  <button data-show="run" aria-pressed="false">Đang thi</button>
+  <button data-show="list" aria-pressed="false">Danh sách buổi thi</button>
+</div>
+<div class="app">
+  <nav aria-label="Mục chính"><b>ExamGuard</b><a href="#" aria-current="page">Buổi thi</a><a href="#">Lớp</a><a href="#">Đề</a><a href="#">Cài đặt</a></nav>
+  <main>
+    <section id="wait">
+      <div class="head">
+        <div><h1>Kiểm tra 15 phút, lớp 12A1</h1><p class="sub">Phòng chờ. Đề Hàm số, 20 câu, 15 phút.</p></div>
+        <div class="row"><button class="btn">Hủy buổi thi</button><button class="btn main">Bắt đầu làm bài</button></div>
+      </div>
+      <div class="wait">
+        <div class="card qr">
+          <svg viewBox="0 0 29 29" role="img" aria-label="Mã QR giả" shape-rendering="crispEdges"><rect width="29" height="29" fill="#fff"/><g id="cells" fill="#0F172A"></g></svg>
+          <p class="sub">Quét mã rồi chạm tên mình</p>
+          <p class="sub" style="margin-top:14px">Không quét được: mở <span class="mono">http://192.168.1.10:8000</span> rồi gõ mã</p>
+          <div class="mono code">9GXLP9</div>
+          <button class="btn small" style="margin-top:12px">Phóng to cho cả lớp xem</button>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="head" style="margin:0"><div><span class="big mono">36</span> <span class="sub">trên 40 em đã vào</span></div><button class="btn">Cho cả lớp vào</button></div>
+          </div>
+          <div class="card need">
+            <h2>Cần xem: 2 em</h2>
+            <ul class="people">
+              <li><div>Thí sinh 07<small>Có máy khác cũng chọn tên này</small></div><div class="row"><button class="btn small">Gỡ tên</button><button class="btn small">Cho vào</button></div></li>
+              <li><div>Thí sinh 21<small>Máy mới nhận lại tên này</small></div><div class="row"><button class="btn small">Gỡ tên</button><button class="btn small">Cho vào</button></div></li>
+            </ul>
+          </div>
+          <div class="card"><h2>Chưa vào: 4 em</h2><ul class="names"><li>Thí sinh 03</li><li>Thí sinh 15</li><li>Thí sinh 28</li><li>Thí sinh 39</li></ul></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="run" hidden>
+      <div class="head" style="margin-bottom:12px">
+        <div><h1>Kiểm tra 15 phút, lớp 12A1</h1><p class="sub">Đang thi</p></div>
+        <div class="row"><button class="btn">Mã vào phòng</button><button class="btn">Tạm dừng</button><button class="btn bad">Đóng phòng thu bài</button></div>
+      </div>
+      <div class="card bar">
+        <div><div class="mono clock">08:42</div><span class="sub">còn lại</span></div>
+        <div class="counts"><div><strong class="mono">31</strong><span>đang làm</span></div><div><strong class="mono">6</strong><span>đã nộp</span></div><div><strong class="mono" style="color:var(--warn)">2</strong><span>mất mạng</span></div><div><strong class="mono">1</strong><span>chưa vào</span></div></div>
+        <button class="btn">Cộng giờ cả lớp</button>
+      </div>
+      <div class="card need" style="margin-bottom:20px">
+        <h2>Cần chú ý: 3 em</h2>
+        <ul class="people">
+          <li><div>Thí sinh 12<small>Mất mạng 2 phút, đã lưu 9 trên 20 câu. Em vẫn làm tiếp được trên máy.</small></div><button class="btn small">Xem</button></li>
+          <li><div>Thí sinh 30<small>Mất mạng 40 giây, đã lưu 14 trên 20 câu.</small></div><button class="btn small">Xem</button></li>
+          <li><div>Thí sinh 39<small>Vừa vào, chờ thầy/cô cho làm bài</small></div><button class="btn small">Cho vào</button></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>Cả lớp</h2>
+        <table><thead><tr><th>Họ tên</th><th>Tình trạng</th><th>Đã lưu</th><th><span hidden>Thao tác</span></th></tr></thead><tbody id="rows"></tbody></table>
+      </div>
+    </section>
+
+    <section id="list" hidden>
+      <div class="head"><h1>Buổi thi</h1><button class="btn main">Tạo buổi thi</button></div>
+      <div class="card" style="border-color:var(--teal);margin-bottom:20px"><div class="head" style="margin:0"><div><h2>Kiểm tra 15 phút, lớp 12A1</h2><p class="sub">Đang thi, còn 08:42</p></div><button class="btn main">Vào phòng</button></div></div>
+      <div class="card"><h2>Đã xong</h2><table><thead><tr><th>Buổi thi</th><th>Lớp</th><th>Kết quả</th><th></th></tr></thead><tbody>
+        <tr><td>Giữa kỳ I</td><td>12A1</td><td>Chưa duyệt điểm</td><td><button class="link">Mở</button></td></tr>
+        <tr><td>Kiểm tra 45 phút</td><td>11B2</td><td>Đã công bố</td><td><button class="link">Mở</button></td></tr></tbody></table></div>
+    </section>
+  </main>
+</div>
+<script>
+  // Fake QR pattern and fake rows, only so the layout has something to hold.
+  let cells = "", finder = (x, y) => `<path d="M${x} ${y}h7v7h-7zM${x+1} ${y+1}v5h5v-5z" fill-rule="evenodd"/><rect x="${x+2}" y="${y+2}" width="3" height="3"/>`;
+  for (let y = 2; y < 27; y++) for (let x = 2; x < 27; x++) {
+    const corner = (x < 10 && y < 10) || (x > 18 && y < 10) || (x < 10 && y > 18);
+    if (!corner && (x * 7 + y * 13 + x * y * 3) % 5 < 2) cells += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+  }
+  document.getElementById("cells").innerHTML = cells + finder(2, 2) + finder(20, 2) + finder(2, 20);
+  document.getElementById("rows").innerHTML = [["Thí sinh 01","Đang làm",13],["Thí sinh 02","Đã nộp",20],["Thí sinh 03","Đang làm",11],["Thí sinh 04","Đang làm",16],["Thí sinh 05","Đã nộp",19]]
+    .map(([n, s, k]) => `<tr><td>${n}</td><td>${s}</td><td><span class="prog"><i style="width:${k * 5}%"></i></span><span class="mono">${k}/20</span></td><td><button class="link">Xem</button></td></tr>`).join("");
+  document.querySelectorAll("[data-show]").forEach((b) => b.onclick = () => {
+    document.querySelectorAll("[data-show]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    ["wait", "run", "list"].forEach((id) => document.getElementById(id).hidden = id !== b.dataset.show);
+  });
+</script>
+</body>
+</html>
