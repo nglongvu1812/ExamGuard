@@ -123,3 +123,12 @@ it("a slow answer for the first set does not replace the one chosen after it", a
   await new Promise((r) => setTimeout(r, 10));
   expect(screen.getByText("Dùng 1 trên 1 câu")).toBeInTheDocument();
 });
+
+it("chọn sẵn đề đã có câu, không chọn đề vừa nhập còn trống", async () => {
+  vi.mocked(questionSetApi.list).mockResolvedValue([
+    questionSet({ id: "empty", title: "Đề mới nhập", question_count: 0, waiting_count: 4 }),
+    questionSet({ id: "b", title: "Đề khác" }),
+  ]);
+  await open();
+  await waitFor(() => expect(screen.getByLabelText("Đề")).toHaveValue("b"));
+});

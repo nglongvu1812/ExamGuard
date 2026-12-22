@@ -1,0 +1,234 @@
+import { useCallback, useEffect, useState } from "react";
+import { questionApi, type QuestionDraftDTO } from "../../../api/client";
+import { RichContentBlocks } from "../../../components/RichContentBlocks";
+import { errorText } from "../../../lib/errorText";
+
+const WARNING_TEXT: Record<string, string> = {
+  ANSWER_NOT_FOUND: "Chưa thấy đáp án đúng trong tệp. Thầy/cô chọn đáp án.",
+  MULTIPLE_KEYS_DETECTED: "Tệp đánh dấu nhiều đáp án. Thầy/cô chọn một.",
+  INSUFFICIENT_OPTIONS: "Chỉ đọc được dưới 2 phương án. Hãy sửa trong tệp rồi nhập lại.",
+  EMPTY_QUESTION_BODY: "Không đọc được nội dung câu hỏi.",
+  MATH_FALLBACK_IMAGE: "Công thức kiểu cũ được giữ dưới dạng ảnh. Hãy xem ảnh có rõ không.",
+  MATH_PARSE_WARNING: "Công thức có thể hiện chưa đúng. Hãy so với tệp gốc.",
+  EXTERNAL_IMAGE_BLOCKED: "Ảnh nằm trên Internet nên không lấy vào. Hãy chèn ảnh thẳng vào tệp rồi nhập lại.",
+  LEGACY_VECTOR_IMAGE: "Hình vẽ kiểu cũ có thể không hiện trên điện thoại.",
+  MISSING_IMAGE_BINARY: "Thiếu ảnh trong tệp Word.",
+  MISSING_IMAGE_RELATION: "Thiếu ảnh trong tệp Word.",
+  PDF_VECTOR_OR_COMPLEX_LAYOUT: "Trang này có hình vẽ hoặc bảng. Hãy so với tệp gốc.",
+  PDF_LOW_TEXT_DENSITY_OCR_NEEDED: "Trang này có vẻ là ảnh chụp nên máy đọc được ít chữ. Hãy so với tệp gốc.",
+  DUPLICATE_OPTION_TEXT: "Có hai phương án giống nhau.",
+};
+
+interface ImportReviewProps {
+  jobId: string;
+  /** Some questions went into the Đề. */
+  onApproved: () => Promise<void>;
+}
+
+const isClear = (d: QuestionDraftDTO) => d.warnings.length === 0 && d.answer.correct_option_ids.length > 0;
+
+/** The questions of an imported file that the teacher has not let into the Đề yet. */
+export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
+  const [drafts, setDrafts] = useState<QuestionDraftDTO[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [edited, setEdited] = useState<QuestionDraftDTO["blocks"] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const job = await questionApi.getImportJob(jobId);
+    setDrafts(job.drafts.filter((d) => d.status !== "APPROVED"));
+  }, [jobId]);
+
+  useEffect(() => {
+    load().catch((err: unknown) => setError(errorText(err)));
+  }, [load]);
+
+  const act = async (action: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      setEdited(null);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const approve = (action: () => Promise<unknown>) =>
+    act(async () => {
+      await action();
+      await load();
+      await onApproved();
+    });
+  const change = (draft: QuestionDraftDTO, payload: Parameters<typeof questionApi.updateDraft>[1]) =>
+    act(async () => {
+      const next = await questionApi.updateDraft(draft.id, payload);
+      setDrafts((prev) => prev.map((d) => (d.id === draft.id ? next : d)));
+    });
+
+  const alert = error ? (
+    <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+      {error}
+    </p>
+  ) : null;
+  if (drafts.length === 0) return alert;
+
+  const clear = drafts.filter(isClear).length;
+  const selected = drafts.find((d) => d.id === selectedId) ?? drafts[0]!;
+  const hasKey = selected.answer.correct_option_ids.length > 0;
+  let textNumber = 0;
+
+  return (
+    <section aria-label="Câu chờ xem" className="space-y-4 rounded-xl border border-[#FDE68A] bg-white p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">{`Còn ${drafts.length} câu chờ thầy/cô xem`}</h2>
+          <p className="mt-0.5 text-sm text-slate-600">Câu chưa duyệt thì chưa nằm trong đề và không ra trong buổi thi.</p>
+        </div>
+        {clear > 0 ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void approve(() => questionApi.approveReadyInJob(jobId))}
+            className="rounded-lg bg-[#0F766E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0c5f59] disabled:opacity-60"
+          >
+            {`Duyệt ${clear} câu đã rõ`}
+          </button>
+        ) : null}
+      </div>
+      {alert}
+
+      <div className="grid gap-5 md:grid-cols-[220px_1fr]">
+        <ul className="max-h-[70vh] space-y-1 overflow-y-auto pr-1">
+          {drafts.map((d) => (
+            <li key={d.id}>
+              <button
+                type="button"
+                aria-current={d.id === selected.id}
+                onClick={() => {
+                  setSelectedId(d.id);
+                  setEdited(null);
+                }}
+                className={`w-full rounded-lg px-3 py-2 text-left text-sm ${
+                  d.id === selected.id ? "bg-slate-100" : "hover:bg-slate-50"
+                }`}
+              >
+                <span className="font-semibold">{`Câu ${d.position}`}</span>
+                <span className={isClear(d) ? "text-slate-600" : "text-[#92400E]"}>
+                  {isClear(d) ? ", đã rõ" : d.answer.correct_option_ids.length === 0 ? ", chưa có đáp án" : ", cần so lại"}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        <div className="min-w-0 space-y-4 text-sm">
+          {selected.warnings.length > 0 ? (
+            <ul className="space-y-1 rounded-lg bg-[#FFFBEB] p-3 text-[#92400E]">
+              {selected.warnings.map((w) => (
+                <li key={w}>{WARNING_TEXT[w] ?? "Có chỗ máy đọc chưa chắc. Hãy so với tệp gốc."}</li>
+              ))}
+            </ul>
+          ) : null}
+
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-semibold">Học sinh sẽ thấy</h3>
+              {edited ? null : (
+                <button
+                  type="button"
+                  onClick={() => setEdited(selected.blocks)}
+                  className="font-semibold text-[#1E3A5F] underline"
+                >
+                  Sửa chữ
+                </button>
+              )}
+            </div>
+            {edited ? (
+              <div className="mt-2 space-y-2">
+                {edited.map((block, i) => {
+                  if (block.type !== "text") return <RichContentBlocks key={i} blocks={[block]} />;
+                  textNumber += 1;
+                  return (
+                    <textarea
+                      key={i}
+                      rows={2}
+                      aria-label={`Đoạn chữ ${textNumber}`}
+                      value={block.text ?? ""}
+                      onChange={(e) =>
+                        setEdited(edited.map((b, j) => (j === i ? { ...b, text: e.target.value } : b)))
+                      }
+                      className="w-full rounded-lg border border-slate-300 p-2"
+                    />
+                  );
+                })}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void change(selected, { blocks: edited.filter((b) => b.type !== "text" || b.text?.trim()) })
+                    }
+                    className="rounded-lg bg-[#0F766E] px-3 py-1.5 font-semibold text-white disabled:opacity-60"
+                  >
+                    Lưu chữ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEdited(null)}
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold"
+                  >
+                    Bỏ sửa
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-1">
+                <RichContentBlocks blocks={selected.blocks} />
+              </div>
+            )}
+          </div>
+
+          <fieldset disabled={busy} className="space-y-1.5">
+            <legend className="mb-1 font-semibold">Đáp án đúng</legend>
+            {selected.options.map((o) => (
+              <label
+                key={o.option_id}
+                className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 px-3 py-2 has-checked:border-[#0F766E] has-checked:bg-emerald-50"
+              >
+                <input
+                  type="radio"
+                  className="mt-1"
+                  name={`answer-${selected.id}`}
+                  checked={selected.answer.correct_option_ids.includes(o.option_id)}
+                  onChange={() => void change(selected, { correct_option_ids: [o.option_id] })}
+                />
+                <span className="font-semibold">{`${o.label}.`}</span>
+                <RichContentBlocks blocks={o.blocks} />
+              </label>
+            ))}
+          </fieldset>
+
+          <details open={!isClear(selected)}>
+            <summary className="cursor-pointer font-semibold">Chữ trong tệp gốc</summary>
+            <p className="mt-1 rounded-lg bg-slate-50 p-3 break-words whitespace-pre-wrap">
+              {selected.source.raw_preview || "Không có chữ nào để so."}
+            </p>
+          </details>
+
+          <button
+            type="button"
+            disabled={busy || !hasKey || edited !== null}
+            onClick={() => void approve(() => questionApi.approveDraft(selected.id))}
+            className="rounded-lg border border-[#0F766E] px-4 py-2 font-semibold text-[#0F766E] hover:bg-emerald-50 disabled:opacity-50"
+          >
+            Duyệt câu này
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}

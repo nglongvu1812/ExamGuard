@@ -5,11 +5,9 @@ import { AppRoutes } from "./App";
 import { StudentApp } from "./student/StudentApp";
 import { exam } from "./test/teacherFixtures";
 import {
-  backupApi,
   examApi,
   monitoringApi,
   paperApi,
-  questionApi,
   roomApi,
   rosterApi,
   studentExamApi,
@@ -137,36 +135,6 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     expect(screen.getByText("Nhập Excel / CSV")).toBeInTheDocument();
   });
 
-  it("renders question bank & converter page with approved KaTeX item", async () => {
-    vi.spyOn(questionApi, "listBank").mockResolvedValue([
-      {
-        question_id: "q1",
-        version_id: "qv1",
-        bank_name: "Toán 12",
-        version_number: 1,
-        blocks: [
-          { type: "text", text: "Tính " },
-          { type: "math", latex: "\\frac{1}{2}" },
-        ],
-        options: [],
-        correct_option_ids: [],
-        approved_at: "2026-11-08T11:00:00Z",
-      },
-    ]);
-
-    render(
-      <MemoryRouter initialEntries={["/questions"]}>
-        <AppRoutes />
-      </MemoryRouter>
-    );
-
-    expect(
-      await screen.findByText("Ngân hàng đề & Trình chuyển đổi (.docx / .pdf / .xlsx)")
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Cấu hình đọc file Excel")).toBeInTheDocument();
-    expect(await screen.findByText("Ngân hàng câu hỏi đã duyệt (1)")).toBeInTheDocument();
-  });
-
   it("renders student active exam screen, saves answer with ACK badge, and opens submit confirm", async () => {
     window.sessionStorage.setItem("eg_student_token", "tok-active");
     vi.spyOn(roomApi, "getMyAttempt").mockResolvedValue({
@@ -228,29 +196,6 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     expect(await screen.findByText("Đã lưu")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Nộp bài ngay/i }));
     expect(await screen.findByText("Xác nhận nộp bài?")).toBeInTheDocument();
-  });
-
-  it("renders settings & backup page on /settings", async () => {
-    vi.spyOn(backupApi, "listBackups").mockResolvedValue([
-      {
-        id: "bk1",
-        created_at: "2026-11-08T11:00:00Z",
-        schema_version: "0004_exam_engine_and_answers",
-        sha256: "abcdef1234567890abcdef1234567890",
-        location: "examguard_manual_test.zip",
-        record_counts: { exams: 1 },
-        verified_at: null,
-      },
-    ]);
-
-    render(
-      <MemoryRouter initialEntries={["/settings"]}>
-        <AppRoutes />
-      </MemoryRouter>
-    );
-
-    expect(await screen.findByText("Sao lưu, Khôi phục & Cài đặt hệ thống")).toBeInTheDocument();
-    expect(await screen.findByText("examguard_manual_test.zip")).toBeInTheDocument();
   });
 
   it("shows a locked student first and opens that student's panel", async () => {
@@ -600,12 +545,12 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
           <AppRoutes />
         </MemoryRouter>
       );
-      expect(await screen.findByText("192.168.1.10")).toBeInTheDocument();
+      expect(await screen.findByText("http://192.168.1.10:8000")).toBeInTheDocument();
       await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
       expect(screen.queryByText(/Địa chỉ Wi-Fi của máy vừa đổi/)).not.toBeInTheDocument();
       await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
       expect(await screen.findByText(/Địa chỉ Wi-Fi của máy vừa đổi/)).toBeInTheDocument();
-      expect(screen.getByText("192.168.1.20")).toBeInTheDocument();
+      expect(screen.getByText("http://192.168.1.20:8000")).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

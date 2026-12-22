@@ -418,6 +418,8 @@ export interface ImportJobResponse {
   job_id: string;
   status: string;
   parser_version: string;
+  /** The Đề these questions go into. */
+  question_set_id: string | null;
   summary: {
     total_questions: number;
     warnings_count: number;
@@ -450,9 +452,6 @@ export const questionApi = {
       "teacher"
     );
   },
-  importDocx(file: File): Promise<ImportJobResponse> {
-    return questionApi.importFile(file, "auto");
-  },
   getImportJob(jobId: string): Promise<ImportJobResponse> {
     return fetchJson<ImportJobResponse>(`/api/v1/questions/import/${jobId}`, undefined, "teacher");
   },
@@ -466,22 +465,19 @@ export const questionApi = {
       "teacher"
     );
   },
-  approveDraft(draftId: string, bank_name: string): Promise<{ question_id: string; version_id: string }> {
+  approveDraft(draftId: string): Promise<{ question_id: string; version_id: string }> {
     return fetchJson<{ question_id: string; version_id: string }>(
       `/api/v1/questions/drafts/${draftId}/approve`,
-      { method: "POST", body: JSON.stringify({ bank_name }) },
+      { method: "POST" },
       "teacher"
     );
   },
-  approveReadyInJob(jobId: string, bank_name: string): Promise<{ approved_count: number; skipped_count: number }> {
+  approveReadyInJob(jobId: string): Promise<{ approved_count: number; skipped_count: number }> {
     return fetchJson<{ approved_count: number; skipped_count: number }>(
       `/api/v1/questions/import/${jobId}/approve-ready`,
-      { method: "POST", body: JSON.stringify({ bank_name }) },
+      { method: "POST" },
       "teacher"
     );
-  },
-  listBank(): Promise<ApprovedQuestionDTO[]> {
-    return fetchJson<ApprovedQuestionDTO[]>("/api/v1/questions/bank", undefined, "teacher");
   },
 };
 
@@ -916,6 +912,17 @@ export interface AttemptTimelineResponse {
 }
 
 export const monitoringApi = {
+  /** Thresholds every new exam starts with. */
+  getDefaults(): Promise<MonitoringPolicyDTO> {
+    return fetchJson<MonitoringPolicyDTO>("/api/v1/system/monitoring-defaults", undefined, "teacher");
+  },
+  setDefaults(policy: MonitoringPolicyDTO): Promise<MonitoringPolicyDTO> {
+    return fetchJson<MonitoringPolicyDTO>(
+      "/api/v1/system/monitoring-defaults",
+      { method: "PUT", body: JSON.stringify(policy) },
+      "teacher"
+    );
+  },
   getSnapshot(examId: string): Promise<RoomMonitoringSnapshotDTO> {
     return fetchJson<RoomMonitoringSnapshotDTO>(
       `/api/v1/monitoring/exams/${examId}`,

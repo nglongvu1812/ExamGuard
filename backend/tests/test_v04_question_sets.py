@@ -12,7 +12,7 @@ import httpx
 from alembic import command
 from app.core.config import Settings
 from app.db.migrate import alembic_config, upgrade_to_head
-from app.db.models import AuditEvent, Exam, ExamQuestion
+from app.db.models import AuditEvent, Exam, ExamQuestion, QuestionDraft
 from app.services.audit_service import verify_audit_chain
 from docx import Document
 from fastapi.testclient import TestClient
@@ -193,6 +193,27 @@ def test_approving_an_import_builds_one_set(room: Room) -> None:
     assert (done["question_count"], done["waiting_count"]) == (4, 0)
     assert [q["position"] for q in done["questions"]] == [1, 2, 3, 4]
     assert [t.split()[1] for t in _texts(done)] == ["1", "2", "3", "4"]
+
+
+def test_import_says_which_set_it_made(room: Room) -> None:
+    job = _import(room.client, room.headers)
+    body = room.teacher("GET", f"/questions/import/{job}").json()
+    assert body["question_set_id"] == _set_named(room, "Giữa kỳ 1")["id"]
+
+
+def test_doubtful_questions_wait_for_the_teacher(room: Room) -> None:
+    """Approving everything that is ready leaves out what the converter was unsure of."""
+    job = _import(room.client, room.headers)
+    second = _drafts(room, job)[1]["id"]
+    with room.client.app.state.session_factory() as db:  # type: ignore[attr-defined]
+        draft = db.get(QuestionDraft, second)
+        draft.warnings_json = '["MATH_PARSE_WARNING"]'
+        db.commit()
+
+    res = room.teacher("POST", f"/questions/import/{job}/approve-ready").json()
+    assert res == {"approved_count": 3, "skipped_count": 1}
+    assert room.teacher("POST", f"/questions/drafts/{second}/approve").status_code == 200
+    assert _set_named(room, "Giữa kỳ 1")["question_count"] == 4
 
 
 def test_late_approval_keeps_the_teachers_order(room: Room) -> None:

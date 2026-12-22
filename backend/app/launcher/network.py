@@ -1,4 +1,4 @@
-"""LAN interface discovery, dynamic QR generation, and Windows firewall guidance."""
+"""LAN interface discovery, dynamic QR generation, and firewall guidance."""
 
 from __future__ import annotations
 
@@ -150,19 +150,20 @@ def generate_qr_svg(url: str) -> str:
 
 
 def get_firewall_guide(port: int) -> list[str]:
-    """Provide human-readable Windows Firewall troubleshooting steps."""
+    """What to check when phones cannot open the exam page, for the system this computer runs."""
+    if platform.system() == "Darwin":
+        firewall = (
+            "Mở Cài đặt hệ thống của macOS, mục Mạng, Tường lửa. Nếu tường lửa đang bật, "
+            f"hãy cho phép ExamGuard nhận kết nối đến (cổng {port})."
+        )
+    else:
+        firewall = (
+            "Mở Tường lửa của Windows, mục cho phép ứng dụng. Hãy cho phép ExamGuard "
+            f"trên mạng riêng (cổng {port})."
+        )
     return [
-        "Đảm bảo laptop giáo viên và điện thoại học sinh dùng chung một mạng Wi-Fi/AP nội bộ.",
-        (
-            "Nếu điện thoại không mở được trang thi, kiểm tra Windows Defender Firewall "
-            f"đã cho phép ExamGuard/Python nhận kết nối Private/LAN trên cổng {port}."
-        ),
-        (
-            "Tránh bật Client Isolation (AP Isolation) trên bộ phát Wi-Fi lớp học "
-            "vì tính năng này chặn điện thoại nhìn thấy máy chủ giáo viên."
-        ),
-        (
-            "Nếu dùng Windows Mobile Hotspot và có trên 8 thiết bị bị rớt mạng, "
-            "hãy chuyển sang Router/AP Wi-Fi nội bộ độc lập."
-        ),
+        "Máy của thầy/cô và điện thoại học sinh phải dùng chung một mạng Wi-Fi.",
+        firewall,
+        "Trên bộ phát Wi-Fi, tắt chế độ cách ly thiết bị (thường ghi là AP Isolation hoặc Client Isolation).",
+        "Nếu máy này đang tự phát Wi-Fi mà nhiều em bị rớt mạng, hãy chuyển sang một bộ phát Wi-Fi riêng.",
     ]

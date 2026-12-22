@@ -46,6 +46,11 @@ def _clean_title(title: str) -> str:
     return cleaned
 
 
+def set_id_of_import(db: Session, job_id: str) -> str | None:
+    """Files imported before Đề existed, and never approved, have none."""
+    return db.execute(select(QuestionSet.id).where(QuestionSet.import_job_id == job_id)).scalar_one_or_none()
+
+
 def set_for_import(db: Session, job: ImportJob) -> QuestionSet:
     """The one set of an imported file, named after it. The caller commits."""
     found = db.execute(

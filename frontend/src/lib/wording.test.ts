@@ -45,8 +45,7 @@ function shownText(source: string): string[] {
 const files = import.meta.glob<string>(
   [
     "../layouts/*.tsx",
-    "../pages/teacher/exams/*.{ts,tsx}",
-    "../pages/teacher/{LateAnswersPanel,PaperBridgePage,RoomAlerts}.tsx",
+    "../pages/teacher/**/*.{ts,tsx}",
     "!../**/*.test.{ts,tsx}",
   ],
   { query: "?raw", import: "default", eager: true }

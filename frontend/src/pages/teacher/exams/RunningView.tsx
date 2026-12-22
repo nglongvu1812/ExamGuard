@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { examApi, type ExamDetailDTO, type RoomMonitoringSnapshotDTO } from "../../../api/client";
+import { examApi, monitoringApi, type ExamDetailDTO, type RoomMonitoringSnapshotDTO } from "../../../api/client";
 import { useAskReason, useConfirm } from "../../../components/ConfirmDialog";
 import { examStatusLabel } from "../../../lib/examStatus";
 import { isClassTimeUp, RoomAlerts } from "../RoomAlerts";
+import { MonitoringPolicyForm } from "../settings/MonitoringPolicyForm";
 import { AttemptDrawer } from "./AttemptDrawer";
 import { countRoom, needsAttention, studentState } from "./attention";
 import { ExtendDialog } from "./ExtendDialog";
@@ -284,6 +285,16 @@ export function RunningView({ exam, snapshot, heading, networkIp, stale, run }: 
           </tbody>
         </table>
       </section>
+
+      <details className="max-w-xl rounded-xl border border-slate-200 bg-white p-5">
+        <summary className="cursor-pointer text-sm font-semibold">Ngưỡng mất kết nối của buổi này</summary>
+        <div className="mt-3">
+          <MonitoringPolicyForm
+            initial={snapshot.policy}
+            save={(policy) => monitoringApi.updatePolicy(exam.exam_id, policy)}
+          />
+        </div>
+      </details>
 
       {open === "poster" && link ? (
         <JoinPoster link={link} joined={roster.length - counts.absent} total={roster.length} onClose={closeOverlay} />

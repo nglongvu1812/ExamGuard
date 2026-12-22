@@ -135,6 +135,14 @@ describe("đang thi", () => {
     expect(screen.getByText(warning)).toBeInTheDocument();
   });
 
+  it("đổi được ngưỡng mất kết nối của riêng buổi này", async () => {
+    const save = vi.spyOn(monitoringApi, "updatePolicy").mockImplementation(async (_id, policy) => policy);
+    await openExam("RUNNING", snapshot());
+    fireEvent.change(screen.getByLabelText("Báo mất mạng sau (giây)"), { target: { value: "30" } });
+    await press("Lưu ngưỡng");
+    expect(save).toHaveBeenCalledWith("ex", { ...snapshot().policy, disconnect_s: 30 });
+  });
+
   it("mã vào phòng vẫn xem được khi đang thi", async () => {
     await openExam("RUNNING", snapshot());
     await press("Mã vào phòng");

@@ -10,12 +10,12 @@ import { ConfirmProvider } from "./components/ConfirmDialog";
 import { TeacherLayout } from "./layouts/TeacherLayout";
 import { ClassesPage } from "./pages/teacher/ClassesPage";
 import { ExamListPage } from "./pages/teacher/exams/ExamListPage";
-import { LanHelpPage } from "./pages/teacher/LanHelpPage";
 import { ExamPage } from "./pages/teacher/exams/ExamPage";
 import { NewExamPage } from "./pages/teacher/exams/NewExamPage";
 import { PaperBridgePage } from "./pages/teacher/PaperBridgePage";
-import { QuestionBankPage } from "./pages/teacher/QuestionBankPage";
-import { SettingsBackupPage } from "./pages/teacher/SettingsBackupPage";
+import { SetListPage } from "./pages/teacher/sets/SetListPage";
+import { SetPage } from "./pages/teacher/sets/SetPage";
+import { SettingsPage } from "./pages/teacher/settings/SettingsPage";
 
 const NETWORK_POLL_MS = 10_000;
 
@@ -86,20 +86,15 @@ export function AppRoutes() {
               <Routes>
                 <Route path="/" element={<ExamListPage />} />
                 <Route path="/classes" element={<ClassesPage />} />
-                <Route path="/sets" element={<QuestionBankPage />} />
-                <Route path="/sets/:setId" element={<QuestionBankPage />} />
+                <Route path="/sets" element={<SetListPage />} />
+                <Route path="/sets/:setId" element={<SetPage />} />
                 <Route path="/exams/new" element={<NewExamPage />} />
                 <Route path="/exams/:examId" element={<ExamPage networkIp={selectedIp} />} />
                 <Route path="/exams/:examId/paper" element={<PaperBridgePage />} />
                 <Route path="/results" element={<OldResultsAddress />} />
                 <Route
                   path="/settings"
-                  element={
-                    <div className="space-y-10">
-                      <SettingsBackupPage health={health} />
-                      <LanHelpPage network={network} onSelectIp={handleSelectIp} />
-                    </div>
-                  }
+                  element={<SettingsPage health={health} network={network} onSelectIp={handleSelectIp} />}
                 />
                 <Route path="/questions" element={<Navigate to="/sets" replace />} />
                 <Route path="/lan-help" element={<Navigate to="/settings" replace />} />

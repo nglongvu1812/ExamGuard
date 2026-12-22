@@ -37,7 +37,8 @@ export function NewExamPage() {
         setClasses(classList);
         setSets(setList);
         setClassId(classList[0]?.id ?? "");
-        setSetId(setList[0]?.id ?? "");
+        // A file just imported may have no approved question yet
+        setSetId((setList.find((s) => s.question_count > 0) ?? setList[0])?.id ?? "");
       })
       .catch((err: unknown) => {
         if (live) setError(errorText(err));

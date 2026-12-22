@@ -14,6 +14,7 @@ from app.services.question_service import (
     list_approved_questions,
     update_question_draft,
 )
+from app.services.question_set_service import set_id_of_import
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -42,6 +43,7 @@ class ImportJobResponse(BaseModel):
     status: str
     parser_version: str
     summary: dict[str, Any]
+    question_set_id: str | None
     drafts: list[QuestionDraftDTO]
 
 
@@ -121,6 +123,7 @@ async def post_import_questions(
         status=job.status,
         parser_version=job.parser_version,
         summary=json.loads(job.summary_json),
+        question_set_id=set_id_of_import(db, job.id),
         drafts=[_draft_to_dto(d) for d in drafts],
     )
 
@@ -148,6 +151,7 @@ def get_import_job(
         status=job.status,
         parser_version=job.parser_version,
         summary=json.loads(job.summary_json),
+        question_set_id=set_id_of_import(db, job.id),
         drafts=[_draft_to_dto(d) for d in drafts],
     )
 
@@ -206,6 +210,9 @@ def post_approve_ready_in_job(
     approved = 0
     skipped = 0
     for d in drafts:
+        if json.loads(d.warnings_json):
+            skipped += 1  # The converter was unsure: the teacher compares it with the file first.
+            continue
         try:
             approve_question_draft(
                 db,

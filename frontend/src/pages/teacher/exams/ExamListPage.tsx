@@ -41,7 +41,7 @@ export function ExamListPage() {
       exams,
       classNames: new Map(classes.map((c) => [c.id, c.name])),
       hasClass: classes.some((c) => !c.archived),
-      hasSet: sets.length > 0,
+      hasSet: sets.some((s) => s.question_count > 0),
     };
   }, [showArchived]);
 
