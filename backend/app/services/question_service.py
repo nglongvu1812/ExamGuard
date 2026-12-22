@@ -21,6 +21,7 @@ from app.db.models import (
     QuestionVersion,
 )
 from app.services.audit_service import record_audit_event
+from app.services.question_set_service import add_approved_draft, set_for_import
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -110,6 +111,8 @@ def _persist_import_job_drafts(
     if diagnostics:
         summary["diagnostics"] = diagnostics
     job.summary_json = json.dumps(summary, ensure_ascii=False)
+    if drafts:
+        set_for_import(db, job)
     record_audit_event(
         db,
         actor_type="teacher",
@@ -304,6 +307,7 @@ def approve_question_draft(
     draft_id: str,
     bank_name: str,
     teacher_id: int,
+    set_title: str | None = None,
 ) -> QuestionVersion:
     draft = db.get(QuestionDraft, draft_id)
     if draft is None:
@@ -350,6 +354,7 @@ def approve_question_draft(
 
     draft.status = "APPROVED"
     draft.approved_version_id = version.id
+    add_approved_draft(db, draft=draft, version_id=version.id, title=set_title)
 
     record_audit_event(
         db,

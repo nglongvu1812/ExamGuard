@@ -22,7 +22,12 @@ from app.db.models import (
 )
 from app.security.auth import StudentPrincipal, sign_token
 from app.services.audit_service import record_audit_event
-from app.services.exam_service import DEFAULT_MONITORING_POLICY, compute_remaining_seconds, ensure_aware
+from app.services.exam_service import (
+    DEFAULT_MONITORING_POLICY,
+    checked_policy,
+    compute_remaining_seconds,
+    ensure_aware,
+)
 from app.services.interruption_service import interruption_payload
 from app.services.presence_memory import PRESENCE
 from app.services.roster_service import list_classroom_students
@@ -114,25 +119,15 @@ def update_exam_policy(
     exam = db.get(Exam, exam_id)
     if exam is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy kỳ thi.")
-    if not (1 <= heartbeat_s <= 30):
-        raise HTTPException(status_code=400, detail="Nhịp heartbeat phải nằm trong khoảng 1–30 giây.")
-    if suspected_s < heartbeat_s:
-        raise HTTPException(status_code=400, detail="Ngưỡng nghi mất tín hiệu phải >= chu kỳ heartbeat.")
-    if disconnect_s < suspected_s:
-        raise HTTPException(status_code=400, detail="Ngưỡng mất kết nối phải >= ngưỡng nghi mất.")
-    if lock_after_s != 0 and lock_after_s < disconnect_s:
-        raise HTTPException(
-            status_code=400,
-            detail="Ngưỡng tự tạm khóa phải bằng 0 (tắt) hoặc >= ngưỡng mất kết nối.",
-        )
-
-    new_policy = {
-        "heartbeat_s": int(heartbeat_s),
-        "suspected_s": int(suspected_s),
-        "disconnect_s": int(disconnect_s),
-        "lock_after_s": int(lock_after_s),
-        "grace_submit_s": max(0, min(300, int(grace_submit_s))),
-    }
+    new_policy = checked_policy(
+        {
+            "heartbeat_s": heartbeat_s,
+            "suspected_s": suspected_s,
+            "disconnect_s": disconnect_s,
+            "lock_after_s": lock_after_s,
+            "grace_submit_s": grace_submit_s,
+        }
+    )
     exam.policy_json = json.dumps(new_policy)
     record_audit_event(
         db,

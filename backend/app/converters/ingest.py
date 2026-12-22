@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import unicodedata
 import uuid
 import zipfile
 from pathlib import Path
@@ -31,7 +32,8 @@ ALLOWED_IMAGE_EXTS: dict[str, str] = {
 
 
 def sanitize_filename(filename: str) -> str:
-    base = Path(filename).name.strip()
+    # macOS may split accents off their letters; composed again, they count as letters below.
+    base = unicodedata.normalize("NFC", Path(filename).name).strip()
     cleaned = "".join(ch if ch.isalnum() or ch in "._- " else "_" for ch in base)
     return cleaned[:200] or "exam_source.docx"
 

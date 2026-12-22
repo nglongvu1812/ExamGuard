@@ -18,6 +18,7 @@ from app.db.models import (
     AnswerKeyVersion,
     AnswerRevision,
     Attempt,
+    AuditEvent,
     ClassMembership,
     Classroom,
     Exam,
@@ -30,9 +31,11 @@ from app.db.models import (
     Student,
     StudentInvite,
     Submission,
+    TeacherProfile,
 )
 from app.security.auth import INVITE_ALPHABET
 from app.services.audit_service import record_audit_event
+from app.services.question_set_service import questions_for_exam
 from fastapi import HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -57,6 +60,54 @@ ALLOWED_EXAM_TRANSITIONS: dict[str, set[str]] = {
     "ARCHIVED": set(),
     "CANCELLED": set(),
 }
+
+
+def checked_policy(policy: dict[str, int]) -> dict[str, int]:
+    """Refuse thresholds that contradict each other."""
+    if not 1 <= policy["heartbeat_s"] <= 30:
+        raise HTTPException(status_code=400, detail="Nhịp báo tín hiệu phải từ 1 đến 30 giây.")
+    if policy["suspected_s"] < policy["heartbeat_s"]:
+        raise HTTPException(status_code=400, detail="Ngưỡng tín hiệu yếu phải dài hơn nhịp báo tín hiệu.")
+    if policy["disconnect_s"] < policy["suspected_s"]:
+        raise HTTPException(status_code=400, detail="Ngưỡng mất mạng phải dài hơn ngưỡng tín hiệu yếu.")
+    if policy["lock_after_s"] != 0 and policy["lock_after_s"] < policy["disconnect_s"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Thời gian tự tạm khóa phải bằng 0 (tắt) hoặc dài hơn ngưỡng mất mạng.",
+        )
+    clean = {key: int(policy[key]) for key in DEFAULT_MONITORING_POLICY}
+    clean["grace_submit_s"] = max(0, min(300, clean["grace_submit_s"]))
+    return clean
+
+
+def _teacher_settings(db: Session, teacher_id: int) -> tuple[TeacherProfile, dict[str, Any]]:
+    teacher = db.get(TeacherProfile, teacher_id)
+    if teacher is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hồ sơ giáo viên.")
+    return teacher, json.loads(teacher.settings_json or "{}")
+
+
+def get_monitoring_defaults(db: Session, *, teacher_id: int) -> dict[str, int]:
+    """Thresholds a new exam starts with; exams already created keep their own."""
+    _, settings = _teacher_settings(db, teacher_id)
+    return {**DEFAULT_MONITORING_POLICY, **settings.get("monitoring", {})}
+
+
+def set_monitoring_defaults(db: Session, *, policy: dict[str, int], teacher_id: int) -> dict[str, int]:
+    clean = checked_policy(policy)
+    teacher, settings = _teacher_settings(db, teacher_id)
+    teacher.settings_json = json.dumps({**settings, "monitoring": clean})
+    record_audit_event(
+        db,
+        actor_type="teacher",
+        actor_id=str(teacher_id),
+        action="UPDATE_MONITORING_DEFAULTS",
+        target_type="teacher",
+        target_id=str(teacher_id),
+        details=clean,
+    )
+    db.commit()
+    return clean
 
 
 def _exclusive[**P, R](
@@ -112,19 +163,22 @@ def create_configured_exam(
     classroom_id: str,
     title: str,
     duration_s: int,
-    question_version_ids: list[str],
+    question_version_ids: list[str] | None,
     shuffle_questions: bool,
     shuffle_options: bool,
     seed: int | None,
     policy: dict[str, int] | None,
     teacher_id: int,
     open_waiting: bool = False,
+    question_set_id: str | None = None,
 ) -> Exam:
     classroom = db.get(Classroom, classroom_id)
     if classroom is None or classroom.teacher_id != teacher_id:
         raise HTTPException(status_code=404, detail="Không tìm thấy lớp học.")
 
-    clean_qids = list(dict.fromkeys(qid.strip() for qid in question_version_ids if qid.strip()))
+    if question_set_id is not None:
+        question_version_ids = questions_for_exam(db, set_id=question_set_id, chosen=question_version_ids)
+    clean_qids = list(dict.fromkeys(qid.strip() for qid in question_version_ids or [] if qid.strip()))
     if not clean_qids:
         raise HTTPException(
             status_code=400,
@@ -157,7 +211,7 @@ def create_configured_exam(
         )
 
     final_seed = seed if (seed is not None and seed > 0) else secrets.randbelow(2_147_483_647) + 1
-    default_policy = dict(DEFAULT_MONITORING_POLICY)
+    default_policy = get_monitoring_defaults(db, teacher_id=teacher_id)
     if policy:
         default_policy.update({k: int(v) for k, v in policy.items()})
     exam = Exam(
@@ -171,6 +225,7 @@ def create_configured_exam(
         shuffle_questions=shuffle_questions,
         shuffle_options=shuffle_options,
         policy_json=json.dumps(default_policy),
+        question_set_id=question_set_id,
     )
     db.add(exam)
     db.flush()
@@ -195,6 +250,7 @@ def create_configured_exam(
         target_id=exam.id,
         details={
             "classroom_id": classroom_id,
+            "question_set_id": question_set_id,
             "question_count": len(clean_qids),
             "duration_s": exam.duration_s,
             "shuffle_questions": shuffle_questions,
@@ -552,6 +608,69 @@ def resume_exam_session(
     db.commit()
     db.refresh(exam)
     return exam
+
+
+@_exclusive
+def extend_exam_for_all(
+    db: Session, *, exam_id: str, minutes: int, reason: str, request_id: str, teacher_id: int
+) -> int:
+    """Move the room's deadline for everyone still working; returns how many students that is.
+
+    ``request_id`` names one press of the button: sending it again changes nothing.
+    """
+    exam = db.get(Exam, exam_id)
+    if exam is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy kỳ thi.")
+    earlier = db.execute(
+        select(AuditEvent.details_json).where(
+            AuditEvent.action == "EXTEND_EXAM_FOR_ALL", AuditEvent.target_id == exam_id
+        )
+    ).scalars()
+    for details in map(json.loads, earlier):
+        if details["request_id"] == request_id:
+            return int(details["extended_count"])
+    if exam.status != "RUNNING" or exam.deadline_at is None:
+        raise HTTPException(status_code=409, detail="Chỉ cộng giờ được khi phòng đang thi.")
+
+    clock = ensure_aware(exam.paused_at) if exam.paused_at is not None else datetime.now(UTC)
+    deadline = ensure_aware(exam.deadline_at) + timedelta(minutes=minutes)
+    if deadline <= clock:
+        needed = int((clock - ensure_aware(exam.deadline_at)).total_seconds() // 60) + 1
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Đã quá giờ. Hãy cộng ít nhất {needed} phút để các em làm tiếp được."
+                if needed <= 60
+                else "Đã quá giờ hơn một tiếng nên không cộng giờ được nữa. Hãy đóng phòng để thu bài."
+            ),
+        )
+    exam.deadline_at = deadline
+    working = (
+        db.execute(
+            select(Attempt.id).where(
+                Attempt.exam_id == exam_id, Attempt.state.not_in(["SUBMITTED", "ENDED_WITH_REVIEW"])
+            )
+        )
+        .scalars()
+        .all()
+    )
+    record_audit_event(
+        db,
+        actor_type="teacher",
+        actor_id=str(teacher_id),
+        action="EXTEND_EXAM_FOR_ALL",
+        target_type="exam",
+        target_id=exam_id,
+        details={
+            "request_id": request_id,
+            "minutes": minutes,
+            "reason": reason.strip(),
+            "extended_count": len(working),
+            "new_deadline_at": deadline.isoformat(),
+        },
+    )
+    db.commit()
+    return len(working)
 
 
 def _build_canonical_answers_for_attempt(db: Session, attempt_id: str) -> dict[str, list[str]]:

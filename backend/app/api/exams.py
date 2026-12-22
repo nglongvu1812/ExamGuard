@@ -32,6 +32,7 @@ from app.services.exam_service import (
     compute_remaining_seconds,
     create_configured_exam,
     delete_exam_session,
+    extend_exam_for_all,
     open_exam_waiting_room,
     pause_exam_session,
     resume_exam_session,
@@ -53,7 +54,9 @@ class CreateExamRequest(BaseModel):
     classroom_id: str
     title: str = Field(min_length=1, max_length=200)
     duration_s: int = Field(default=900, ge=60, le=14400)
-    question_version_ids: list[str] = Field(min_length=1)
+    question_set_id: str | None = None
+    # With a set: left out means all its questions. Without one it is required.
+    question_version_ids: list[str] | None = None
     shuffle_questions: bool = True
     shuffle_options: bool = True
     seed: int | None = None
@@ -71,6 +74,12 @@ class ExamControlReasonRequest(BaseModel):
 
 class ResumeExamRequest(BaseModel):
     compensate_interruption: bool = True
+
+
+class ExtendExamRequest(BaseModel):
+    minutes: int = Field(ge=1, le=60)
+    reason: str = Field(min_length=3, max_length=300)
+    request_id: str = Field(min_length=8, max_length=64)
 
 
 class ExamDetailDTO(BaseModel):
@@ -230,6 +239,7 @@ def post_create_exam(
         classroom_id=payload.classroom_id,
         title=payload.title,
         duration_s=payload.duration_s,
+        question_set_id=payload.question_set_id,
         question_version_ids=payload.question_version_ids,
         shuffle_questions=payload.shuffle_questions,
         shuffle_options=payload.shuffle_options,
@@ -343,6 +353,29 @@ async def post_resume_exam(
     )
     await broadcast_exam_transition(request.app, db, exam)
     return _exam_to_dto(db, exam)
+
+
+@router.post("/exams/{exam_id}/extend")
+async def post_extend_exam(
+    exam_id: str,
+    payload: ExtendExamRequest,
+    request: Request,
+    teacher: TeacherPrincipal = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    count = await run_in_threadpool(
+        extend_exam_for_all,
+        db,
+        exam_id=exam_id,
+        minutes=payload.minutes,
+        reason=payload.reason,
+        request_id=payload.request_id,
+        teacher_id=teacher.teacher_id,
+    )
+    exam = db.get(Exam, exam_id)
+    if exam is not None:
+        await broadcast_exam_transition(request.app, db, exam)
+    return {"extended_count": count}
 
 
 @router.post("/exams/{exam_id}/close", response_model=ExamDetailDTO)

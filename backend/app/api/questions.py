@@ -6,7 +6,7 @@ import json
 from typing import Any
 
 from app.api.deps import get_db
-from app.db.models import ImportJob, QuestionDraft
+from app.db.models import AnswerKeyVersion, ImportJob, Question, QuestionDraft, QuestionVersion
 from app.security.auth import TeacherPrincipal, require_teacher
 from app.services.question_service import (
     approve_question_draft,
@@ -53,6 +53,7 @@ class DraftUpdateRequest(BaseModel):
 
 class ApproveRequest(BaseModel):
     bank_name: str = Field(default="Mặc định", max_length=120)
+    set_title: str | None = Field(default=None, max_length=200)
 
 
 class ApprovedQuestionDTO(BaseModel):
@@ -64,6 +65,19 @@ class ApprovedQuestionDTO(BaseModel):
     options: list[dict[str, Any]]
     correct_option_ids: list[str]
     approved_at: str
+
+
+def approved_question_dto(q: Question, qv: QuestionVersion, kv: AnswerKeyVersion) -> ApprovedQuestionDTO:
+    return ApprovedQuestionDTO(
+        question_id=q.id,
+        version_id=qv.id,
+        bank_name=q.bank_name,
+        version_number=qv.version_number,
+        blocks=json.loads(qv.content_blocks_json),
+        options=json.loads(qv.options_json),
+        correct_option_ids=json.loads(kv.correct_option_ids_json),
+        approved_at=qv.approved_at.isoformat(),
+    )
 
 
 def _draft_to_dto(d: QuestionDraft) -> QuestionDraftDTO:
@@ -168,6 +182,7 @@ def post_approve_draft(
         draft_id=draft_id,
         bank_name=payload.bank_name if payload else "Mặc định",
         teacher_id=teacher.teacher_id,
+        set_title=payload.set_title if payload else None,
     )
     return {"question_id": ver.question_id, "version_id": ver.id, "status": "APPROVED"}
 
@@ -197,6 +212,7 @@ def post_approve_ready_in_job(
                 draft_id=d.id,
                 bank_name=payload.bank_name if payload else "Mặc định",
                 teacher_id=teacher.teacher_id,
+                set_title=payload.set_title if payload else None,
             )
             approved += 1
         except HTTPException:
@@ -209,17 +225,4 @@ def get_question_bank(
     _teacher: TeacherPrincipal = Depends(require_teacher),
     db: Session = Depends(get_db),
 ) -> list[ApprovedQuestionDTO]:
-    items = list_approved_questions(db)
-    return [
-        ApprovedQuestionDTO(
-            question_id=q.id,
-            version_id=qv.id,
-            bank_name=q.bank_name,
-            version_number=qv.version_number,
-            blocks=json.loads(qv.content_blocks_json),
-            options=json.loads(qv.options_json),
-            correct_option_ids=json.loads(kv.correct_option_ids_json),
-            approved_at=qv.approved_at.isoformat(),
-        )
-        for q, qv, kv in items
-    ]
+    return [approved_question_dto(q, qv, kv) for q, qv, kv in list_approved_questions(db)]

@@ -11,7 +11,11 @@ from app.security.auth import (
     require_student,
     require_teacher,
 )
-from app.services.exam_service import DEFAULT_MONITORING_POLICY
+from app.services.exam_service import (
+    DEFAULT_MONITORING_POLICY,
+    get_monitoring_defaults,
+    set_monitoring_defaults,
+)
 from app.services.monitoring_service import (
     get_attempt_timeline,
     get_room_monitoring_snapshot,
@@ -59,6 +63,23 @@ class RefreshTokenResponse(BaseModel):
 
 
 # --- Teacher Monitoring Endpoints ---
+
+
+@router.get("/system/monitoring-defaults")
+def get_defaults(
+    teacher: TeacherPrincipal = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    return get_monitoring_defaults(db, teacher_id=teacher.teacher_id)
+
+
+@router.put("/system/monitoring-defaults")
+def put_defaults(
+    payload: UpdatePolicyRequest,
+    teacher: TeacherPrincipal = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    return set_monitoring_defaults(db, policy=payload.model_dump(), teacher_id=teacher.teacher_id)
 
 
 @router.get("/monitoring/exams/{exam_id}")
