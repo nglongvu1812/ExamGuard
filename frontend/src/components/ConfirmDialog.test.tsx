@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ConfirmProvider, useConfirm, type ConfirmOptions } from "./ConfirmDialog";
+import { ConfirmProvider, useAskReason, useConfirm, type ConfirmOptions } from "./ConfirmDialog";
 
 const OPTS: ConfirmOptions = { title: "Đóng phòng", message: "Xác nhận ĐÓNG phòng ABC?", confirmLabel: "Đóng phòng" };
 
@@ -49,5 +49,65 @@ describe("ConfirmDialog", () => {
     expect(ok).toHaveFocus();
     fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Tab" });
     expect(cancel).toHaveFocus();
+  });
+});
+
+function ReasonAsker({ onAnswer }: { onAnswer: (reason: string | null) => void }) {
+  const askReason = useAskReason();
+  return (
+    <button type="button" onClick={() => void askReason({ ...OPTS, initial: "Lý do mẫu" }).then(onAnswer)}>
+      Hỏi
+    </button>
+  );
+}
+
+describe("useAskReason", () => {
+  async function askReason(): Promise<(string | null)[]> {
+    const answers: (string | null)[] = [];
+    render(
+      <ConfirmProvider>
+        <ReasonAsker onAnswer={(reason) => answers.push(reason)} />
+      </ConfirmProvider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Hỏi" }));
+    await screen.findByRole("alertdialog", { name: "Đóng phòng" });
+    return answers;
+  }
+
+  it("trả lại lý do đã sửa, bỏ khoảng trắng thừa", async () => {
+    const answers = await askReason();
+    const input = screen.getByLabelText("Lý do");
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("Lý do mẫu");
+    fireEvent.change(input, { target: { value: "  Đổi điện thoại " } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Đóng phòng" })));
+    expect(answers).toEqual(["Đổi điện thoại"]);
+  });
+
+  it("lý do dưới 3 ký tự thì chưa xác nhận được", async () => {
+    const answers = await askReason();
+    fireEvent.change(screen.getByLabelText("Lý do"), { target: { value: " a " } });
+    expect(screen.getByRole("button", { name: "Đóng phòng" })).toBeDisabled();
+    await act(async () => fireEvent.submit(screen.getByLabelText("Lý do").closest("form")!));
+    expect(answers).toEqual([]);
+  });
+
+  it("Hủy và Escape trả về null", async () => {
+    const answers = await askReason();
+    await act(async () => fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" }));
+    expect(answers).toEqual([null]);
+  });
+
+  it("Tab chỉ đi trong hộp", async () => {
+    await askReason();
+    const tab = (shiftKey = false) => fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Tab", shiftKey });
+    tab();
+    expect(screen.getByRole("button", { name: "Hủy" })).toHaveFocus();
+    tab();
+    expect(screen.getByRole("button", { name: "Đóng phòng" })).toHaveFocus();
+    tab();
+    expect(screen.getByLabelText("Lý do")).toHaveFocus();
+    tab(true);
+    expect(screen.getByRole("button", { name: "Đóng phòng" })).toHaveFocus();
   });
 });

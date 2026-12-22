@@ -38,7 +38,7 @@ import {
 } from "../../api/client";
 import { StatusBadge } from "../../components/StatusBadge";
 import { isClassTimeUp, RoomAlerts } from "./RoomAlerts";
-import { useConfirm } from "../../components/ConfirmDialog";
+import { useAskReason, useConfirm } from "../../components/ConfirmDialog";
 import { RoomJoinPanel } from "./RoomJoinPanel";
 
 function formatClock(totalSeconds: number): string {
@@ -50,6 +50,7 @@ function formatClock(totalSeconds: number): string {
 
 export function WaitingRoomPage() {
   const askConfirm = useConfirm();
+  const askReason = useAskReason();
   const { examId: routeExamId } = useParams<{ examId?: string }>();
   const [classes, setClasses] = useState<ClassroomDTO[]>([]);
   const [bankQuestions, setBankQuestions] = useState<ApprovedQuestionDTO[]>([]);
@@ -293,10 +294,15 @@ export function WaitingRoomPage() {
 
   const handlePauseExam = async () => {
     if (!activeRoom) return;
-    const reason = window.prompt("Nhập lý do tạm dừng phòng thi:", "Xử lý sự cố Wi-Fi / đọc lại quy chế");
-    if (!reason || reason.trim().length < 3) return;
+    const reason = await askReason({
+      title: "Tạm dừng phòng thi",
+      message: "Đồng hồ của cả lớp dừng lại cho tới khi thầy/cô bấm tiếp tục.",
+      confirmLabel: "Tạm dừng",
+      initial: "Xử lý sự cố Wi-Fi / đọc lại quy chế",
+    });
+    if (reason === null) return;
     try {
-      await examApi.pauseExam(activeRoom.exam_id, reason.trim());
+      await examApi.pauseExam(activeRoom.exam_id, reason);
       setNotice("Đã tạm dừng đồng hồ phòng thi (đã ghi audit).");
       await loadMonitoringSnapshot(activeRoom.exam_id);
     } catch (err) {
@@ -432,29 +438,33 @@ export function WaitingRoomPage() {
 
   const handleResetDevice = async (attemptId: string, fullName: string, rosterCode: string) => {
     if (!activeRoom) return;
-    const reason = window.prompt(
-      `Nhập lý do đặt lại thiết bị cho ${fullName} (${rosterCode}):`,
-      "Đổi máy dự phòng do thiết bị cũ lỗi kết nối"
-    );
-    if (!reason || reason.trim().length < 3) return;
+    const reason = await askReason({
+      title: "Gỡ tên khỏi máy này",
+      message: `Máy đang giữ tên ${fullName} (${rosterCode}) sẽ bị đưa ra khỏi phòng. Bài đã lưu vẫn còn. Máy nào chọn lại tên này phải chờ thầy/cô cho vào.`,
+      confirmLabel: "Gỡ tên",
+      initial: "Đổi máy dự phòng do thiết bị cũ lỗi kết nối",
+    });
+    if (reason === null) return;
     try {
-      await roomApi.resetDevice(activeRoom.exam_id, attemptId, reason.trim());
-      setNotice(`Đã đặt lại thiết bị cho ${rosterCode} (đã ghi nhật ký kiểm tra).`);
+      await roomApi.resetDevice(activeRoom.exam_id, attemptId, reason);
+      setNotice(`Đã gỡ tên ${fullName} khỏi máy cũ. Khi em chọn lại tên, thầy/cô cho vào ở mục Cần xem.`);
       await loadMonitoringSnapshot(activeRoom.exam_id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không đặt lại được thiết bị.");
+      setError(err instanceof Error ? err.message : "Không gỡ được tên khỏi máy.");
     }
   };
 
   const handleLockAttempt = async (attemptId: string, rosterCode: string) => {
     if (!activeRoom) return;
-    const reason = window.prompt(
-      `Nhập lý do tạm khóa để xác minh cho ${rosterCode}:`,
-      "Cần kiểm tra thiết bị / xác minh quy chế tại chỗ"
-    );
-    if (!reason || reason.trim().length < 3) return;
+    const reason = await askReason({
+      title: "Khóa tạm bài làm",
+      message: `${rosterCode} không làm tiếp được cho tới khi thầy/cô mở khóa. Bài đã lưu vẫn còn.`,
+      confirmLabel: "Khóa tạm",
+      initial: "Cần kiểm tra thiết bị / xác minh quy chế tại chỗ",
+    });
+    if (reason === null) return;
     try {
-      await monitoringApi.lockAttempt(activeRoom.exam_id, attemptId, reason.trim());
+      await monitoringApi.lockAttempt(activeRoom.exam_id, attemptId, reason);
       setNotice(`Đã tạm khóa phiên của ${rosterCode} để xác minh.`);
       await loadMonitoringSnapshot(activeRoom.exam_id);
     } catch (err) {

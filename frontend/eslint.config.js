@@ -12,6 +12,8 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      // The ExamGuard window never shows alert/confirm/prompt; use components/ConfirmDialog.
+      "no-alert": "error",
     },
   }
 );

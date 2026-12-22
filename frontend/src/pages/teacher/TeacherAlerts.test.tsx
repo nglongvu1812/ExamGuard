@@ -511,6 +511,31 @@ describe("WaitingRoomPage vào phòng bằng tên", () => {
     expect(screen.getByText("Đã cho 30 em vào. 2 em trong mục Cần xem cần duyệt riêng.")).toBeInTheDocument();
   });
 
+  it("gỡ tên, tạm khóa và tạm dừng hỏi lý do trong app, không dùng hộp của trình duyệt", async () => {
+    const native = vi.fn(() => null);
+    vi.stubGlobal("prompt", native); // the ExamGuard window never shows it
+    const reset = vi.spyOn(roomApi, "resetDevice").mockResolvedValue({ attempt_id: "att-1" });
+    const lock = vi.spyOn(monitoringApi, "lockAttempt").mockResolvedValue({} as never);
+    const pause = vi.spyOn(examApi, "pauseExam").mockResolvedValue({} as never);
+    await openRoom("RUNNING", snapshot());
+    const say = async (button: string, reason: string, ok: string) => {
+      fireEvent.click(screen.getByRole("button", { name: button }));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+      const dialog = screen.getByRole("alertdialog");
+      fireEvent.change(within(dialog).getByLabelText("Lý do"), { target: { value: reason } });
+      fireEvent.click(within(dialog).getByRole("button", { name: ok }));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    };
+    await say("Gỡ tên khỏi máy này", "Máy hết pin", "Gỡ tên");
+    await say("Khóa tạm", "Kiểm tra máy", "Khóa tạm");
+    await say("Tạm dừng", "Mất điện", "Tạm dừng");
+    expect(reset).toHaveBeenCalledWith("ex", expect.any(String), "Máy hết pin");
+    expect(lock).toHaveBeenCalledWith("ex", expect.any(String), "Kiểm tra máy");
+    expect(pause).toHaveBeenCalledWith("ex", "Mất điện");
+    expect(native).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it("em đã được cho vào có nút Gỡ tên khỏi máy này", async () => {
     await openRoom("RUNNING", snapshot());
     expect(screen.getByRole("button", { name: "Gỡ tên khỏi máy này" })).toBeInTheDocument();
