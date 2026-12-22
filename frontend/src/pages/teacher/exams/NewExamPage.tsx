@@ -9,6 +9,7 @@ import {
   type QuestionSetDTO,
 } from "../../../api/client";
 import { RichContentBlocks } from "../../../components/RichContentBlocks";
+import { errorText } from "../../../lib/errorText";
 
 const MAX_MINUTES = 240;
 const FIELD = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm";
@@ -39,7 +40,7 @@ export function NewExamPage() {
         setSetId(setList[0]?.id ?? "");
       })
       .catch((err: unknown) => {
-        if (live) setError(err instanceof Error ? err.message : "Chưa tải được lớp và đề.");
+        if (live) setError(errorText(err));
       });
     return () => {
       live = false;
@@ -57,7 +58,7 @@ export function NewExamPage() {
         if (live) setDetail(d);
       })
       .catch((err: unknown) => {
-        if (live) setError(err instanceof Error ? err.message : "Chưa tải được câu hỏi của đề.");
+        if (live) setError(errorText(err));
       });
     return () => {
       live = false;
@@ -94,7 +95,7 @@ export function NewExamPage() {
       });
       navigate(`/exams/${exam.exam_id}`, { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Chưa mở được phòng. Hãy thử lại.");
+      setError(errorText(err));
       setOpening(false);
     }
   };

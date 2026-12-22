@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Check, FilePlus2 } from "lucide-react";
 import { examApi, questionSetApi, rosterApi, type ExamDetailDTO } from "../../../api/client";
+import { errorText } from "../../../lib/errorText";
 import { examStatusLabel, formatWhen } from "../../../lib/examStatus";
 
 const POLL_MS = 5_000;
@@ -74,7 +75,7 @@ export function ExamListPage() {
       await examApi.restoreExam(exam.exam_id);
       setLoaded(await load());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Chưa khôi phục được buổi thi. Hãy thử lại.");
+      setError(errorText(err));
     }
   };
 

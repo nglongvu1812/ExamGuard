@@ -3,6 +3,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./App";
 import { StudentApp } from "./student/StudentApp";
+import { exam } from "./test/teacherFixtures";
 import {
   auditApi,
   backupApi,
@@ -259,6 +260,7 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
       { id: "c1", name: "12A9", academic_year: "2026-2027", student_count: 1, archived: false },
     ]);
     vi.spyOn(questionApi, "listBank").mockResolvedValue([]);
+    vi.spyOn(examApi, "getExam").mockResolvedValue(exam({ exam_id: "ex-mon", status: "RUNNING", title: "Kiểm tra Vật lý" }));
     vi.spyOn(roomApi, "listRooms").mockResolvedValue([
       {
         exam_id: "ex-mon",

@@ -321,8 +321,9 @@ export const roomApi = {
   getRoomRoster(examId: string): Promise<RoomRosterEntryDTO[]> {
     return fetchJson<RoomRosterEntryDTO[]>(`/api/v1/rooms/${examId}/roster`, undefined, "teacher");
   },
-  joinLink(examId: string): Promise<JoinLinkResponse> {
-    return fetchJson<JoinLinkResponse>(`/api/v1/rooms/${examId}/join-link`, undefined, "teacher");
+  joinLink(examId: string, networkIp?: string): Promise<JoinLinkResponse> {
+    const query = networkIp ? `?selected_ip=${encodeURIComponent(networkIp)}` : "";
+    return fetchJson<JoinLinkResponse>(`/api/v1/rooms/${examId}/join-link${query}`, undefined, "teacher");
   },
   dismissReview(examId: string, attemptId: string): Promise<{ attempt_id: string; join_flags: string[] }> {
     return fetchJson<{ attempt_id: string; join_flags: string[] }>(
@@ -661,6 +662,19 @@ export const examApi = {
   }): Promise<CreateExamResponse> {
     return fetchJson<CreateExamResponse>(
       "/api/v1/exams",
+      { method: "POST", body: JSON.stringify(payload) },
+      "teacher"
+    );
+  },
+  openWaiting(examId: string): Promise<unknown> {
+    return fetchJson<unknown>(`/api/v1/exams/${examId}/open-waiting`, { method: "POST" }, "teacher");
+  },
+  extendForAll(
+    examId: string,
+    payload: { minutes: number; reason: string; request_id: string }
+  ): Promise<{ extended_count: number }> {
+    return fetchJson<{ extended_count: number }>(
+      `/api/v1/exams/${examId}/extend`,
       { method: "POST", body: JSON.stringify(payload) },
       "teacher"
     );

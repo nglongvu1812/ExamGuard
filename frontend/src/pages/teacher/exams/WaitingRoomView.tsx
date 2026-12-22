@@ -1,0 +1,225 @@
+import { useRef, useState } from "react";
+import {
+  examApi,
+  roomApi,
+  type ExamDetailDTO,
+  type MonitoringRosterEntryDTO,
+  type RoomMonitoringSnapshotDTO,
+} from "../../../api/client";
+import { useConfirm } from "../../../components/ConfirmDialog";
+import { JOIN_FLAG_TEXT } from "./joinFlags";
+import { JoinPoster, QrImage, useJoinLink } from "./JoinPoster";
+import type { Room } from "./useRoom";
+import { useStudentActions } from "./useStudentActions";
+
+interface WaitingRoomViewProps {
+  exam: ExamDetailDTO;
+  snapshot: RoomMonitoringSnapshotDTO;
+  /** Exam name and class. */
+  heading: string;
+  networkIp?: string;
+  run: Room["run"];
+}
+
+const CARD = "rounded-xl border border-slate-200 bg-white p-5";
+const SMALL = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold hover:bg-slate-50";
+
+export function WaitingRoomView({ exam, snapshot, heading, networkIp, run }: WaitingRoomViewProps) {
+  const confirm = useConfirm();
+  const actions = useStudentActions(exam.exam_id, run);
+  const link = useJoinLink(exam.exam_id, networkIp);
+  const [poster, setPoster] = useState(false);
+  const enlargeRef = useRef<HTMLButtonElement>(null);
+
+  const roster = snapshot.roster;
+  const chosen = roster.filter((s) => s.attempt_id !== null);
+  const waiting = chosen.filter((s) => s.attempt_state === "PENDING_APPROVAL");
+  const missing = roster.filter((s) => s.attempt_id === null);
+  const review = chosen.filter((s) => s.join_flags.length > 0);
+  const joined = chosen.length - waiting.length;
+
+  const start = async () => {
+    const facts = [
+      missing.length > 0 ? `Còn ${missing.length} em chưa vào. Bắt đầu luôn?` : "",
+      waiting.length > 0 ? `Có ${waiting.length} em đang chờ thầy/cô cho vào.` : "",
+      missing.length + waiting.length > 0
+        ? "Em vào sau vẫn làm được, nhưng hết giờ cùng lúc với cả lớp."
+        : "Cả lớp đã vào.",
+      "Đồng hồ chạy ngay và không quay lại phòng chờ được.",
+    ];
+    const ok = await confirm({
+      title: "Bắt đầu làm bài",
+      message: facts.filter(Boolean).join("\n"),
+      confirmLabel: "Bắt đầu",
+    });
+    if (ok) await run(() => examApi.startExam(exam.exam_id), "Đã bắt đầu. Đồng hồ đang chạy.");
+  };
+
+  const cancel = async () => {
+    const ok = await confirm({
+      title: "Hủy buổi thi",
+      message: "Học sinh đang chờ sẽ ra khỏi phòng. Buổi thi đã hủy không mở lại được; muốn thi thì tạo buổi mới.",
+      confirmLabel: "Hủy buổi thi",
+      danger: true,
+    });
+    if (ok) await run(() => examApi.cancelExam(exam.exam_id, "Giáo viên hủy ở phòng chờ"), "Đã hủy buổi thi.");
+  };
+
+  const approveAll = () =>
+    run(
+      () => roomApi.approveAll(exam.exam_id),
+      (res) =>
+        `Đã cho ${res.approved_count} em vào.` +
+        (res.skipped_count > 0 ? ` ${res.skipped_count} em trong mục Cần xem cần duyệt riêng.` : "")
+    );
+
+  const nameRow = (s: MonitoringRosterEntryDTO, note: string[]) => (
+    <li key={s.student_id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+      <div className="min-w-0">
+        <p className="font-medium break-words">
+          {s.full_name} <span className="font-mono-data text-xs text-slate-500">{s.roster_code}</span>
+        </p>
+        {note.map((line) => (
+          <p key={line} className="text-sm text-slate-600">
+            {line}
+          </p>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <button type="button" aria-label={`Gỡ tên ${s.full_name}`} onClick={() => void actions.release(s)} className={SMALL}>
+          Gỡ tên
+        </button>
+        {/* A phone that took a removed name holds the student's answers: only "Cho vào" lets it in. */}
+        {s.attempt_state === "PENDING_APPROVAL" || s.join_flags.includes("REBOUND") ? (
+          <button type="button" aria-label={`Cho vào ${s.full_name}`} onClick={() => void actions.approve(s)} className={SMALL}>
+            Cho vào
+          </button>
+        ) : s.join_flags.length > 0 ? (
+          <button type="button" aria-label={`Đã xem ${s.full_name}`} onClick={() => void actions.dismiss(s)} className={SMALL}>
+            Đã xem
+          </button>
+        ) : null}
+      </div>
+    </li>
+  );
+
+  return (
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight break-words">{heading}</h1>
+          <p className="mt-1 text-slate-600">
+            {`Phòng chờ. ${exam.question_count} câu, ${Math.round(exam.duration_s / 60)} phút.`}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void cancel()}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50"
+          >
+            Hủy buổi thi
+          </button>
+          <button
+            type="button"
+            onClick={() => void start()}
+            className="rounded-lg bg-[#0F766E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0c5f59]"
+          >
+            Bắt đầu làm bài
+          </button>
+        </div>
+      </div>
+
+      <div className="grid items-start gap-5 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <section aria-label="Mã vào phòng" className={`${CARD} text-center`}>
+          {link ? (
+            <>
+              <QrImage link={link} className="aspect-square w-full max-w-[340px]" />
+              <p className="mt-2 text-slate-600">Quét mã rồi chạm tên mình</p>
+              <p className="mt-3 text-sm text-slate-600">
+                Không quét được: mở <span className="font-mono-data font-semibold text-slate-900">{link.short_url}</span> rồi
+                gõ mã
+              </p>
+            </>
+          ) : (
+            <p className="py-10 text-sm text-slate-600">Đang tạo mã QR…</p>
+          )}
+          <p className="font-mono-data text-[44px] leading-tight font-semibold tracking-wider">{exam.room_code}</p>
+          {link ? (
+            <button ref={enlargeRef} type="button" onClick={() => setPoster(true)} className={`mt-3 ${SMALL}`}>
+              Phóng to cho cả lớp xem
+            </button>
+          ) : null}
+        </section>
+
+        <div className="space-y-5">
+          <section className={`${CARD} flex flex-wrap items-center justify-between gap-3`}>
+            <p data-testid="joined">
+              <span className="font-mono-data text-[40px] leading-none font-semibold">{joined}</span>
+              {` trên ${roster.length} em đã vào`}
+              {waiting.length > 0 ? `, ${waiting.length} em đang chờ` : ""}
+            </p>
+            <button
+              type="button"
+              disabled={waiting.length === 0}
+              onClick={() => void approveAll()}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"
+            >
+              Cho cả lớp vào
+            </button>
+          </section>
+
+          {review.length > 0 ? (
+            <section aria-label="Cần xem" className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-5">
+              <h2 className="font-semibold text-[#92400E]">{`Cần xem: ${review.length} em`}</h2>
+              <ul className="mt-2 divide-y divide-[#FDE68A]">
+                {review.map((s) =>
+                  nameRow(
+                    s,
+                    s.join_flags.map((flag) => JOIN_FLAG_TEXT[flag] ?? "Cần thầy/cô xem")
+                  )
+                )}
+              </ul>
+            </section>
+          ) : null}
+
+          {missing.length > 0 ? (
+            <section aria-label="Chưa vào" className={CARD}>
+              <h2 className="font-semibold">{`Chưa vào: ${missing.length} em`}</h2>
+              <ul className="mt-2 columns-2 gap-6 text-sm text-slate-700">
+                {missing.map((s) => (
+                  <li key={s.student_id} className="break-inside-avoid py-0.5 break-words">
+                    {s.full_name}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {chosen.length > review.length ? (
+            <details className={CARD} open={waiting.some((s) => s.join_flags.length === 0) || undefined}>
+              <summary className="cursor-pointer font-semibold">{`Đã chọn tên: ${chosen.length} em`}</summary>
+              <ul className="mt-2 divide-y divide-slate-200">
+                {chosen
+                  .filter((s) => s.join_flags.length === 0)
+                  .map((s) => nameRow(s, [s.attempt_state === "PENDING_APPROVAL" ? "Đang chờ cho vào" : "Đã vào"]))}
+              </ul>
+            </details>
+          ) : null}
+        </div>
+      </div>
+
+      {poster && link ? (
+        <JoinPoster
+          link={link}
+          joined={joined}
+          total={roster.length}
+          onClose={() => {
+            setPoster(false);
+            enlargeRef.current?.focus();
+          }}
+        />
+      ) : null}
+    </>
+  );
+}

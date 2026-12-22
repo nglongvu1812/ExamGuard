@@ -11,12 +11,13 @@ import { TeacherLayout } from "./layouts/TeacherLayout";
 import { ClassesPage } from "./pages/teacher/ClassesPage";
 import { ExamListPage } from "./pages/teacher/exams/ExamListPage";
 import { LanHelpPage } from "./pages/teacher/LanHelpPage";
+import { ExamPage } from "./pages/teacher/exams/ExamPage";
 import { NewExamPage } from "./pages/teacher/exams/NewExamPage";
 import { PaperBridgePage } from "./pages/teacher/PaperBridgePage";
 import { QuestionBankPage } from "./pages/teacher/QuestionBankPage";
 import { ResultsAuditPage } from "./pages/teacher/ResultsAuditPage";
 import { SettingsBackupPage } from "./pages/teacher/SettingsBackupPage";
-import { WaitingRoomPage } from "./pages/teacher/WaitingRoomPage";
+
 
 const NETWORK_POLL_MS = 10_000;
 
@@ -85,7 +86,7 @@ export function AppRoutes() {
                 <Route path="/sets" element={<QuestionBankPage />} />
                 <Route path="/sets/:setId" element={<QuestionBankPage />} />
                 <Route path="/exams/new" element={<NewExamPage />} />
-                <Route path="/exams/:examId" element={<WaitingRoomPage />} />
+                <Route path="/exams/:examId" element={<ExamPage networkIp={selectedIp} />} />
                 <Route path="/paper" element={<PaperBridgePage />} />
                 <Route path="/results" element={<ResultsAuditPage />} />
                 <Route
