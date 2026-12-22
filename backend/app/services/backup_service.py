@@ -238,7 +238,7 @@ def verify_backup_archive(
             conn.close()
 
         if not integrity_ok:
-            raise HTTPException(status_code=400, detail="Kiểm tra toàn vẹn SQLite trong sao lưu thất bại.")
+            raise HTTPException(status_code=400, detail="Dữ liệu trong bản sao lưu vừa tạo bị lỗi.")
 
         manifest.verified_at = datetime.now(UTC)
         db.commit()
@@ -294,7 +294,7 @@ def restore_backup_archive(
         try:
             res = conn.execute("PRAGMA quick_check;").fetchone()
             if not (res and str(res[0]).lower() == "ok"):
-                raise HTTPException(status_code=400, detail="SQLite trong bản sao lưu bị hỏng.")
+                raise HTTPException(status_code=400, detail="Dữ liệu trong bản sao lưu bị hỏng.")
         finally:
             conn.close()
 

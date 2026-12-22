@@ -42,11 +42,15 @@ function shownText(source: string): string[] {
   return found;
 }
 
-const files = import.meta.glob<string>(["../layouts/*.tsx", "../pages/teacher/exams/*.tsx", "!../**/*.test.tsx"], {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+const files = import.meta.glob<string>(
+  [
+    "../layouts/*.tsx",
+    "../pages/teacher/exams/*.{ts,tsx}",
+    "../pages/teacher/{LateAnswersPanel,PaperBridgePage,RoomAlerts}.tsx",
+    "!../**/*.test.{ts,tsx}",
+  ],
+  { query: "?raw", import: "default", eager: true }
+);
 
 it("nhận ra từ kỹ thuật trong chữ hiển thị, bỏ qua mã", () => {
   const page = `

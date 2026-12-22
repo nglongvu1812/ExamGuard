@@ -431,7 +431,7 @@ def run_grading_for_exam(
         if exam.status not in {"CLOSED", "REVIEWED", "PUBLISHED"}:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Chỉ có thể chấm điểm khi phòng thi đã đóng (CLOSED / REVIEWED / PUBLISHED).",
+                detail="Chỉ chấm được sau khi đóng phòng thu bài.",
             )
         grade_run, scored_count, receipts_updated = _execute_grade_run_locked(
             db,
@@ -544,7 +544,7 @@ def review_exam_results(
         if exam.status not in {"CLOSED", "REVIEWED"}:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Không thể duyệt kết quả khi kỳ thi đang ở trạng thái {exam.status}.",
+                detail="Chỉ duyệt được điểm sau khi đóng phòng và trước khi công bố.",
             )
 
         pending_students = len(pending_late_attempt_ids(db, exam.id))
@@ -624,7 +624,7 @@ def publish_exam_results(
         if exam.status != "REVIEWED":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Vui lòng thực hiện bước Duyệt kết quả (REVIEWED) trước khi công bố.",
+                detail="Hãy duyệt điểm trước khi công bố.",
             )
 
         existing_sub_ids = set(
@@ -706,21 +706,21 @@ def publish_exam_results(
 def _status_label_vi(attempt: Attempt | None, submission: Submission | None) -> str:
     if submission is not None:
         if submission.submission_mode == "teacher_close_auto":
-            return "Khóa tự động khi đóng phòng"
+            return "Máy chủ thu khi đóng phòng"
         if submission.submission_mode == "deadline_auto":
             return "Tự nộp khi hết giờ"
         if submission.submission_mode == "teacher_terminate_review":
-            return "Kết thúc sau xác minh"
+            return "Thầy/cô kết thúc bài"
         if submission.submission_mode == "paper_omr_confirmed":
-            return "Thi giấy (OMR đã xác nhận)"
+            return "Làm trên phiếu tô"
         return "Đã nộp bài"
     if attempt is None:
-        return "Chưa vào phòng"
+        return "Chưa vào"
     if attempt.state == "ENDED_WITH_REVIEW":
-        return "Kết thúc sau xác minh (chưa nộp)"
+        return "Thầy/cô kết thúc bài, chưa có bài nộp"
     if attempt.state == "LOCKED_PENDING_REVIEW":
         return "Đang tạm khóa chưa xử lý"
-    return f"Chưa hoàn thành ({attempt.state})"
+    return "Chưa nộp bài"
 
 
 def get_teacher_exam_results_overview(db: Session, *, exam_id: str) -> dict[str, Any]:

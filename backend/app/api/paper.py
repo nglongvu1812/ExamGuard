@@ -34,7 +34,7 @@ class ConfirmOmrScanRequest(BaseModel):
     student_id: str = Field(min_length=1, max_length=64)
     version_code: str = Field(min_length=1, max_length=16)
     confirmed_answers: dict[str, str | None]
-    reason: str = Field(default="Giáo viên xác nhận phiếu tô OMR", max_length=300)
+    reason: str = Field(default="Giáo viên xác nhận phiếu tô", max_length=300)
 
 
 def _scan_to_dto(
@@ -182,7 +182,7 @@ def download_omr_sheet(
         )
         .scalar_one_or_none()
     )
-    fname = sanitize_download_filename(f"PhieuOMR_{exam.title}", "ExamGuard_OMR")
+    fname = sanitize_download_filename(f"PhieuTo_{exam.title}", "ExamGuard_OMR")
     if fmt.lower() == "png":
         png_bytes = render_omr_template_png(
             exam_title=exam.title,
@@ -259,7 +259,7 @@ def get_omr_scan_image(
 ) -> Response:
     scan = db.get(OmrScanSubmission, scan_id)
     if scan is None:
-        raise HTTPException(status_code=404, detail="Không tìm thấy phiếu OMR.")
+        raise HTTPException(status_code=404, detail="Không tìm thấy phiếu tô.")
     settings = request.app.state.settings
     rel = scan.aligned_preview_relpath if (aligned and scan.aligned_preview_relpath) else scan.source_image_relpath
     path = (settings.scans_dir / rel).resolve()

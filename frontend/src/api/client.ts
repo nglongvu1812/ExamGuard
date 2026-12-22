@@ -1026,7 +1026,7 @@ async function fetchAuthenticatedBlob(
     } catch {
       // ignore non-json body
     }
-    throw new Error(detail);
+    throw new ApiError(detail, response.status, null);
   }
 
   const cd = response.headers.get("Content-Disposition") ?? "";

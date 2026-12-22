@@ -8,6 +8,7 @@ import json
 import re
 import statistics
 import sys
+import unicodedata
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -116,7 +117,10 @@ def neutralize_excel_formula(value: str) -> str:
 
 
 def sanitize_download_filename(raw: str, fallback: str = "examguard_export") -> str:
-    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", raw).strip("._-")
+    # Headers carry plain letters only, so "Đại số" becomes "Dai_so" instead of "i_s".
+    plain = unicodedata.normalize("NFD", raw.replace("Đ", "D").replace("đ", "d"))
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", plain).strip("._-")
     return cleaned[:80] or fallback
 
 

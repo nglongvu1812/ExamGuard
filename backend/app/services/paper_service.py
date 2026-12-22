@@ -143,7 +143,7 @@ def generate_paper_versions(
     if len(exam_qs) > MAX_OMR_QUESTIONS:
         raise HTTPException(
             status_code=400,
-            detail=f"Phiếu tô OMR chuẩn hỗ trợ tối đa {MAX_OMR_QUESTIONS} câu mỗi tờ.",
+            detail=f"Phiếu tô hỗ trợ tối đa {MAX_OMR_QUESTIONS} câu mỗi tờ.",
         )
 
     qids = [eq.question_version_id for eq in exam_qs]
@@ -166,7 +166,7 @@ def generate_paper_versions(
     for idx in range(count):
         code = f"{start_code + idx:03d}"
         if len(code) > 3 or not code.isdigit():
-            raise HTTPException(status_code=400, detail="Mã đề OMR phải gồm đúng 3 chữ số (ví dụ 101..999).")
+            raise HTTPException(status_code=400, detail="Mã đề phải gồm đúng 3 chữ số (ví dụ 101..999).")
         if code in existing_by_code:
             result_versions.append(existing_by_code[code])
             continue
@@ -490,7 +490,7 @@ def render_omr_sheet_pdf(
     title_x, title_y = uv_to_pdf_pt(0.04, 0.03)
     c.setFont(bold_font, 13)
     c.setFillColor(colors.HexColor("#0F172A"))
-    c.drawString(title_x, title_y, f"PHIẾU TRẢ LỜI TRẮC NGHIỆM (OMR) — {exam_title}")
+    c.drawString(title_x, title_y, f"PHIẾU TRẢ LỜI TRẮC NGHIỆM — {exam_title}")
 
     sub_x, sub_y = uv_to_pdf_pt(0.04, 0.065)
     c.setFont(regular_font, 9.5)
@@ -609,7 +609,7 @@ def render_omr_template_png(
         draw.rectangle([fx - half_fid, fy - half_fid, fx + half_fid, fy + half_fid], fill=(10, 10, 10))
 
     tx, ty = uv_to_canvas_px(0.04, 0.025)
-    draw.text((tx, ty), f"PHIẾU OMR — {exam_title}", fill=(15, 23, 42), font=font_bold)
+    draw.text((tx, ty), f"PHIẾU TÔ — {exam_title}", fill=(15, 23, 42), font=font_bold)
     sx, sy = uv_to_canvas_px(0.04, 0.06)
     draw.text((sx, sy), f"Lớp: {classroom_name} | Số câu: {capped_q}", fill=(71, 85, 105), font=font_reg)
 

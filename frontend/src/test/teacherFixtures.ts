@@ -4,6 +4,7 @@ import type {
   QuestionSetDetailDTO,
   QuestionSetDTO,
   RoomMonitoringSnapshotDTO,
+  TeacherResultsOverviewDTO,
 } from "../api/client";
 
 type Roster = RoomMonitoringSnapshotDTO["roster"][number];
@@ -129,3 +130,101 @@ export const questionSetDetail = (count = 3, extra: Partial<QuestionSetDetailDTO
   })),
   ...extra,
 });
+
+/** One submitted student, one question, one answer that came in late; graded once unless told otherwise. */
+export function resultsOverview(
+  pendingLate: boolean,
+  examExtra: Partial<TeacherResultsOverviewDTO["exam"]> = {},
+  extra: Partial<Omit<TeacherResultsOverviewDTO, "exam">> = {}
+): TeacherResultsOverviewDTO {
+  const text = (value: string) => [{ type: "text" as const, text: value }];
+  return {
+    exam: {
+      exam_id: "ex",
+      classroom_id: "c1",
+      classroom_name: "12A9",
+      room_code: "PHONG1",
+      title: "Kiểm tra giả lập",
+      status: "CLOSED",
+      closed_at: null,
+      reviewed_at: null,
+      published_at: null,
+      unresolved_attempts: 0,
+      pending_late_count: pendingLate ? 1 : 0,
+      question_count: 1,
+      ...examExtra,
+    },
+    stats: {
+      total_students: 2,
+      graded_count: 1,
+      unsubmitted_count: 1,
+      mean_score: 7.5,
+      median_score: 7.5,
+      max_score: 7.5,
+      min_score: 7.5,
+      bins: { excellent: 0, good: 1, average: 0, below_average: 0 },
+    },
+    students: [
+      {
+        student_id: "s1",
+        roster_code: "HS1",
+        full_name: "Em Giả",
+        attempt_id: "att-1",
+        attempt_state: "SUBMITTED",
+        status_label: "Đã nộp bài",
+        submission_id: "sub-1",
+        submitted_at: "2026-12-20T00:14:00Z",
+        snapshot_hash: "abcdef1234567890",
+        raw_correct: 3,
+        total_questions: 4,
+        earned_points: 3,
+        max_points: 4,
+        score_10: 7.5,
+        score_version: 1,
+        regrade_count: 0,
+        receipt_code: null,
+        receipt_version: 0,
+        open_incidents: 0,
+      },
+    ],
+    grade_runs: [
+      { id: "g1", run_number: 1, code_version: "v1", reason: "Chấm lần đầu", created_at: "2026-12-20T00:20:00Z" },
+    ],
+    questions: [
+      {
+        position: 1,
+        question_version_id: "q1",
+        weight: 1,
+        blocks: text("1 + 1 bằng?"),
+        options: [
+          { option_id: "a", label: "A", blocks: text("một") },
+          { option_id: "b", label: "B", blocks: text("hai") },
+        ],
+        correct_option_ids: ["b"],
+        key_version_number: 1,
+        key_history: [],
+      },
+    ],
+    late_answers: [
+      {
+        attempt_id: "att-1",
+        roster_code: "HS1",
+        full_name: "Em Giả",
+        decision: pendingLate ? "PENDING" : "ACCEPTED",
+        decision_reason: pendingLate ? null : "Mất Wi-Fi",
+        items: [
+          {
+            late_answer_id: "late-1",
+            question_version_id: "q1",
+            position: 1,
+            previous_option_ids: ["a"],
+            selected_option_ids: ["b"],
+            client_timestamp: "2026-12-20T00:14:00Z",
+            received_at: "2026-12-20T00:16:30+00:00",
+          },
+        ],
+      },
+    ],
+    ...extra,
+  };
+}

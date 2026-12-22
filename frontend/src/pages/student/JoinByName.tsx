@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { roomApi, type JoinRoomResponse, type RoomNameDTO, type RoomNamesResponse } from "../../api/client";
+import { foldName } from "../../lib/foldName";
 import { readItem, removeItem, writeItem } from "../../lib/safeStorage";
 
 const LAST_JOIN_KEY = "eg_last_join";
@@ -19,16 +20,6 @@ function readLastJoin(): LastJoin | null {
   } catch {
     return null;
   }
-}
-
-/** Lower case without Vietnamese marks, so "an" finds "Nguyễn Văn An". */
-export function foldName(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[đĐ]/g, "d")
-    .toLowerCase()
-    .trim();
 }
 
 export function forgetLastJoin(): void {

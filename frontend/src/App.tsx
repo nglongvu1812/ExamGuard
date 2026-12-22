@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useParams, useSearchParams } from "react-router-dom";
 import {
   systemApi,
   type HealthResponse,
@@ -15,15 +15,18 @@ import { ExamPage } from "./pages/teacher/exams/ExamPage";
 import { NewExamPage } from "./pages/teacher/exams/NewExamPage";
 import { PaperBridgePage } from "./pages/teacher/PaperBridgePage";
 import { QuestionBankPage } from "./pages/teacher/QuestionBankPage";
-import { ResultsAuditPage } from "./pages/teacher/ResultsAuditPage";
 import { SettingsBackupPage } from "./pages/teacher/SettingsBackupPage";
-
 
 const NETWORK_POLL_MS = 10_000;
 
 function OldRoomAddress() {
   const { examId = "" } = useParams();
   return <Navigate to={`/exams/${encodeURIComponent(examId)}`} replace />;
+}
+
+function OldResultsAddress() {
+  const examId = useSearchParams()[0].get("examId");
+  return <Navigate to={examId ? `/exams/${encodeURIComponent(examId)}` : "/"} replace />;
 }
 
 export function AppRoutes() {
@@ -87,8 +90,8 @@ export function AppRoutes() {
                 <Route path="/sets/:setId" element={<QuestionBankPage />} />
                 <Route path="/exams/new" element={<NewExamPage />} />
                 <Route path="/exams/:examId" element={<ExamPage networkIp={selectedIp} />} />
-                <Route path="/paper" element={<PaperBridgePage />} />
-                <Route path="/results" element={<ResultsAuditPage />} />
+                <Route path="/exams/:examId/paper" element={<PaperBridgePage />} />
+                <Route path="/results" element={<OldResultsAddress />} />
                 <Route
                   path="/settings"
                   element={

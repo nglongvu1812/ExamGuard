@@ -73,9 +73,9 @@ class BubbleRead:
 
 def _validate_image_bytes(filename: str, content: bytes) -> tuple[Image.Image, str]:
     if not content:
-        raise HTTPException(status_code=400, detail="Tệp ảnh phiếu OMR trống.")
+        raise HTTPException(status_code=400, detail="Tệp ảnh phiếu tô trống.")
     if len(content) > MAX_SCAN_BYTES:
-        raise HTTPException(status_code=400, detail="Tệp ảnh phiếu OMR vượt quá 20 MB.")
+        raise HTTPException(status_code=400, detail="Tệp ảnh phiếu tô vượt quá 20 MB.")
 
     ext = Path(filename or "scan.png").suffix.lower()
     if ext not in ALLOWED_SCAN_EXTS:
@@ -91,10 +91,10 @@ def _validate_image_bytes(filename: str, content: bytes) -> tuple[Image.Image, s
     except Image.DecompressionBombError as exc:
         raise HTTPException(
             status_code=400,
-            detail="Ảnh phiếu OMR có kích thước điểm ảnh vượt ngưỡng an toàn.",
+            detail="Ảnh phiếu tô có kích thước điểm ảnh vượt ngưỡng an toàn.",
         ) from exc
     except Exception as exc:
-        raise HTTPException(status_code=400, detail="Không thể đọc định dạng ảnh phiếu OMR.") from exc
+        raise HTTPException(status_code=400, detail="Không thể đọc định dạng ảnh phiếu tô.") from exc
     finally:
         Image.MAX_IMAGE_PIXELS = prev_max
 
@@ -322,7 +322,7 @@ def process_and_store_omr_scan(
         .all()
     )
     if not exam_qs:
-        raise HTTPException(status_code=400, detail="Kỳ thi chưa có câu hỏi để đối chiếu OMR.")
+        raise HTTPException(status_code=400, detail="Kỳ thi chưa có câu hỏi để đối chiếu phiếu tô.")
     q_count = min(len(exam_qs), MAX_OMR_QUESTIONS)
 
     rgb_img, ext = _validate_image_bytes(filename, content)
@@ -333,7 +333,7 @@ def process_and_store_omr_scan(
     source_relpath = f"{scan_id}{ext}"
     source_abs = (settings.scans_dir / source_relpath).resolve()
     if not source_abs.is_relative_to(settings.scans_dir.resolve()):
-        raise HTTPException(status_code=400, detail="Đường dẫn lưu scan OMR không hợp lệ.")
+        raise HTTPException(status_code=400, detail="Đường dẫn lưu ảnh phiếu tô không hợp lệ.")
     source_abs.write_bytes(content)
 
     # Rectify image onto canonical 1200x1700 frame
@@ -542,14 +542,14 @@ def confirm_omr_scan(
     settings: Settings,
 ) -> tuple[OmrScanSubmission, str, bool]:
     """Verify teacher OMR review, create immutable paper Submission, and bridge to shared grading."""
-    clean_reason = reason.strip() or "Giáo viên xác nhận phiếu tô OMR"
+    clean_reason = reason.strip() or "Giáo viên xác nhận phiếu tô"
     scan = db.get(OmrScanSubmission, scan_id)
     if scan is None:
-        raise HTTPException(status_code=404, detail="Không tìm thấy phiếu OMR.")
+        raise HTTPException(status_code=404, detail="Không tìm thấy phiếu tô.")
 
     exam = db.get(Exam, scan.exam_id)
     if exam is None:
-        raise HTTPException(status_code=404, detail="Không tìm thấy kỳ thi của phiếu OMR.")
+        raise HTTPException(status_code=404, detail="Không tìm thấy kỳ thi của phiếu tô.")
 
     student = db.get(Student, student_id)
     if student is None:
@@ -576,7 +576,7 @@ def confirm_omr_scan(
     if overrides and len(reason.strip()) < 3:
         raise HTTPException(
             status_code=400,
-            detail="Khi điều chỉnh đáp án nhận diện OMR, bắt buộc nhập lý do (>= 3 ký tự).",
+            detail="Khi điều chỉnh đáp án máy đọc được, bắt buộc nhập lý do (>= 3 ký tự).",
         )
 
     q_order: list[str] = json.loads(pv.question_order_json)
@@ -625,7 +625,7 @@ def confirm_omr_scan(
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Học sinh này đã có bài nộp trực tuyến; không thể ghi đè âm thầm bằng phiếu OMR.",
+                detail="Học sinh này đã có bài nộp trực tuyến; không ghi đè bằng phiếu tô được.",
             )
 
         if existing_attempt is None:
@@ -712,7 +712,7 @@ def confirm_omr_scan(
             db,
             exam_id=exam.id,
             teacher_id=teacher_id,
-            reason=f"Đồng bộ bài giấy OMR ({student.roster_code} · Mã đề {pv.version_code}): {clean_reason[:120]}",
+            reason=f"Bài trên phiếu tô ({student.roster_code} · mã đề {pv.version_code}): {clean_reason[:120]}",
             settings=settings,
         )
         regraded = True

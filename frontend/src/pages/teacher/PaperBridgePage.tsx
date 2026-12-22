@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -20,42 +21,33 @@ import {
   type StudentDTO,
 } from "../../api/client";
 import { StatusBadge } from "../../components/StatusBadge";
+import { errorText } from "../../lib/errorText";
+import { saveBlob } from "../../lib/saveBlob";
 
 const OMR_ANSWERS = ["A", "B", "C", "D"] as const;
 
-function triggerBlobDownload(blob: Blob, fallbackName: string, serverFilename: string | null) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = serverFilename ?? fallbackName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function describeOmrFlag(flag: string): string {
   if (flag === "FIDUCIAL_NOT_FOUND") {
-    return "Không nhận diện đủ 4 góc định vị đen trên phiếu — vui lòng rà soát thủ công toàn bộ.";
+    return "Ảnh không thấy đủ 4 ô đen ở góc phiếu. Thầy/cô xem lại toàn bộ phiếu.";
   }
   if (flag.startsWith("HEADER_STUDENT")) {
-    return "Chưa xác định chắc chắn học sinh từ ô SBD — vui lòng chọn đúng học sinh trong danh sách lớp.";
+    return "Chưa đọc chắc số báo danh. Hãy chọn đúng học sinh trong danh sách lớp.";
   }
   if (flag.startsWith("HEADER_VERSION")) {
-    return "Mã đề trên phiếu chưa khớp hoặc mờ — vui lòng chọn đúng mã đề in.";
+    return "Mã đề trên phiếu mờ hoặc chưa khớp. Hãy chọn đúng mã đề đã in.";
   }
   if (flag.endsWith("_AMBIGUOUS")) {
-    return `${flag.replace("_AMBIGUOUS", "").replace("Q", "Câu ")}: Có dấu hiệu tô đúp hoặc chênh lệch đậm nhạt thấp.`;
+    return `${flag.replace("_AMBIGUOUS", "").replace("Q", "Câu ")}: Có vẻ tô hai ô, hoặc tô chưa rõ.`;
   }
   if (flag.endsWith("_FAINT")) {
-    return `${flag.replace("_FAINT", "").replace("Q", "Câu ")}: Nét tô nhạt, cần giáo viên xác nhận.`;
+    return `${flag.replace("_FAINT", "").replace("Q", "Câu ")}: Nét tô nhạt, thầy/cô xem lại.`;
   }
-  return flag;
+  return "Có chỗ máy đọc chưa chắc, cần thầy/cô xem lại.";
 }
 
 export function PaperBridgePage() {
-  const [exams, setExams] = useState<ExamDetailDTO[]>([]);
-  const [selectedExamId, setSelectedExamId] = useState<string>("");
+  const { examId = "" } = useParams();
+  const [selectedExam, setSelectedExam] = useState<ExamDetailDTO | null>(null);
   const [versions, setVersions] = useState<PaperVersionDTO[]>([]);
   const [scans, setScans] = useState<OmrScanSubmissionDTO[]>([]);
   const [students, setStudents] = useState<StudentDTO[]>([]);
@@ -68,24 +60,11 @@ export function PaperBridgePage() {
   const [editStudentId, setEditStudentId] = useState<string>("");
   const [editVersionCode, setEditVersionCode] = useState<string>("");
   const [editAnswers, setEditAnswers] = useState<Record<string, string | null>>({});
-  const [confirmReason, setConfirmReason] = useState<string>("Giáo viên kiểm tra và xác nhận phiếu OMR");
+  const [confirmReason, setConfirmReason] = useState<string>("Thầy/cô đã xem phiếu");
 
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  const loadExams = useCallback(async () => {
-    try {
-      const list = await examApi.listExams();
-      setExams(list);
-      const firstExam = list[0];
-      if (!selectedExamId && firstExam) {
-        setSelectedExamId(firstExam.exam_id);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Không tải được danh sách kỳ thi.");
-    }
-  }, [selectedExamId]);
 
   const loadExamPaperContext = useCallback(async (examId: string, classroomId: string) => {
     if (!examId) return;
@@ -104,15 +83,24 @@ export function PaperBridgePage() {
         setActiveScanId(firstScan.scan_id);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không tải được dữ liệu đề giấy / OMR.");
+      setError(errorText(err));
     }
   }, [activeScanId]);
 
   useEffect(() => {
-    void loadExams();
-  }, [loadExams]);
-
-  const selectedExam = exams.find((e) => e.exam_id === selectedExamId) ?? null;
+    let live = true;
+    examApi
+      .getExam(examId)
+      .then((next) => {
+        if (live) setSelectedExam(next);
+      })
+      .catch((err: unknown) => {
+        if (live) setError(errorText(err));
+      });
+    return () => {
+      live = false;
+    };
+  }, [examId]);
 
   useEffect(() => {
     if (selectedExam) {
@@ -130,7 +118,7 @@ export function PaperBridgePage() {
     setEditStudentId(activeScan.student_id ?? "");
     setEditVersionCode(activeScan.version_code ?? versions[0]?.version_code ?? "");
     setEditAnswers({ ...activeScan.confirmed_answers });
-    setConfirmReason(activeScan.reason || "Giáo viên kiểm tra và xác nhận phiếu OMR");
+    setConfirmReason(activeScan.reason || "Thầy/cô đã xem phiếu");
 
     let cancelled = false;
     let createdUrl: string | null = null;
@@ -161,9 +149,9 @@ export function PaperBridgePage() {
       setError(null);
       const res = await paperApi.generateVersions(selectedExam.exam_id, versionCount, 101);
       setVersions(res.versions);
-      setNotice(`Đã tạo ${res.versions.length} mã đề giấy giữ nguyên khóa đáp án chuẩn.`);
+      setNotice(`Đã tạo ${res.versions.length} mã đề.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể sinh mã đề giấy.");
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -175,9 +163,9 @@ export function PaperBridgePage() {
       setBusy(true);
       setError(null);
       const { blob, filename } = await paperApi.downloadBookletPdf(selectedExam.exam_id);
-      triggerBlobDownload(blob, `DeGiay_${selectedExam.room_code}.pdf`, filename);
+      saveBlob(blob, filename ?? `DeGiay_${selectedExam.room_code}.pdf`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể tải tệp PDF đề giấy.");
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -189,9 +177,9 @@ export function PaperBridgePage() {
       setBusy(true);
       setError(null);
       const { blob, filename } = await paperApi.downloadOmrSheet(selectedExam.exam_id, fmt);
-      triggerBlobDownload(blob, `PhieuOMR_${selectedExam.room_code}.${fmt}`, filename);
+      saveBlob(blob, filename ?? `PhieuTo_${selectedExam.room_code}.${fmt}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể tải phiếu OMR.");
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -207,10 +195,10 @@ export function PaperBridgePage() {
       setScans((prev) => [created, ...prev]);
       setActiveScanId(created.scan_id);
       setNotice(
-        `Đã quét phiếu OMR (${created.ambiguous_flags.length > 0 ? "có mục cần rà soát" : "nhận diện rõ"}).`
+        `Đã đọc phiếu (${created.ambiguous_flags.length > 0 ? "có chỗ cần xem lại" : "đọc rõ"}).`
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Lỗi xử lý ảnh phiếu OMR.");
+      setError(errorText(err));
     } finally {
       setBusy(false);
       e.target.value = "";
@@ -220,11 +208,11 @@ export function PaperBridgePage() {
   const handleConfirmScan = async () => {
     if (!activeScan || !selectedExam) return;
     if (!editStudentId) {
-      setError("Vui lòng chọn học sinh tương ứng với phiếu OMR trước khi xác nhận.");
+      setError("Hãy chọn học sinh của phiếu này trước.");
       return;
     }
     if (!editVersionCode) {
-      setError("Vui lòng chọn Mã đề giấy trước khi xác nhận.");
+      setError("Hãy chọn mã đề trước.");
       return;
     }
     try {
@@ -239,11 +227,11 @@ export function PaperBridgePage() {
       setScans((prev) => prev.map((s) => (s.scan_id === updated.scan_id ? updated : s)));
       setNotice(
         updated.regraded
-          ? `Đã xác nhận phiếu OMR của ${updated.student_name} và tự động đồng bộ vào Bảng điểm chung.`
-          : `Đã lưu bài thi giấy của ${updated.student_name}. Khi đóng phòng và chấm điểm sẽ tự động gộp vào bảng điểm chung.`
+          ? `Đã chấm phiếu của ${updated.student_name}, điểm có trong bảng điểm.`
+          : `Đã lưu phiếu của ${updated.student_name}. Điểm vào bảng khi đóng phòng và chấm.`
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể xác nhận phiếu OMR.");
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -257,27 +245,16 @@ export function PaperBridgePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Đề giấy, Mã đề & Chấm phiếu OMR offline
+          <Link to={`/exams/${encodeURIComponent(examId)}`} className="text-sm font-semibold text-[#1E3A5F] underline">
+            Về buổi thi
+          </Link>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight break-words">
+            {selectedExam ? `Phiếu giấy: ${selectedExam.title}` : "Phiếu giấy"}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            In đề giấy nhiều mã đề dùng chung ngân hàng câu hỏi, quét ảnh phiếu tô OMR và gộp trực tiếp vào bảng điểm chung.
+            In đề và phiếu tô cho em thi giấy, rồi đưa ảnh phiếu vào để điểm nằm chung một bảng.
           </p>
         </div>
-
-        <select
-          aria-label="Chọn kỳ thi dùng đề giấy / OMR"
-          value={selectedExamId}
-          onChange={(e) => setSelectedExamId(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800"
-        >
-          {exams.length === 0 ? <option value="">Chưa có kỳ thi nào</option> : null}
-          {exams.map((ex) => (
-            <option key={ex.exam_id} value={ex.exam_id}>
-              {ex.title} ({ex.room_code} · {ex.status})
-            </option>
-          ))}
-        </select>
       </div>
 
       {error ? (
@@ -297,10 +274,10 @@ export function PaperBridgePage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  1. Tạo bộ mã đề giấy & Phiếu OMR A4
+                  1. In đề và phiếu tô
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Các mã đề tái sử dụng thứ tự đảo xác định theo từng mã đề, đảm bảo đáp án chuẩn luôn khớp.
+                  Mỗi mã đề có thứ tự câu riêng, đáp án đi theo đúng mã đề.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -322,7 +299,7 @@ export function PaperBridgePage() {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A5F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#162C49]"
                 >
                   <Printer className="h-4 w-4" aria-hidden="true" />
-                  <span>Sinh mã đề (101..)</span>
+                  <span>Tạo mã đề</span>
                 </button>
               </div>
             </div>
@@ -335,7 +312,7 @@ export function PaperBridgePage() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
-                <span>Tải PDF Đề in + Bảng đáp án</span>
+                <span>Tải đề in và bảng đáp án</span>
               </button>
               <button
                 type="button"
@@ -344,7 +321,7 @@ export function PaperBridgePage() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
               >
                 <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-                <span>Tải Phiếu tô OMR (PDF A4)</span>
+                <span>Tải phiếu tô (PDF)</span>
               </button>
               <button
                 type="button"
@@ -353,7 +330,7 @@ export function PaperBridgePage() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
               >
                 <ImageIcon className="h-4 w-4" aria-hidden="true" />
-                <span>Tải Phiếu mẫu PNG</span>
+                <span>Tải phiếu tô (ảnh)</span>
               </button>
             </div>
 
@@ -379,7 +356,7 @@ export function PaperBridgePage() {
               </div>
             ) : (
               <p className="text-xs text-slate-500">
-                Nhấn &quot;Sinh mã đề (101..)&quot; để khởi tạo các biến thể đề in chính thức.
+                Bấm Tạo mã đề trước, rồi tải đề về in.
               </p>
             )}
           </section>
@@ -388,15 +365,15 @@ export function PaperBridgePage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  2. Quét ảnh phiếu tô OMR & Rà soát thủ công trước khi chấm
+                  2. Đưa ảnh phiếu vào và xem lại
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Ảnh chụp phiếu tô được lưu gốc nguyên vẹn (SHA-256). Mọi câu tô nhạt/tô đúp/thiếu góc đều yêu cầu giáo viên xác nhận.
+                  Ảnh gốc được giữ nguyên. Câu nào máy đọc chưa chắc thì thầy/cô quyết định.
                 </p>
               </div>
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0D655E]">
                 <Upload className="h-4 w-4" aria-hidden="true" />
-                <span>Tải ảnh chụp / scan OMR</span>
+                <span>Chọn ảnh phiếu</span>
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp,image/bmp"
@@ -409,7 +386,7 @@ export function PaperBridgePage() {
             <div className="grid gap-6 lg:grid-cols-12">
               <div className="lg:col-span-4 space-y-2">
                 <p className="text-xs font-semibold text-slate-700">
-                  Danh sách phiếu đã tải lên ({scans.length})
+                  Phiếu đã đưa vào ({scans.length})
                 </p>
                 <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
                   {scans.map((s) => (
@@ -425,11 +402,11 @@ export function PaperBridgePage() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-slate-900">
-                          {s.student_name ?? `SBD nhận diện: ${s.roster_code_detected || "?"}`}
+                          {s.student_name ?? `Số báo danh đọc được: ${s.roster_code_detected || "?"}`}
                         </span>
                         <StatusBadge
                           tone={s.status === "CONFIRMED" ? "success" : "warning"}
-                          label={s.status === "CONFIRMED" ? "Đã xác nhận" : "Cần rà soát"}
+                          label={s.status === "CONFIRMED" ? "Đã xác nhận" : "Cần xem"}
                         />
                       </div>
                       <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-slate-500">
@@ -441,7 +418,7 @@ export function PaperBridgePage() {
                   {scans.length === 0 ? (
                     <div className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
                       <ScanLine className="mx-auto h-6 w-6 text-slate-400" aria-hidden="true" />
-                      <p className="mt-2">Chưa có phiếu OMR nào được tải lên.</p>
+                      <p className="mt-2">Chưa có phiếu nào.</p>
                     </div>
                   ) : null}
                 </div>
@@ -454,7 +431,7 @@ export function PaperBridgePage() {
                       <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 space-y-1">
                         <div className="flex items-center gap-1.5 font-semibold">
                           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          <span>Các điểm cần giáo viên xác nhận trước khi chốt điểm:</span>
+                          <span>Thầy/cô xem lại những chỗ này:</span>
                         </div>
                         <ul className="list-disc pl-5 space-y-0.5">
                           {activeScan.ambiguous_flags.map((f) => (
@@ -467,29 +444,26 @@ export function PaperBridgePage() {
                     <div className="grid gap-4 md:grid-cols-2">
                       <div className="space-y-2">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-slate-700">Ảnh đối chiếu phiếu OMR</span>
+                          <span className="font-semibold text-slate-700">Ảnh phiếu</span>
                           <button
                             type="button"
                             onClick={() => setShowAlignedPreview((v) => !v)}
                             className="text-xs font-semibold text-[#1E3A5F] underline"
                           >
-                            {showAlignedPreview ? "Xem ảnh gốc nguyên vẹn" : "Xem ảnh đã cân chỉnh góc"}
+                            {showAlignedPreview ? "Xem ảnh gốc" : "Xem ảnh đã cân thẳng"}
                           </button>
                         </div>
                         <div className="flex min-h-64 items-center justify-center rounded-lg border border-slate-200 bg-white p-2">
                           {scanImageUrl ? (
                             <img
                               src={scanImageUrl}
-                              alt="Ảnh phiếu tô OMR"
+                              alt="Ảnh phiếu tô"
                               className="max-h-96 w-auto rounded object-contain"
                             />
                           ) : (
-                            <span className="text-xs text-slate-400">Đang tải ảnh phiếu...</span>
+                            <span className="text-xs text-slate-400">Đang tải ảnh…</span>
                           )}
                         </div>
-                        <p className="font-mono-data text-[10px] text-slate-500 break-all">
-                          SHA-256 gốc: {activeScan.source_sha256}
-                        </p>
                       </div>
 
                       <div className="space-y-3">
@@ -529,7 +503,7 @@ export function PaperBridgePage() {
 
                         <div className="max-h-60 overflow-y-auto rounded-lg border border-slate-200 bg-white p-3 space-y-1.5">
                           <p className="text-xs font-semibold text-slate-700">
-                            Đáp án nhận diện / Chỉnh tay:
+                            Đáp án trên phiếu:
                           </p>
                           {sortedQuestions.map((qKey) => {
                             const qDiag = activeScan.confidence.questions?.[qKey];
@@ -586,7 +560,7 @@ export function PaperBridgePage() {
 
                         <label className="block space-y-1 text-xs">
                           <span className="font-semibold text-slate-700">
-                            Lý do xác nhận / điều chỉnh (lưu vào dấu vết kiểm toán):
+                            Lý do:
                           </span>
                           <input
                             type="text"
@@ -603,14 +577,14 @@ export function PaperBridgePage() {
                           className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0D655E] disabled:opacity-50"
                         >
                           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                          <span>Xác nhận & Chuyển vào Bảng điểm chung</span>
+                          <span>Xác nhận phiếu này</span>
                         </button>
                       </div>
                     </div>
                   </div>
                 ) : (
                   <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-500">
-                    Chọn một phiếu OMR bên trái hoặc tải ảnh phiếu mới lên để rà soát.
+                    Chọn một phiếu ở danh sách, hoặc đưa ảnh phiếu mới vào.
                   </div>
                 )}
               </div>

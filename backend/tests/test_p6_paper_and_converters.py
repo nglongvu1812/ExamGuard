@@ -187,7 +187,7 @@ def test_paper_versions_booklet_pdf_and_omr_sheet_pdf(tmp_path: Path) -> None:
         assert omr_pdf.content.startswith(b"%PDF-")
         omr_reader = pypdf.PdfReader(io.BytesIO(omr_pdf.content))
         omr_txt = omr_reader.pages[0].extract_text() or ""
-        assert "PHIẾU TRẢ LỜI TRẮC NGHIỆM (OMR)" in omr_txt
+        assert "PHIẾU TRẢ LỜI TRẮC NGHIỆM" in omr_txt
 
         omr_png = client.get(f"/api/v1/paper/exams/{exam_id}/omr-sheet.pdf?fmt=png", headers=hdrs)
         assert omr_png.status_code == 200
@@ -373,7 +373,7 @@ def test_omr_rectification_ambiguity_detection_and_shared_grade_bridge(tmp_path:
         by_code = {s["roster_code"]: s for s in ov["students"]}
         assert by_code["HS0001"]["score_10"] == 5.0
         assert by_code["HS0002"]["score_10"] == 10.0
-        assert "OMR" in by_code["HS0002"]["status_label"]
+        assert by_code["HS0002"]["status_label"] == "Làm trên phiếu tô"
         assert ov["stats"]["mean_score"] == 7.5
 
         # Phúc khảo trace works cleanly on Paper OMR submission including PaperVersion permutation
