@@ -168,7 +168,7 @@ Plan: `docs/superpowers/plans/2026-12-21-dot-3-vao-phong-bang-ten.md`. Nhánh `f
 
 ## v0.2, đợt 4 — Giao diện giáo viên
 
-Plan: `docs/superpowers/plans/2026-12-22-dot-4-giao-dien-giao-vien.md`. Nhánh `feat/v04-teacher-ui`, tách từ `feat/v02-app-mac`.
+Plan: `docs/superpowers/plans/2026-12-22-dot-4-giao-dien-giao-vien.md`. Đã gộp vào `feat/v02-app-mac` trên máy.
 
 | ID | Status | Definition of Done |
 | --- | --- | --- |
