@@ -133,7 +133,7 @@ def validate_exam_transition(current_status: str, target_status: str) -> None:
     if target_status not in allowed:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Không thể chuyển trạng thái kỳ thi từ {current_status} sang {target_status}.",
+            detail="Buổi thi đã sang bước khác nên không làm được việc này. Thầy/cô xem lại màn hình buổi thi.",
         )
 
 

@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ConfirmProvider } from "../../../components/ConfirmDialog";
 import { ApiError, examApi, questionSetApi, rosterApi } from "../../../api/client";
 import { classroom, exam, questionSet, questionSetDetail } from "../../../test/teacherFixtures";
 import { NewExamPage } from "./NewExamPage";
@@ -9,6 +10,7 @@ const Where = () => <output data-testid="where">{useLocation().pathname}</output
 
 async function open() {
   render(
+    <ConfirmProvider>
     <MemoryRouter initialEntries={["/exams/new"]}>
       <Routes>
         <Route path="/exams/new" element={<NewExamPage />} />
@@ -16,6 +18,7 @@ async function open() {
       </Routes>
       <Where />
     </MemoryRouter>
+    </ConfirmProvider>
   );
   await screen.findByRole("heading", { name: "Tạo buổi thi" });
 }
@@ -23,6 +26,7 @@ async function open() {
 const openButton = () => screen.getByRole("button", { name: /Mở phòng/ });
 
 beforeEach(() => {
+  vi.spyOn(examApi, "listExams").mockResolvedValue([]);
   vi.spyOn(rosterApi, "listClasses").mockResolvedValue([classroom(), classroom({ id: "c2", name: "11B2" })]);
   vi.spyOn(questionSetApi, "list").mockResolvedValue([
     questionSet(),
@@ -131,4 +135,26 @@ it("chọn sẵn đề đã có câu, không chọn đề vừa nhập còn tr�
   ]);
   await open();
   await waitFor(() => expect(screen.getByLabelText("Đề")).toHaveValue("b"));
+});
+
+it("asks before a new room cancels the one already open for the class", async () => {
+  vi.mocked(examApi.listExams).mockResolvedValue([
+    exam({ exam_id: "cu", title: "Giữa kỳ", classroom_id: "c1", status: "WAITING" }),
+    exam({ exam_id: "khac", title: "Của lớp khác", classroom_id: "c2", status: "WAITING" }),
+  ]);
+  const create = vi.spyOn(examApi, "createExam").mockResolvedValue({ exam: exam({ exam_id: "moi" }) } as never);
+  await open();
+  await waitFor(() => expect(openButton()).toBeEnabled());
+  fireEvent.click(openButton());
+  const dialog = await screen.findByRole("alertdialog");
+  expect(dialog).toHaveTextContent("Giữa kỳ");
+  expect(dialog).not.toHaveTextContent("Của lớp khác");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Hủy" }));
+  await waitFor(() => expect(openButton()).toBeEnabled());
+  expect(create).not.toHaveBeenCalled();
+
+  fireEvent.click(openButton());
+  const again = await screen.findByRole("alertdialog");
+  fireEvent.click(within(again).getByRole("button", { name: "Mở phòng mới" }));
+  await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/exams/moi"));
 });

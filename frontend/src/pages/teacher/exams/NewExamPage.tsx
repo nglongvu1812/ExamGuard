@@ -8,6 +8,7 @@ import {
   type QuestionSetDetailDTO,
   type QuestionSetDTO,
 } from "../../../api/client";
+import { useConfirm } from "../../../components/ConfirmDialog";
 import { RichContentBlocks } from "../../../components/RichContentBlocks";
 import { errorText } from "../../../lib/errorText";
 
@@ -16,6 +17,7 @@ const FIELD = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2
 
 export function NewExamPage() {
   const navigate = useNavigate();
+  const confirm = useConfirm();
   const [classes, setClasses] = useState<ClassroomDTO[]>([]);
   const [sets, setSets] = useState<QuestionSetDTO[] | null>(null);
   const [classId, setClassId] = useState("");
@@ -84,6 +86,20 @@ export function NewExamPage() {
     try {
       setOpening(true);
       setError(null);
+      // The server keeps one waiting room per class and cancels the older one.
+      const waiting = (await examApi.listExams()).find((x) => x.classroom_id === classId && x.status === "WAITING");
+      if (waiting) {
+        const ok = await confirm({
+          title: "Lớp này đang có phòng chờ",
+          message: `Buổi thi “${waiting.title}” đang mở phòng chờ. Mở phòng mới thì buổi đó bị hủy và không mở lại được: em đang chờ phải vào phòng mới, phiếu giấy đã in cho buổi đó không dùng được nữa.`,
+          confirmLabel: "Mở phòng mới",
+          danger: true,
+        });
+        if (!ok) {
+          setOpening(false);
+          return;
+        }
+      }
       const { exam } = await examApi.createExam({
         classroom_id: classId,
         title: title.trim(),

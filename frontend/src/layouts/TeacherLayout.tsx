@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { BookOpen, ClipboardList, Settings, ShieldCheck, Users } from "lucide-react";
 import { type HealthResponse } from "../api/client";
@@ -23,6 +23,14 @@ function isIn(section: string, pathname: string): boolean {
   return pathname === section || pathname.startsWith(`${section}/`);
 }
 
+/** The second click of a double click would act on whatever just moved under the pointer. */
+function dropSecondClick(e: MouseEvent) {
+  if (e.detail > 1 && (e.target as Element).closest("button")) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}
+
 export function TeacherLayout({
   health,
   healthError,
@@ -32,7 +40,7 @@ export function TeacherLayout({
 }: TeacherLayoutProps) {
   const { pathname } = useLocation();
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
+    <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex" onClickCapture={dropSecondClick}>
       <aside className="flex w-full shrink-0 items-center border-b border-slate-200 bg-white lg:sticky lg:top-0 lg:block lg:h-screen lg:w-52 lg:border-b-0 lg:border-r">
         <div className="hidden items-center gap-2.5 px-5 py-5 sm:flex">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1E3A5F] text-white">

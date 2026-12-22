@@ -327,3 +327,56 @@ def test_mac_file_name_keeps_its_accents(room: Room) -> None:
     """macOS can hand over names with the accents split off from the letters."""
     _import(room.client, room.headers, name=unicodedata.normalize("NFD", "Đề Toán.docx"))
     assert _set_named(room, "Đề Toán")["waiting_count"] == 4
+
+
+def test_a_key_changed_in_another_exam_leaves_this_one_alone(room: Room) -> None:
+    """Two exams share the same questions: correcting a key in the second must not move marks in the first."""
+    student = room.students[0]
+    first = f"/results/exams/{room.exam_id}"
+    keys = room.teacher("GET", first).json()["questions"]
+    right = {q["question_version_id"]: q["correct_option_ids"][0] for q in keys}
+    for i, q in enumerate(student.questions):
+        options = [o["option_id"] for o in q["options"]]
+        assert room.save(student, i, options.index(right[q["question_version_id"]])).status_code == 200
+    assert room.teacher("POST", f"/exams/{room.exam_id}/close", json={"reason": "Hết giờ"}).status_code == 200
+    room.teacher("POST", f"{first}/grade", json={"reason": "Chấm lần đầu"})
+
+    def seen() -> tuple[float, list[bool], list[list[str]], list[list[str]]]:
+        overview = room.teacher("GET", first).json()
+        row = next(s for s in overview["students"] if s["attempt_id"] == student.attempt_id)
+        trace = room.teacher("GET", f"{first}/students/{row['student_id']}/trace").json()["questions"]
+        keys = [q["correct_option_ids"] for q in overview["questions"]]
+        return row["score_10"], [q["is_correct"] for q in trace], [q["correct_option_ids"] for q in trace], keys
+
+    before = seen()
+    assert before[0] == 10.0
+    questions = room.teacher("GET", first).json()["questions"]
+    ids = [q["question_version_id"] for q in questions]
+    wrong = next(o["option_id"] for o in questions[0]["options"] if o["option_id"] != right[ids[0]])
+    created = room.teacher(
+        "POST",
+        "/exams",
+        json={
+            "classroom_id": room.class_id,
+            "title": "Buổi thứ hai",
+            "duration_s": 900,
+            "question_version_ids": ids,
+            "open_waiting": True,
+        },
+    ).json()
+    second_id = created["exam"]["exam_id"]
+    assert room.teacher("POST", f"/exams/{second_id}/start").status_code == 200
+    assert room.teacher("POST", f"/exams/{second_id}/close", json={"reason": "Hết giờ"}).status_code == 200
+    change = {"reason": "Đáp án in sai", "updated_keys": {ids[0]: [wrong]}}
+    assert room.teacher("POST", f"/results/exams/{second_id}/grade", json=change).status_code == 200
+
+    assert seen() == before
+    again = room.teacher("POST", f"{first}/grade", json={"reason": "Chấm lại cho chắc"})
+    assert again.status_code == 200
+    assert seen() == before
+
+    # Choosing the other key here on purpose works, and says so in the marks.
+    assert room.teacher("POST", f"{first}/grade", json=change).status_code == 200
+    after = seen()
+    assert after[0] == 6.67
+    assert after[3][0] == [wrong]

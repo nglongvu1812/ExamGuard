@@ -9,7 +9,13 @@
   - Đóng phòng, đáp án đến muộn chặn nút duyệt cho tới khi xử lý, chấm, duyệt, công bố (điện thoại chỉ xem được sau khi công bố), tải Excel về thư mục Tải về, Cài đặt: đạt.
 - Lỗi tìm thấy lúc đi thử, đã sửa và xem lại trên bản dựng mới: màn chiếu QR hở mép dưới lộ tên học sinh; cột mục cuộn mất; ô chọn bị dẹt; chữ "Dry-run"; bảng điểm Excel ghi giờ quốc tế và "PUBLISHED"; mạng trên Mac tên "LAN Interface".
 - Chưa thử trong app: đổi ngưỡng của một buổi đang thi, sửa đáp án rồi chấm lại, phiếu giấy, nhập đề PDF, khóa tạm và gỡ tên (đều có test tự động); iPhone thật; Windows.
-- Kiểm tra tự động (mọi mục của `tools/verify.sh`, chạy song song): 208 pytest, 223 vitest, ruff, mypy, eslint, tsc, build, cargo clippy, cargo test 7/7 đều đạt.
+- Kiểm tra tự động (mọi mục của `tools/verify.sh`, chạy song song): 209 pytest, 227 vitest, ruff, mypy, eslint, tsc, build, cargo clippy, cargo test 7/7 đều đạt.
+- Soát độc lập cả nhánh: 0 lỗi nghiêm trọng, 5 lỗi quan trọng, 9 lỗi nhỏ. Đã sửa 5 lỗi quan trọng và 2 lỗi nhỏ được nâng mức, mỗi lỗi mã có test hỏng trước:
+  - chấm lại buổi cũ không còn lấy đáp án vừa sửa ở buổi khác dùng chung đề;
+  - bấm đúp không duyệt lây câu kế tiếp hay cho vào em kế tiếp (đã thử lại trong app);
+  - tệp không có câu nào thì báo rõ; tạo phòng mới khi lớp đang có phòng chờ thì hỏi trước (đã thử lại trong app);
+  - lỗi và kết quả thao tác hiện ngay trong ngăn chi tiết của em; hết chữ trạng thái tiếng Anh trong lời báo; sửa hướng dẫn chỉ sai chỗ bấm.
+- Các lỗi nhỏ hoãn lại nằm trong knownIssues.
 
 2026-12-22 — v0.2 đợt 2 "App Mac" (V2-201..V2-208): REVIEW; V2-209 (iPhone thật): BLOCKED
 - Thử trên app thật (Mac Intel, Core i3-12100F, macOS 15.8.3) với lớp giả 2 em, app chép sang thư mục riêng:

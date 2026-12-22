@@ -42,7 +42,7 @@ def test_error_sentences_have_no_internal_names() -> None:
             if not isinstance(node, ast.keyword) or node.arg != "detail":
                 continue
             text = ast.unparse(node.value)
-            if INTERNAL.search(text) or re.search(r"\{\w+\.(status|state)\}", text):
+            if INTERNAL.search(text) or re.search(r"\{[\w.]*(status|state)\}", text):
                 bad.append(f"{path.relative_to(APP)}:{node.value.lineno} {text}")
     assert bad == []
 

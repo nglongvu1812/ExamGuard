@@ -127,6 +127,14 @@ describe("danh sách đề", () => {
     expect(screen.getByRole("link", { name: "Hàm số" })).toHaveAttribute("href", "/sets/set");
   });
 
+  it("tệp không có câu nào thì nói ra, không im lặng", async () => {
+    await open("/sets");
+    vi.spyOn(questionApi, "importFile").mockResolvedValue({ ...job([]), question_set_id: null });
+    fireEvent.change(screen.getByLabelText("Nhập đề từ tệp"), { target: { files: [new File(["x"], "scan.pdf")] } });
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("Không tìm thấy câu hỏi nào trong tệp");
+  });
+
   it("đề còn câu chờ xem thì ghi rõ; đề đã ẩn chỉ hiện khi hỏi", async () => {
     await open("/sets");
     vi.mocked(questionSetApi.list).mockResolvedValue([

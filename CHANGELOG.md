@@ -10,6 +10,9 @@
 - Sửa chữ trong câu hỏi không còn làm mất phần chữ nằm sau công thức.
 - "Duyệt các câu đã rõ" không duyệt câu mà app đọc chưa chắc.
 - Hướng dẫn tường lửa đúng theo máy Mac hoặc Windows.
+- Sửa đáp án ở một buổi thi không còn làm đổi điểm của buổi khác dùng chung câu hỏi khi chấm lại.
+- Tạo buổi thi mới khi lớp đang có phòng chờ thì app hỏi trước khi hủy phòng cũ.
+- Bấm đúp một nút chỉ tính một lần.
 - Trên Mac, mục Mạng Wi-Fi gọi đúng tên từng mạng (Wi-Fi, Ethernet, Hotspot) và bỏ đường hầm VPN khỏi danh sách.
 - Bảng điểm Excel ghi giờ nộp theo giờ của máy và trạng thái phòng bằng tiếng Việt.
 

@@ -285,6 +285,28 @@ describe("ngăn của từng em", () => {
     ]);
   });
 
+  it("làm xong hay bị từ chối đều báo ngay trong ngăn, không báo lại chuyện cũ", async () => {
+    vi.spyOn(examApi, "pauseExam").mockResolvedValue({} as never);
+    vi.spyOn(monitoringApi, "getTimeline").mockResolvedValue(timeline());
+    const lock = vi.spyOn(monitoringApi, "lockAttempt").mockRejectedValueOnce(new ApiError("Em này đã nộp bài.", 409, null));
+    await openExam("RUNNING", snapshot({ roster: [student()] }));
+    await press("Tạm dừng");
+    await say("Mất điện", "Tạm dừng");
+    expect(screen.getByText("Đã tạm dừng cả lớp.")).toBeInTheDocument();
+    await press("Xem Em Giả", screen.getByRole("table"));
+    const drawer = screen.getByRole("dialog", { name: "Em Giả" });
+    expect(screen.queryByText("Đã tạm dừng cả lớp.")).toBeNull();
+
+    await press("Khóa tạm", drawer);
+    await say("Kiểm tra máy", "Khóa tạm");
+    expect(within(drawer).getByRole("alert")).toHaveTextContent("Em này đã nộp bài.");
+    lock.mockResolvedValue({} as never);
+    await press("Khóa tạm", drawer);
+    await say("Kiểm tra máy", "Khóa tạm");
+    expect(within(drawer).getByRole("status")).toHaveTextContent("Đã khóa tạm bài của Em Giả.");
+    expect(within(drawer).queryByRole("alert")).toBeNull();
+  });
+
   it("em đã nộp thì chỉ xem lịch sử", async () => {
     const drawer = await openDrawer(student({ attempt_state: "SUBMITTED" }), { attempt_state: "SUBMITTED" });
     expect(within(drawer).queryByRole("button", { name: "Kết thúc bài của em" })).toBeNull();

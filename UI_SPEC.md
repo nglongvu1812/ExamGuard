@@ -34,7 +34,7 @@ QR, địa chỉ ngắn, mã phòng, nút chiếu lên màn hình lớn. Số em
 
 ### T6 — Đang thi (cùng địa chỉ)
 
-Đồng hồ, bốn con số (đang làm, đã nộp, mất mạng, chưa vào), "Cần chú ý" ở trên cùng, rồi danh sách cả lớp. Cộng giờ cả lớp, tạm dừng, đóng phòng. Chạm một em để xem chi tiết và xử lý riêng.
+Đồng hồ, bốn con số (đang làm, đã nộp, mất mạng, chưa vào), "Cần chú ý" ở trên cùng, rồi danh sách cả lớp. Cộng giờ cả lớp, tạm dừng, đóng phòng. Bấm Xem cạnh tên một em để xem chi tiết và xử lý riêng.
 
 ### T7 — Kết quả (cùng địa chỉ)
 

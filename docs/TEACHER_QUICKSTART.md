@@ -57,7 +57,7 @@ App có bốn mục: **Buổi thi**, **Lớp**, **Đề**, **Cài đặt**. Mở
 - Bấm **Bắt đầu làm bài**. Đồng hồ do laptop giữ.
 - Bốn con số cho biết bao nhiêu em đang làm, đã nộp, mất mạng, chưa vào. **Cần chú ý** ở trên cùng ghi tên em cần giúp và lý do. Đây là tín hiệu kỹ thuật, thầy/cô chỉ cần hỏi thăm em đó.
 - **Cộng giờ cả lớp**: chọn số phút và ghi lý do. Em đã nộp thì không được mở lại bài.
-- Chạm tên một em để cộng giờ riêng, tạm khóa, mở khóa hoặc kết thúc bài của em đó, đều kèm lý do.
+- Bấm **Xem** cạnh tên một em để cộng giờ riêng, tạm khóa, mở khóa hoặc kết thúc bài của em đó, đều kèm lý do.
 - **Tạm dừng** và **Đóng phòng thu bài** dùng được bất kỳ lúc nào.
 
 ### Phiếu giấy cho em không có điện thoại (tùy chọn)
@@ -85,7 +85,7 @@ Sau khi đóng phòng, cùng trang buổi thi chuyển sang kết quả. Mỗi l
 4. **Duyệt điểm.** Từ lúc này app không nhận thêm đáp án đến muộn.
 5. **Công bố.** Lúc này học sinh mới xem được điểm và đáp án đúng. Công bố rồi không thu lại được.
 
-Tải bảng điểm Excel ngay trên trang này. Chạm tên một em để xem lịch sử bài của em khi cần đối chiếu.
+Tải bảng điểm Excel ngay trên trang này. Bấm **Xem bài** cạnh tên một em để xem lịch sử bài của em khi cần đối chiếu.
 
 ---
 

@@ -21,6 +21,8 @@ export interface Room {
   refresh: () => Promise<void>;
   /** Do something to the room, say what happened, and reload; false when it failed. */
   run: <T>(action: () => Promise<T>, done?: string | ((result: T) => string)) => Promise<boolean>;
+  /** Forget the last message, so it is not taken for news about something else. */
+  clearMessages: () => void;
   notice: string | null;
   error: string | null;
   /** The exam goes on, but the automatic backup did not work. */
@@ -91,6 +93,11 @@ export function useRoom(examId: string): Room {
     };
   }, [examId, live, status, keepNewer]);
 
+  const clearMessages = useCallback(() => {
+    setNotice(null);
+    setError(null);
+  }, []);
+
   const run = useCallback(
     async <T,>(action: () => Promise<T>, done?: string | ((result: T) => string)): Promise<boolean> => {
       try {
@@ -112,5 +119,5 @@ export function useRoom(examId: string): Room {
     [refresh]
   );
 
-  return { exam, snapshot, stale, missing, refresh, run, notice, error, backupWarning };
+  return { exam, snapshot, stale, missing, refresh, run, clearMessages, notice, error, backupWarning };
 }

@@ -13,14 +13,14 @@ interface AttemptDrawerProps {
   student: MonitoringRosterEntryDTO;
   questionCount: number;
   actions: StudentActions;
-  run: Room["run"];
+  room: Room;
   onClose: () => void;
 }
 
 const BUTTON = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50";
 
 /** Everything about one student: what the server saw, and what the teacher can do. */
-export function AttemptDrawer({ examId, student, questionCount, actions, run, onClose }: AttemptDrawerProps) {
+export function AttemptDrawer({ examId, student, questionCount, actions, room, onClose }: AttemptDrawerProps) {
   const askReason = useAskReason();
   const closeRef = useRef<HTMLButtonElement>(null);
   const [timeline, setTimeline] = useState<AttemptTimelineResponse | null>(null);
@@ -62,7 +62,7 @@ export function AttemptDrawer({ examId, student, questionCount, actions, run, on
   ) => {
     const reason = await askReason(ask);
     if (reason === null) return;
-    await run(
+    await room.run(
       () =>
         monitoringApi.resolveIncident(examId, attemptId, {
           action,
@@ -100,9 +100,14 @@ export function AttemptDrawer({ examId, student, questionCount, actions, run, on
         </div>
 
         <div className="flex-1 space-y-6 overflow-y-auto p-5">
-          {error ? (
+          {room.error ?? error ? (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-              {error}
+              {room.error ?? error}
+            </p>
+          ) : null}
+          {room.notice ? (
+            <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+              {room.notice}
             </p>
           ) : null}
 

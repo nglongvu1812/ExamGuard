@@ -82,8 +82,7 @@ function Exam({ examId, networkIp }: { examId: string; networkIp?: string }) {
           snapshot={snapshot}
           heading={heading}
           networkIp={networkIp}
-          stale={room.stale}
-          run={run}
+          room={room}
         />
       ) : closed ? (
         <ResultsView exam={exam} snapshot={snapshot} heading={heading} run={run} />

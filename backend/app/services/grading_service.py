@@ -144,7 +144,27 @@ def _latest_key_version_for_qvid(db: Session, question_version_id: str) -> Answe
     ).scalar_one_or_none()
 
 
-def _build_scoring_specs_for_exam(db: Session, exam_id: str) -> list[QuestionScoringSpec]:
+def _exam_key_versions(db: Session, exam_id: str) -> dict[str, AnswerKeyVersion]:
+    """Key of every question as this exam uses it: from its last grading, or the newest one before that.
+
+    Exams share questions, so a key corrected in another exam must not change this one.
+    """
+    run = db.execute(
+        select(GradeRun).where(GradeRun.exam_id == exam_id).order_by(GradeRun.run_number.desc()).limit(1)
+    ).scalar_one_or_none()
+    graded_with: dict[str, dict[str, Any]] = json.loads(run.key_snapshot_json) if run else {}
+    keys: dict[str, AnswerKeyVersion] = {}
+    for qvid in db.scalars(select(ExamQuestion.question_version_id).where(ExamQuestion.exam_id == exam_id)):
+        used = graded_with.get(qvid, {}).get("key_version_id")
+        kv = (db.get(AnswerKeyVersion, used) if used else None) or _latest_key_version_for_qvid(db, qvid)
+        if kv is not None:
+            keys[qvid] = kv
+    return keys
+
+
+def _build_scoring_specs_for_exam(
+    db: Session, exam_id: str, keys: dict[str, AnswerKeyVersion]
+) -> list[QuestionScoringSpec]:
     exam_qs = (
         db.execute(
             select(ExamQuestion)
@@ -159,7 +179,7 @@ def _build_scoring_specs_for_exam(db: Session, exam_id: str) -> list[QuestionSco
 
     specs: list[QuestionScoringSpec] = []
     for eq in exam_qs:
-        kv = _latest_key_version_for_qvid(db, eq.question_version_id)
+        kv = keys.get(eq.question_version_id)
         if kv is None:
             raise HTTPException(
                 status_code=400,
@@ -209,6 +229,7 @@ def _execute_grade_run_locked(
         .scalar_one()
     )
     next_run_number = max_run + 1
+    keys = _exam_key_versions(db, exam.id)
 
     if updated_keys:
         if len(reason.strip()) < 3:
@@ -230,10 +251,11 @@ def _execute_grade_run_locked(
                     detail="Danh sách đáp án đúng mới không hợp lệ hoặc đang để trống.",
                 )
 
-            prev_kv = _latest_key_version_for_qvid(db, qvid)
+            prev_kv = keys.get(qvid)
             prev_ids = list(json.loads(prev_kv.correct_option_ids_json)) if prev_kv else []
             if set(clean_opts) != set(prev_ids):
-                new_ver_num = (prev_kv.version_number + 1) if prev_kv else 1
+                newest = _latest_key_version_for_qvid(db, qvid)
+                new_ver_num = (newest.version_number + 1) if newest else 1
                 new_kv = AnswerKeyVersion(
                     id=str(uuid.uuid4()),
                     question_version_id=qvid,
@@ -245,6 +267,7 @@ def _execute_grade_run_locked(
                 )
                 db.add(new_kv)
                 db.flush()
+                keys[qvid] = new_kv
                 record_audit_event(
                     db,
                     actor_type="teacher",
@@ -268,7 +291,7 @@ def _execute_grade_run_locked(
             detail="Bắt buộc nhập lý do chấm lại (>= 3 ký tự).",
         )
 
-    specs = _build_scoring_specs_for_exam(db, exam.id)
+    specs = _build_scoring_specs_for_exam(db, exam.id, keys)
     key_snapshot = {
         s.question_version_id: {
             "key_version_id": s.key_version_id,
@@ -841,6 +864,7 @@ def get_teacher_exam_results_overview(db: Session, *, exam_id: str) -> dict[str,
         .all()
     } if qvids else {}
 
+    exam_keys = _exam_key_versions(db, exam.id)
     question_keys: list[dict[str, Any]] = []
     for eq in exam_qs:
         qv = qvs.get(eq.question_version_id)
@@ -855,7 +879,7 @@ def get_teacher_exam_results_overview(db: Session, *, exam_id: str) -> dict[str,
             .scalars()
             .all()
         )
-        current_kv = key_versions[0] if key_versions else None
+        current_kv = exam_keys.get(qv.id)
         question_keys.append(
             {
                 "position": eq.position,
@@ -1032,12 +1056,13 @@ def get_student_phuc_khao_trace(
         for item in json.loads(latest_sv.breakdown_json):
             breakdown_map[str(item["question_version_id"])] = item
 
+    exam_keys = _exam_key_versions(db, exam_id)
     question_trace: list[dict[str, Any]] = []
     for seen_pos, qvid in enumerate(q_order, start=1):
         qv = qvs.get(qvid)
         if qv is None:
             continue
-        kv = _latest_key_version_for_qvid(db, qvid)
+        kv = exam_keys.get(qvid)
         correct_ids = list(json.loads(kv.correct_option_ids_json)) if kv else []
         raw_options = json.loads(qv.options_json)
         opt_by_id = {str(o["option_id"]): o for o in raw_options}

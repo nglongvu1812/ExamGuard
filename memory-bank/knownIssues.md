@@ -23,6 +23,12 @@
 - Đợt 4: tệp PDF thường có cảnh báo ở nhiều câu nên phải duyệt từng câu.
 - Đợt 4: bảng đáp án ở cuối tệp `.docx` ("BẢNG ĐÁP ÁN THAM CHIẾU") không được đọc; câu không đánh dấu đáp án ngay trong câu sẽ nằm ở mục chờ xem và giáo viên chọn đáp án bằng tay. Có từ trước, để đợt 5.
 - Đợt 4: trang Lớp mới dọn chữ, bố cục vẫn như cũ.
+- Đợt 4: máy chủ chạy lại giữa giờ thì cửa sổ app mở lại từ đầu. Buổi đang chờ hoặc đang thi tự mở lại; nếu đang xem kết quả thì về danh sách và mất chữ đang gõ dở.
+- Đợt 4: mạng đã chọn cho mã QR ở Cài đặt không được nhớ sau khi tắt app.
+- Đợt 4: cộng giờ cả lớp mà mất phản hồi rồi gửi lại với số phút khác thì máy chủ giữ lần đầu, nhưng màn hình ghi số phút mới. Đồng hồ luôn đúng theo máy chủ.
+- Đợt 4: đóng hộp cộng giờ cả lớp trong lúc đang gửi thì giờ vẫn được cộng.
+- Đợt 4: xếp lại câu trong Đề đúng lúc một câu vừa được duyệt có thể làm rơi câu đó khỏi đề. Khoảng hở rất nhỏ.
+- Đợt 4: một câu trả lời cũ của máy chủ đến trễ có thể làm màn hình buổi thi lùi lại trong tối đa 3 giây.
 - Đợt 4: dòng thông báo xanh hiện ở đầu trang nên đẩy các nút xuống một đoạn khi hiện và khi tắt.
 
 ## Giới hạn kỹ thuật & Ràng buộc hiện tại (Cập nhật sau P6)

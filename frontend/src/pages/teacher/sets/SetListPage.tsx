@@ -39,6 +39,10 @@ export function SetListPage() {
     try {
       const job = await questionApi.importFile(file, excelKind);
       if (job.question_set_id) navigate(`/sets/${job.question_set_id}`);
+      else
+        setError(
+          "Không tìm thấy câu hỏi nào trong tệp. Tệp Word và PDF cần có chữ “Câu 1”, “Câu 2” ở đầu mỗi câu; bản quét hoặc ảnh chụp thì app không đọc được. Với tệp Excel, thử chọn cách xếp cột khác."
+        );
     } catch (err) {
       setError(errorText(err));
     } finally {

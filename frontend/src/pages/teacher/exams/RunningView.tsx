@@ -17,9 +17,7 @@ interface RunningViewProps {
   /** Exam name and class. */
   heading: string;
   networkIp?: string;
-  /** The server is away: the clock stops at its last known time. */
-  stale: boolean;
-  run: Room["run"];
+  room: Room;
 }
 
 const BUTTON = "rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50";
@@ -45,7 +43,8 @@ function useClock(snapshot: RoomMonitoringSnapshotDTO, running: boolean): number
   return left;
 }
 
-export function RunningView({ exam, snapshot, heading, networkIp, stale, run }: RunningViewProps) {
+export function RunningView({ exam, snapshot, heading, networkIp, room }: RunningViewProps) {
+  const { run } = room;
   const confirm = useConfirm();
   const askReason = useAskReason();
   const actions = useStudentActions(exam.exam_id, run);
@@ -55,7 +54,7 @@ export function RunningView({ exam, snapshot, heading, networkIp, stale, run }: 
   const openerRef = useRef<HTMLElement | null>(null);
 
   const { roster, question_count: questionCount } = snapshot;
-  const left = useClock(snapshot, !snapshot.is_paused && !stale);
+  const left = useClock(snapshot, !snapshot.is_paused && !room.stale); // stops while the server is away
   const counts = countRoom(roster);
   const attention = needsAttention(roster, questionCount);
   const selected = roster.find((s) => s.student_id === studentId && s.attempt_id !== null);
@@ -64,6 +63,10 @@ export function RunningView({ exam, snapshot, heading, networkIp, stale, run }: 
   const show = (opener: HTMLElement, what: () => void) => {
     openerRef.current = opener;
     what();
+  };
+  const showStudent = (opener: HTMLElement, id: string) => {
+    room.clearMessages();
+    show(opener, () => setStudentId(id));
   };
   const closeOverlay = () => {
     setOpen(null);
@@ -214,7 +217,7 @@ export function RunningView({ exam, snapshot, heading, networkIp, stale, run }: 
                   <button
                     type="button"
                     aria-label={`Xem ${s.full_name}`}
-                    onClick={(e) => show(e.currentTarget, () => setStudentId(s.student_id))}
+                    onClick={(e) => showStudent(e.currentTarget, s.student_id)}
                     className={SMALL}
                   >
                     Xem
@@ -273,7 +276,7 @@ export function RunningView({ exam, snapshot, heading, networkIp, stale, run }: 
                     <button
                       type="button"
                       aria-label={`Xem ${s.full_name}`}
-                      onClick={(e) => show(e.currentTarget, () => setStudentId(s.student_id))}
+                      onClick={(e) => showStudent(e.currentTarget, s.student_id)}
                       className="px-1 font-semibold text-[#1E3A5F] underline"
                     >
                       Xem
@@ -316,7 +319,7 @@ export function RunningView({ exam, snapshot, heading, networkIp, stale, run }: 
           student={selected}
           questionCount={questionCount}
           actions={actions}
-          run={run}
+          room={room}
           onClose={closeOverlay}
         />
       ) : null}
