@@ -131,6 +131,8 @@ class Exam(Base):
             '"disconnect_s": 15, "lock_after_s": 0, "grace_submit_s": 30}'
         ),
     )
+    # No foreign key: SQLite cannot add one without rebuilding this table.
+    question_set_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),
@@ -365,6 +367,40 @@ class AnswerKeyVersion(Base):
         default=lambda: datetime.now(UTC),
         nullable=False,
     )
+
+
+class QuestionSet(Base):
+    """"Đề": an ordered list of approved questions that exams are created from."""
+
+    __tablename__ = "question_sets"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    import_job_id: Mapped[str | None] = mapped_column(
+        ForeignKey("import_jobs.id"), nullable=True, unique=True
+    )
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+
+
+class QuestionSetItem(Base):
+    """One question of a set. part and points are for the three-part papers of a later release."""
+
+    __tablename__ = "question_set_items"
+    __table_args__ = (UniqueConstraint("question_set_id", "question_version_id", name="uq_set_question"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    question_set_id: Mapped[str] = mapped_column(ForeignKey("question_sets.id"), nullable=False, index=True)
+    question_version_id: Mapped[str] = mapped_column(
+        ForeignKey("question_versions.id"), nullable=False, index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    part: Mapped[str] = mapped_column(String(8), nullable=False, default="I")
+    points: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
 
 
 class ExamQuestion(Base):

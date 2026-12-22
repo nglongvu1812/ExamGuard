@@ -26,7 +26,7 @@ from fastapi.testclient import TestClient
 from conftest import teacher_headers
 
 V011 = "0008_student_invite_plaintext_code"
-HEAD = "0010_join_by_name"
+HEAD = "0011_question_sets"
 SNAPSHOT = json.dumps({"qv-1": ["opt-a"]}, sort_keys=True)
 SNAPSHOT_HASH = hashlib.sha256(SNAPSHOT.encode()).hexdigest()
 
