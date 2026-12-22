@@ -204,9 +204,9 @@ describe("khung buổi thi", () => {
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
   });
 
-  it("buổi đã hủy mà có học sinh thì chỉ ẩn được, không xóa được", async () => {
+  it.each(["CANCELLED", "CLOSED"])("buổi %s mà có học sinh thì chỉ ẩn được, không xóa được", async (status) => {
     const archive = vi.spyOn(examApi, "archiveExam").mockResolvedValue(exam());
-    await openExam("CANCELLED", snapshot());
+    await openExam(status, snapshot());
     expect(button("Xóa buổi thi")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Ẩn buổi thi" }));
     await tick();

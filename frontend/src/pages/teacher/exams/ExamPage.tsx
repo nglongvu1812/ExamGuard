@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { examApi, rosterApi } from "../../../api/client";
 import { examStatusLabel } from "../../../lib/examStatus";
-import { WaitingRoomPage } from "../WaitingRoomPage";
 import { ExamHousekeeping } from "./ExamHousekeeping";
+import { RunningView } from "./RunningView";
 import { useRoom } from "./useRoom";
 import { WaitingRoomView } from "./WaitingRoomView";
 
@@ -75,8 +75,31 @@ function Exam({ examId, networkIp }: { examId: string; networkIp?: string }) {
         <p className="text-sm text-slate-600">Đang tải buổi thi…</p>
       ) : exam.status === "WAITING" ? (
         <WaitingRoomView exam={exam} snapshot={snapshot} heading={heading} networkIp={networkIp} run={run} />
-      ) : exam.status === "RUNNING" || closed ? (
-        <WaitingRoomPage />
+      ) : exam.status === "RUNNING" ? (
+        <RunningView
+          exam={exam}
+          snapshot={snapshot}
+          heading={heading}
+          networkIp={networkIp}
+          stale={room.stale}
+          run={run}
+        />
+      ) : closed ? (
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight break-words">{heading}</h1>
+            <p className="mt-1 text-slate-600">{examStatusLabel(exam.status)}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <ExamHousekeeping exam={exam} snapshot={snapshot} run={run} />
+            <Link
+              to={`/results?examId=${encodeURIComponent(exam.exam_id)}`}
+              className="rounded-lg bg-[#0F766E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0c5f59]"
+            >
+              Chấm điểm và công bố
+            </Link>
+          </div>
+        </div>
       ) : (
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>

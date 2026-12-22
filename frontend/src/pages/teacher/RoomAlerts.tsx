@@ -1,9 +1,6 @@
 import { Play, Square } from "lucide-react";
 import type { RoomMonitoringSnapshotDTO } from "../../api/client";
-
-function duration(seconds: number): string {
-  return seconds < 60 ? `${seconds} giây` : `${Math.round(seconds / 60)} phút`;
-}
+import { duration } from "./exams/attention";
 
 /** The whole class has run out of time; students with extra time of their own may still be working. */
 export function isClassTimeUp(snapshot: RoomMonitoringSnapshotDTO): boolean {
@@ -16,18 +13,10 @@ interface RoomAlertsProps {
   onClose: () => void;
 }
 
-/** What the teacher has to decide or look at right now. Shows nothing when all is well. */
+/** What the teacher has to decide for the whole room right now. Shows nothing when all is well. */
 export function RoomAlerts({ snapshot, onResume, onClose }: RoomAlertsProps) {
   const { interruption, summary } = snapshot;
   const timeUp = isClassTimeUp(snapshot);
-  const disconnected =
-    snapshot.status === "RUNNING"
-      ? snapshot.roster.filter(
-          (s) =>
-            s.presence_state === "DISCONNECTED" &&
-            (s.attempt_state === "ACTIVE" || s.attempt_state === "LOCKED_PENDING_REVIEW")
-        )
-      : [];
   const timeUpMessage = [
     summary.time_up_unsubmitted_count > 0
       ? `Đã hết giờ, còn ${summary.time_up_unsubmitted_count} em chưa nộp được.`
@@ -85,20 +74,6 @@ export function RoomAlerts({ snapshot, onResume, onClose }: RoomAlertsProps) {
             <Square className="h-4 w-4" aria-hidden="true" />
             <span>Đóng phòng thu bài</span>
           </button>
-        </div>
-      ) : null}
-
-      {disconnected.length > 0 ? (
-        <div role="status" className="rounded-lg border border-amber-200 bg-white p-4">
-          <p className="text-sm font-bold text-slate-900">Cần chú ý</p>
-          <ul className="mt-1 space-y-0.5 text-sm text-slate-800">
-            {disconnected.map((s) => (
-              <li key={s.student_id}>
-                {`${s.full_name} (${s.roster_code}): mất kết nối`}
-                {s.heartbeat_age_s !== null ? ` ${duration(s.heartbeat_age_s)}` : ""}
-              </li>
-            ))}
-          </ul>
         </div>
       ) : null}
     </>

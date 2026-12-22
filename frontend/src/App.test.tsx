@@ -255,25 +255,11 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     expect(await screen.findByText("examguard_manual_test.zip")).toBeInTheDocument();
   });
 
-  it("renders teacher T6 live monitoring dashboard and opens incident verification drawer", async () => {
+  it("shows a locked student first and opens that student's panel", async () => {
     vi.spyOn(rosterApi, "listClasses").mockResolvedValue([
       { id: "c1", name: "12A9", academic_year: "2026-2027", student_count: 1, archived: false },
     ]);
-    vi.spyOn(questionApi, "listBank").mockResolvedValue([]);
     vi.spyOn(examApi, "getExam").mockResolvedValue(exam({ exam_id: "ex-mon", status: "RUNNING", title: "Kiểm tra Vật lý" }));
-    vi.spyOn(roomApi, "listRooms").mockResolvedValue([
-      {
-        exam_id: "ex-mon",
-        classroom_id: "c1",
-        room_code: "MON123",
-        title: "Kiểm tra Vật lý",
-        duration_s: 900,
-        status: "RUNNING",
-        remaining_s: 650,
-        is_paused: false,
-        question_count: 5,
-      },
-    ]);
     vi.spyOn(monitoringApi, "getSnapshot").mockResolvedValue({
       exam_id: "ex-mon",
       room_code: "MON123",
@@ -370,14 +356,15 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText(/Sự cố đang chờ giáo viên xác minh/i)).toBeInTheDocument();
-    expect(screen.getByText(/Rời màn hình \(2\) · Cần xác minh/i)).toBeInTheDocument();
-    expect(screen.getByText(/không tự động kết luận gian lận/i)).toBeInTheDocument();
-    expect(screen.queryByText(/^GIAN LẬN$/)).not.toBeInTheDocument();
+    const need = await screen.findByRole("region", { name: "Cần chú ý" });
+    expect(within(need).getByText(/Đang tạm khóa: Mất tín hiệu kết nối 32 giây/)).toBeInTheDocument();
+    expect(screen.getByText("Rời màn hình 2 lần")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/gian lận/i);
 
-    fireEvent.click(screen.getByRole("button", { name: "Xử lý sự cố" }));
-    expect(await screen.findByText(/Hồ sơ sự cố & Nhật ký tín hiệu — HS001/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Gia hạn (+phút)" })).toBeInTheDocument();
+    fireEvent.click(within(need).getByRole("button", { name: "Xem Nguyễn Văn An" }));
+    const drawer = await screen.findByRole("dialog", { name: "Nguyễn Văn An" });
+    expect(await within(drawer).findByText("Mất mạng")).toBeInTheDocument();
+    expect(within(drawer).getByRole("button", { name: "Mở khóa cho làm tiếp" })).toBeInTheDocument();
   });
 
   it("renders S5 technical lock screen on /join when attempt is LOCKED_PENDING_REVIEW", async () => {

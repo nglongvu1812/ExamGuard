@@ -1,24 +1,19 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   auditApi,
   examApi,
-  monitoringApi,
-  questionApi,
   resultsApi,
-  roomApi,
-  rosterApi,
   type RoomMonitoringSnapshotDTO,
   type TeacherResultsOverviewDTO,
 } from "../../api/client";
 import { ConfirmProvider } from "../../components/ConfirmDialog";
-import { exam, snapshot, student } from "../../test/teacherFixtures";
+import { exam, snapshot } from "../../test/teacherFixtures";
 import { LateAnswersPanel } from "./LateAnswersPanel";
 import { ResultsAuditPage } from "./ResultsAuditPage";
 import { RoomAlerts } from "./RoomAlerts";
-import { WaitingRoomPage } from "./WaitingRoomPage";
 
 const interrupted = {
   is_paused: true,
@@ -70,139 +65,12 @@ describe("RoomAlerts", () => {
     expect(screen.getByText(/Đã hết giờ, các em đã nộp hết/)).toBeInTheDocument();
   });
 
-  it("ghi tên em mất kết nối và thời gian, không kết luận gì thêm", () => {
-    const { container } = show(
-      snapshot({
-        roster: [
-          student({ presence_state: "DISCONNECTED", heartbeat_age_s: 185 }),
-          student({ student_id: "s2", full_name: "Em Khác", attempt_state: "SUBMITTED", presence_state: "DISCONNECTED" }),
-        ],
-      })
-    );
-    expect(screen.getByText("Cần chú ý")).toBeInTheDocument();
-    expect(screen.getByText(/Em Giả/)).toHaveTextContent("mất kết nối 3 phút");
-    expect(screen.queryByText(/Em Khác/)).not.toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/gian lận/i);
-  });
-
   it("không có gì cần báo thì không hiện gì", () => {
     expect(show(snapshot()).container).toBeEmptyDOMElement();
   });
 });
 
-async function openRoom(status: string, snap: RoomMonitoringSnapshotDTO) {
-  vi.useFakeTimers();
-  vi.spyOn(rosterApi, "listClasses").mockResolvedValue([]);
-  vi.spyOn(questionApi, "listBank").mockResolvedValue([]);
-  vi.spyOn(examApi, "getActiveExam").mockResolvedValue(null);
-  vi.spyOn(roomApi, "joinLink").mockResolvedValue({
-    room_code: "PHONG1",
-    url: "http://192.168.1.5:8000/join?room=PHONG1",
-    short_url: "http://192.168.1.5:8000",
-    qr_svg: "<svg></svg>",
-  });
-  // A new object every time, as the real API returns
-  vi.spyOn(roomApi, "listRooms").mockImplementation(async () => [
-    {
-      exam_id: "ex",
-      classroom_id: "c1",
-      room_code: "PHONG1",
-      title: "Kiểm tra giả lập",
-      duration_s: 900,
-      status,
-      remaining_s: snap.remaining_s,
-      is_paused: snap.is_paused,
-      question_count: 3,
-    },
-  ]);
-  vi.spyOn(monitoringApi, "getSnapshot").mockImplementation(async () => ({ ...snap, status }));
-  render(
-    <ConfirmProvider>
-      <MemoryRouter initialEntries={["/exams/ex"]}>
-        <Routes>
-          <Route path="/exams/:examId" element={<WaitingRoomPage />} />
-        </Routes>
-      </MemoryRouter>
-    </ConfirmProvider>
-  );
-  await act(async () => void (await vi.advanceTimersByTimeAsync(50)));
-}
-
 const button = (name: string) => screen.queryByRole("button", { name });
-
-describe("WaitingRoomPage", () => {
-  it("phòng đóng mà đã có học sinh thì chỉ ẩn được, không xóa được", async () => {
-    const archive = vi.spyOn(examApi, "archiveExam").mockResolvedValue(exam());
-    await openRoom("CLOSED", snapshot());
-    expect(button("Xóa phòng thi")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Ẩn buổi thi" }));
-    expect(archive).toHaveBeenCalledWith("ex");
-  });
-
-  it("phòng chưa có học sinh thì xóa được", async () => {
-    await openRoom("CLOSED", snapshot({ roster: [student({ attempt_id: null, attempt_state: "NOT_JOINED" })] }));
-    expect(button("Xóa phòng thi")).toBeInTheDocument();
-    expect(button("Ẩn buổi thi")).toBeNull();
-  });
-
-  it("phòng chờ đã có học sinh thì phải hủy trước", async () => {
-    await openRoom("WAITING", snapshot());
-    expect(button("Hủy phòng chờ")).toBeInTheDocument();
-    expect(button("Xóa phòng thi")).toBeNull();
-    expect(button("Ẩn buổi thi")).toBeNull();
-  });
-
-  it("khi bị gián đoạn, nút Tiếp tục thi thường được thay bằng câu hỏi bù giờ", async () => {
-    const resume = vi.spyOn(examApi, "resumeExam").mockResolvedValue(exam({ status: "RUNNING" }));
-    await openRoom("RUNNING", snapshot(interrupted));
-    expect(button("Tiếp tục thi")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Tiếp tục, không bù giờ" }));
-    expect(resume).toHaveBeenCalledWith("ex", false);
-  });
-
-  it("tạm dừng bằng tay thì vẫn có nút Tiếp tục thi", async () => {
-    await openRoom("RUNNING", snapshot({ is_paused: true }));
-    expect(button("Tiếp tục thi")).toBeInTheDocument();
-  });
-
-  it("chỉ có một nút đóng phòng khi đã hết giờ", async () => {
-    await openRoom("RUNNING", snapshot({ remaining_s: 0 }, { time_up_unsubmitted_count: 1 }));
-    expect(screen.getAllByRole("button", { name: "Đóng phòng thu bài" })).toHaveLength(1);
-  });
-
-  it("sao lưu hỏng thì cảnh báo, buổi thi vẫn chạy", async () => {
-    const warning = "Chưa sao lưu được: ổ đĩa đầy. Buổi thi vẫn diễn ra bình thường.";
-    vi.spyOn(examApi, "closeExam").mockResolvedValue(exam({ backup_warning: warning }));
-    await openRoom("RUNNING", snapshot());
-    fireEvent.click(screen.getByRole("button", { name: "Đóng phòng thu bài" }));
-    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-    const dialog = screen.getByRole("alertdialog", { name: "Đóng phòng" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Đóng phòng" }));
-    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-    expect(screen.getByText(warning)).toBeInTheDocument();
-  });
-
-  it("mất kết nối với máy chủ thì báo, có lại thì thôi báo", async () => {
-    await openRoom("RUNNING", snapshot());
-    vi.mocked(monitoringApi.getSnapshot).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
-    expect(screen.getByText(/Chưa kết nối được với máy chủ/)).toBeInTheDocument();
-    expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument();
-    await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
-    expect(screen.queryByText(/Chưa kết nối được với máy chủ/)).not.toBeInTheDocument();
-  });
-
-  it("hỏi máy chủ theo nhịp 3 giây, không hỏi liên tục", async () => {
-    await openRoom("RUNNING", snapshot());
-    // Many short steps: React only re-renders between them
-    for (let i = 0; i < 20; i += 1) {
-      await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
-    }
-    expect(vi.mocked(monitoringApi.getSnapshot).mock.calls.length).toBeLessThanOrEqual(2);
-    await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
-    expect(vi.mocked(monitoringApi.getSnapshot).mock.calls.length).toBeLessThanOrEqual(3);
-  });
-});
 
 function overview(pending: boolean): TeacherResultsOverviewDTO {
   const text = (value: string) => [{ type: "text" as const, text: value }];
@@ -360,103 +228,5 @@ describe("ResultsAuditPage", () => {
     fireEvent.click(screen.getByLabelText("Hiện buổi thi đã ẩn"));
     fireEvent.click(await screen.findByRole("button", { name: "Khôi phục" }));
     expect(restore).toHaveBeenCalledWith("ex");
-  });
-});
-
-describe("WaitingRoomPage vào phòng bằng tên", () => {
-  it("phòng chờ hiện QR, địa chỉ ngắn và mã phòng, không còn bảng mã mời", async () => {
-    await openRoom("WAITING", snapshot());
-    expect(screen.getByText("http://192.168.1.5:8000")).toBeInTheDocument();
-    expect(screen.getByLabelText("Mã QR vào phòng PHONG1")).toBeInTheDocument();
-    expect(screen.queryByText(/mã tham gia/i)).toBeNull();
-    expect(screen.queryByText(/mã mời/i)).toBeNull();
-  });
-
-  it("em có dấu nằm trong mục Cần xem với câu giải thích", async () => {
-    const approve = vi.spyOn(roomApi, "approveAttempt").mockResolvedValue({ attempt_id: "att-2", state: "READY" });
-    const dismiss = vi.spyOn(roomApi, "dismissReview").mockResolvedValue({ attempt_id: "att-3", join_flags: [] });
-    await openRoom(
-      "WAITING",
-      snapshot(
-        {
-          roster: [
-            student({ student_id: "s2", full_name: "Em Hai", attempt_id: "att-2", attempt_state: "PENDING_APPROVAL", join_flags: ["SECOND_NAME"] }),
-            student({ student_id: "s3", full_name: "Em Ba", attempt_id: "att-3", attempt_state: "READY", join_flags: ["NAME_CONTESTED", "LATE_JOIN"] }),
-          ],
-        },
-        { review_count: 2 }
-      )
-    );
-    const review = screen.getByRole("region", { name: "Cần xem" });
-    expect(within(review).getByText("Máy này đã chọn một tên khác")).toBeInTheDocument();
-    expect(within(review).getByText("Có máy khác chọn tên này")).toBeInTheDocument();
-    expect(within(review).getByText("Vào khi đang thi")).toBeInTheDocument();
-    fireEvent.click(within(review).getByRole("button", { name: "Cho vào Em Hai" }));
-    fireEvent.click(within(review).getByRole("button", { name: "Đã xem Em Ba" }));
-    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-    expect(approve).toHaveBeenCalledWith("ex", "att-2");
-    expect(dismiss).toHaveBeenCalledWith("ex", "att-3");
-    expect(within(review).queryByRole("button", { name: "Cho vào Em Ba" })).toBeNull();
-  });
-
-  it("máy mới nhận lại tên đang làm bài chỉ có nút Cho vào", async () => {
-    const approve = vi.spyOn(roomApi, "approveAttempt").mockResolvedValue({ attempt_id: "att-4", state: "ACTIVE" });
-    await openRoom(
-      "RUNNING",
-      snapshot(
-        {
-          roster: [
-            student({ student_id: "s4", full_name: "Em Bốn", attempt_id: "att-4", attempt_state: "ACTIVE", join_flags: ["REBOUND"] }),
-          ],
-        },
-        { review_count: 1 }
-      )
-    );
-    const review = screen.getByRole("region", { name: "Cần xem" });
-    expect(within(review).getByText("Máy mới nhận lại tên này, chờ thầy/cô cho vào")).toBeInTheDocument();
-    expect(within(review).queryByRole("button", { name: "Đã xem Em Bốn" })).toBeNull();
-    fireEvent.click(within(review).getByRole("button", { name: "Cho vào Em Bốn" }));
-    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-    expect(approve).toHaveBeenCalledWith("ex", "att-4");
-  });
-
-  it("Cho cả lớp vào báo số em phải duyệt riêng", async () => {
-    vi.spyOn(roomApi, "approveAll").mockResolvedValue({ approved_count: 30, skipped_count: 2 });
-    await openRoom("WAITING", snapshot({ roster: [student({ attempt_state: "PENDING_APPROVAL" })] }));
-    fireEvent.click(screen.getByRole("button", { name: "Cho cả lớp vào" }));
-    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cho cả lớp vào" }));
-    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-    expect(screen.getByText("Đã cho 30 em vào. 2 em trong mục Cần xem cần duyệt riêng.")).toBeInTheDocument();
-  });
-
-  it("gỡ tên, tạm khóa và tạm dừng hỏi lý do trong app, không dùng hộp của trình duyệt", async () => {
-    const native = vi.fn(() => null);
-    vi.stubGlobal("prompt", native); // the ExamGuard window never shows it
-    const reset = vi.spyOn(roomApi, "resetDevice").mockResolvedValue({ attempt_id: "att-1" });
-    const lock = vi.spyOn(monitoringApi, "lockAttempt").mockResolvedValue({} as never);
-    const pause = vi.spyOn(examApi, "pauseExam").mockResolvedValue({} as never);
-    await openRoom("RUNNING", snapshot());
-    const say = async (button: string, reason: string, ok: string) => {
-      fireEvent.click(screen.getByRole("button", { name: button }));
-      await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-      const dialog = screen.getByRole("alertdialog");
-      fireEvent.change(within(dialog).getByLabelText("Lý do"), { target: { value: reason } });
-      fireEvent.click(within(dialog).getByRole("button", { name: ok }));
-      await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-    };
-    await say("Gỡ tên khỏi máy này", "Máy hết pin", "Gỡ tên");
-    await say("Khóa tạm", "Kiểm tra máy", "Khóa tạm");
-    await say("Tạm dừng", "Mất điện", "Tạm dừng");
-    expect(reset).toHaveBeenCalledWith("ex", expect.any(String), "Máy hết pin");
-    expect(lock).toHaveBeenCalledWith("ex", expect.any(String), "Kiểm tra máy");
-    expect(pause).toHaveBeenCalledWith("ex", "Mất điện");
-    expect(native).not.toHaveBeenCalled();
-    vi.unstubAllGlobals();
-  });
-
-  it("em đã được cho vào có nút Gỡ tên khỏi máy này", async () => {
-    await openRoom("RUNNING", snapshot());
-    expect(screen.getByRole("button", { name: "Gỡ tên khỏi máy này" })).toBeInTheDocument();
   });
 });

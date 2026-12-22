@@ -32,7 +32,7 @@ export interface AnswerQueue {
 const HOLD_CODES = new Set(["EXAM_PAUSED", "ATTEMPT_LOCKED", "NOT_APPROVED"]);
 
 /** crypto.randomUUID is missing on plain http://, which is how phones open the exam. */
-function newKey(): string {
+export function newKey(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
