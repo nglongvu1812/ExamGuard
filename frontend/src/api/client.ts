@@ -248,8 +248,12 @@ export const systemApi = {
 };
 
 export const rosterApi = {
-  listClasses(): Promise<ClassroomDTO[]> {
-    return fetchJson<ClassroomDTO[]>("/api/v1/classes", undefined, "teacher");
+  listClasses(includeArchived = false): Promise<ClassroomDTO[]> {
+    return fetchJson<ClassroomDTO[]>(
+      `/api/v1/classes${includeArchived ? "?include_archived=true" : ""}`,
+      undefined,
+      "teacher"
+    );
   },
   createClass(name: string, academic_year: string): Promise<ClassroomDTO> {
     return fetchJson<ClassroomDTO>(
@@ -586,6 +590,26 @@ export interface SubmitAttemptResponse {
   submission_mode: string;
   already_submitted: boolean;
 }
+
+export interface QuestionSetDTO {
+  id: string;
+  title: string;
+  question_count: number;
+  /** Questions from the same file still waiting for the teacher. */
+  waiting_count: number;
+  archived_at: string | null;
+  created_at: string;
+}
+
+export const questionSetApi = {
+  list(includeArchived = false): Promise<QuestionSetDTO[]> {
+    return fetchJson<QuestionSetDTO[]>(
+      `/api/v1/question-sets${includeArchived ? "?archived=true" : ""}`,
+      undefined,
+      "teacher"
+    );
+  },
+};
 
 export const examApi = {
   listExams(includeArchived = false): Promise<ExamDetailDTO[]> {

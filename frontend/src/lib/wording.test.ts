@@ -42,7 +42,7 @@ function shownText(source: string): string[] {
   return found;
 }
 
-const files = import.meta.glob<string>(["../layouts/*.tsx"], {
+const files = import.meta.glob<string>(["../layouts/*.tsx", "../pages/teacher/exams/*.tsx", "!../**/*.test.tsx"], {
   query: "?raw",
   import: "default",
   eager: true,

@@ -119,17 +119,6 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     expect(screen.queryByText(/Failed to fetch/)).toBeNull();
   });
 
-  it("renders teacher dashboard with LAN QR", async () => {
-    render(
-      <MemoryRouter initialEntries={["/"]}>
-        <AppRoutes />
-      </MemoryRouter>
-    );
-
-    expect(await screen.findByText("Bảng điều khiển giáo viên")).toBeInTheDocument();
-    expect(await screen.findByText("http://192.168.10.20:8000/join")).toBeInTheDocument();
-  });
-
   it("renders teacher roster management on /classes", async () => {
     vi.spyOn(rosterApi, "listClasses").mockResolvedValue([
       { id: "c1", name: "12A1", academic_year: "2026-2027", student_count: 1, archived: false },
@@ -742,16 +731,16 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
       .mockResolvedValue(net("192.168.1.20"));
     try {
       render(
-        <MemoryRouter initialEntries={["/"]}>
+        <MemoryRouter initialEntries={["/settings"]}>
           <AppRoutes />
         </MemoryRouter>
       );
-      expect(await screen.findByText("http://192.168.1.10:8000/join")).toBeInTheDocument();
+      expect(await screen.findByText("192.168.1.10")).toBeInTheDocument();
       await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
       expect(screen.queryByText(/Địa chỉ Wi-Fi của máy vừa đổi/)).not.toBeInTheDocument();
       await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
       expect(await screen.findByText(/Địa chỉ Wi-Fi của máy vừa đổi/)).toBeInTheDocument();
-      expect(screen.getByText("http://192.168.1.20:8000/join")).toBeInTheDocument();
+      expect(screen.getByText("192.168.1.20")).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

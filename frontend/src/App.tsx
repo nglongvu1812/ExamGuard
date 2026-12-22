@@ -9,7 +9,7 @@ import { AppKeyGate } from "./admin/AppKeyGate";
 import { ConfirmProvider } from "./components/ConfirmDialog";
 import { TeacherLayout } from "./layouts/TeacherLayout";
 import { ClassesPage } from "./pages/teacher/ClassesPage";
-import { DashboardPage } from "./pages/teacher/DashboardPage";
+import { ExamListPage } from "./pages/teacher/exams/ExamListPage";
 import { LanHelpPage } from "./pages/teacher/LanHelpPage";
 import { PaperBridgePage } from "./pages/teacher/PaperBridgePage";
 import { QuestionBankPage } from "./pages/teacher/QuestionBankPage";
@@ -28,7 +28,6 @@ export function AppRoutes() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [network, setNetwork] = useState<NetworkStatusResponse | null>(null);
-  const [networkError, setNetworkError] = useState<string | null>(null);
   const [selectedIp, setSelectedIp] = useState<string | undefined>(undefined);
 
   // Address phones were last given, per chosen interface: a change means the QR in their hands is stale.
@@ -52,10 +51,8 @@ export function AppRoutes() {
       if (last && last.ip === ip && last.host !== host) setAddressChanged(true);
       lastAddress.current = { ip, host };
       setNetwork(n);
-      setNetworkError(null);
-    } catch (err) {
+    } catch {
       setNetwork(null);
-      setNetworkError(err instanceof Error ? err.message : "Không thể kiểm tra mạng LAN");
     }
   }, []);
 
@@ -82,18 +79,7 @@ export function AppRoutes() {
                 onDismissAddressChange={() => setAddressChanged(false)}
               >
               <Routes>
-                <Route
-                  path="/"
-                  element={
-                    <DashboardPage
-                      health={health}
-                      network={network}
-                      networkError={networkError}
-                      onSelectIp={handleSelectIp}
-                      onRefresh={() => void loadSystemState(selectedIp)}
-                    />
-                  }
-                />
+                <Route path="/" element={<ExamListPage />} />
                 <Route path="/classes" element={<ClassesPage />} />
                 <Route path="/sets" element={<QuestionBankPage />} />
                 <Route path="/sets/:setId" element={<QuestionBankPage />} />
