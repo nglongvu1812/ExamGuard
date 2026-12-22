@@ -99,9 +99,22 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Consequences: lớp phải chờ giáo viên trả lời. Từ lúc laptop thức dậy đến khi tạm dừng (tối đa khoảng 2 giây), máy chủ chưa nhận đáp án hay bài tự nộp; điện thoại giữ lại và gửi sau.
 - Để điện thoại nối lại được, trên macOS/Linux ứng dụng mở lại đúng cổng cũ dù còn kết nối thừa.
 
+## ADR-017 — App Tauri, hai cổng, khóa phiên thay PIN — Accepted
+
+- Date / owner: 2026-12-20, người dùng quyết khi duyệt spec remaster; plan đợt 2 duyệt 2026-12-21.
+- Context: giáo viên phải mở cửa sổ dòng lệnh và trình duyệt, nhập PIN mặc định; trang quản trị và trang học sinh dùng chung một cổng mở ra Wi-Fi lớp.
+- Decision:
+  - Trang giáo viên chạy trong cửa sổ app Tauri 2. App khởi động, theo dõi và dừng máy chủ Python; máy chủ chết thì chạy lại, tối đa 3 lần trong 5 phút.
+  - Hai cổng: cổng quản trị chỉ nghe `127.0.0.1`; cổng học sinh nghe trên Wi-Fi và chỉ có các đường dẫn trong danh sách cho phép `STUDENT_ROUTES`.
+  - Bỏ PIN. Mỗi lần mở, app sinh khóa phiên 32 byte và đưa cho máy chủ qua stdin; trang giáo viên đổi khóa lấy token. Khóa không nằm trong tham số dòng lệnh, tệp hay nhật ký. Mở lại app thì khóa và token cũ hết hiệu lực.
+  - `ExamGuardData` nằm cạnh `ExamGuard.app`, nên chép cả thư mục là chuyển được sang máy khác.
+- Alternatives considered: giữ PIN; PyWebView; Electron; viết lại máy chủ bằng Rust.
+- Consequences (đổi lại): ai ngồi vào laptop đang mở app đều dùng được trang giáo viên, nên giáo viên phải khóa màn hình khi rời máy. Trang giáo viên không mở được từ máy khác. `alert`, `confirm`, `prompt` không hiện trong cửa sổ app; mọi hộp hỏi dùng `components/ConfirmDialog` và lint chặn ba hàm này. Bản Mac chưa ký và chưa công chứng. Bản Windows chưa dựng.
+- Test: `backend/tests/test_v02_app_key.py`, `test_v02_two_ports.py`, `test_v02_app_process.py`; `cargo test` trong `desktop/tauri`.
+
 ## ADR-018 — Học sinh chọn tên để vào phòng — Accepted
 
-- Date / owner: 2026-12-20, người dùng quyết khi duyệt spec remaster; plan đợt 3 duyệt 2026-12-21. Thay ADR-004. ADR-017 để dành cho đợt 2 (app Mac).
+- Date / owner: 2026-12-20, người dùng quyết khi duyệt spec remaster; plan đợt 3 duyệt 2026-12-21. Thay ADR-004. ADR-017 là của đợt 2 (app Mac).
 - Context: phát cho mỗi học sinh một mã tham gia riêng rất bất tiện; giáo viên phải in hoặc đọc từng mã, học sinh gõ sai.
 - Decision: bỏ mã mời cá nhân. Học sinh quét QR của phòng (chứa địa chỉ và mã phòng), chạm tên mình trong danh sách lớp, xác nhận, rồi chờ giáo viên cho vào. Một tên chỉ có một máy giữ. Trường hợp bất thường (máy khác chọn cùng tên, một máy chọn hai tên, vào khi đang thi) được đánh dấu và đưa vào mục "Cần xem"; "Cho cả lớp vào" bỏ qua các em này.
 - Alternatives considered: giữ mã mời cá nhân; mã chung cho cả lớp; tài khoản học sinh.

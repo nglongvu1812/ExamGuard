@@ -36,7 +36,7 @@ Tài liệu rà soát điều kiện kỹ thuật, bản quyền phụ thuộc, 
 
 - [x] **Offline 100% (`EG-703`):** Không có thẻ CDN trong `frontend/dist/index.html` / CSS / JS; không gọi cloud/LLM API trong đường chạy thi.
 - [x] **Không rò rỉ đáp án sớm:** Học sinh gọi `GET /attempts/me/paper` hoặc WebSocket trước `PUBLISHED` không nhận `correct_option_ids`; test âm tính chặn `403` cho tới khi `CLOSED -> REVIEWED -> PUBLISHED`.
-- [x] **Tách biệt quyền & phiên:** Giáo viên dùng local session secret sinh động (`ExamGuardData/server.secret`); học sinh bị khóa cross-attempt `403`, đổi trình duyệt bị chặn trừ khi giáo viên Reset có audit.
+- [x] **Tách biệt quyền & phiên:** Từ v0.2, trang giáo viên chỉ mở trong app bằng khóa phiên sinh mới mỗi lần mở, cổng quản trị chỉ nghe `127.0.0.1` (ADR-017); học sinh bị khóa cross-attempt `403`; máy khác chỉ nhận được tên sau khi giáo viên gỡ tên có audit và cho vào lại (ADR-018).
 - [x] **Lưu vết không sửa ngầm:** Mọi thao tác sửa key, sửa điểm, xử lý sự cố, xác nhận OMR đè/chỉnh đáp án đều bắt buộc `reason >= 3` ký tự và ghi `AuditEvent` liên kết chuỗi `SHA-256`.
 - [x] **Khử mã độc đầu vào & xuất:** Chống Zip Bomb / XXE / Path Traversal ở `.docx`/`.pdf`/`.xlsx`/assets; chống CSV/Excel formula injection (`CWE-1236`); che PII trên thẻ chia sẻ PNG (`mask_student_name`, `mask_roster_code`).
 - [x] **Không chứa dữ liệu thật / khóa bí mật:** Toàn bộ git history, `samples/` và test fixtures chỉ dùng tên/mã học sinh giả lập (`HS001..`).
@@ -48,6 +48,7 @@ Tài liệu rà soát điều kiện kỹ thuật, bản quyền phụ thuộc, 
 
 - [x] Gói Portable chạy không cần quyền Administrator (trừ hộp thoại Windows Defender Firewall Private network nếu mở kết nối LAN).
 - [x] Tệp nén phát hành `ExamGuard-v0.1.0-beta.1-win64-portable.zip` có tệp checksum `.sha256` đi kèm.
+- [ ] **Bản Mac (`tools/build_mac_app.sh`):** mới ký ad hoc, chưa ký Developer ID và chưa công chứng; lần mở đầu macOS sẽ chặn. Chỉ dựng cho Intel (x86_64).
 - [ ] **Chữ ký số Authenticode (`Code Signing`):** Chưa ký chứng thư thương mại (cảnh báo SmartScreen trên Windows mới là bình thường ở bản Beta nội bộ; tài liệu `TEACHER_QUICKSTART.md` đã hướng dẫn rõ).
 - [ ] **Phê duyệt sử dụng chính thức tại trường:** Việc dùng kết quả vào sổ điểm chính thức thuộc quyền quyết định và quy chế của từng trường THPT / Sở GD&ĐT tại thời điểm triển khai.
 

@@ -4,7 +4,18 @@ Tài liệu tóm tắt quy trình tổ chức kiểm tra 1 lớp trên Windows P
 
 ---
 
-## 1. Khởi chạy lần đầu
+## 0. Trên máy Mac (v0.2, bản thử)
+
+1. Chép **ExamGuard.app** vào một thư mục riêng ghi được, ví dụ tạo thư mục `ExamGuard` trong thư mục nhà (Finder > Đi > Nhà). Đừng để trong **Tài liệu** hay **Màn hình nền** nếu máy bật iCloud Drive cho hai chỗ đó, vì iCloud sẽ tải bài làm của học sinh lên mạng. Đừng chạy thẳng từ thư mục Tải về hoặc từ tệp nén.
+2. Lần mở đầu tiên: app chưa ký nên macOS chặn. Bấm chuột phải vào app, chọn **Mở**, rồi **Mở** lần nữa. Nếu vẫn bị chặn (macOS 15 trở lên), vào **Cài đặt hệ thống > Quyền riêng tư & Bảo mật**, kéo xuống và bấm **Vẫn mở**. Các lần sau chỉ cần nhấp đúp.
+3. Nếu macOS hỏi về kết nối mạng, chọn **Cho phép**. Không cho phép thì điện thoại học sinh không vào được.
+4. Trang giáo viên hiện ngay trong cửa sổ app, không cần mã PIN, không mở trình duyệt. Ai dùng được máy đang mở app thì dùng được trang giáo viên, nên hãy **khóa màn hình** (Control + Command + Q) khi rời máy.
+5. Dữ liệu nằm trong thư mục **`ExamGuardData`** ngay cạnh app. Muốn chuyển máy, đóng app rồi chép cả app và thư mục này. Chỉ chép mình app thì app mở ra trống, vì dữ liệu còn ở chỗ cũ.
+6. Đang có phòng chờ hoặc đang thi mà đóng cửa sổ, app sẽ hỏi lại. Trong lúc đó máy không tự ngủ, nhưng **gập màn hình thì máy vẫn ngủ**: hãy để mở và cắm sạc.
+
+Các bước 1–4 ở mục 1 dưới đây là cho bản Windows v0.1. Từ mục 2 trở đi dùng chung.
+
+## 1. Khởi chạy lần đầu (Windows, v0.1)
 
 1. Giải nén tệp `ExamGuard-v0.1.0-beta.1-win64-portable.zip` vào một thư mục có quyền ghi (ví dụ `D:\ExamGuard\`).
    > Không giải nén vào `C:\Program Files\` để tránh thiếu quyền ghi dữ liệu.
@@ -75,7 +86,8 @@ Tài liệu tóm tắt quy trình tổ chức kiểm tra 1 lớp trên Windows P
 - ExamGuard tự sao lưu trước khi bắt đầu và sau khi đóng phòng. Nếu không sao lưu được, trang giám sát hiện cảnh báo và buổi thi vẫn chạy. Các bản sao lưu không tự xóa, thỉnh thoảng thầy/cô nên dọn bớt.
 - Buổi thi đã có học sinh chỉ **Ẩn** được. Xem lại ở trang kết quả: đánh dấu **Hiện buổi thi đã ẩn**, rồi bấm **Khôi phục**.
 - Muốn tự tạo thêm, bấm **Tạo bản sao lưu đầy đủ (.zip)** — chứa SQLite DB chuẩn + đề gốc + ảnh + biên nhận + đề/scan OMR có kiểm tra toàn vẹn `SHA-256`.
-- Khi cần chuyển sang laptop mới: chép tệp `.zip` sang máy mới và chạy chức năng **Kiểm tra thử / Khôi phục** trong Cài đặt.
+- Nút **Kiểm tra thử** cho biết một bản sao lưu còn nguyên vẹn không. Trong app **chưa có** nút khôi phục từ tệp `.zip`.
+- Khi cần chuyển sang laptop mới: đóng ExamGuard, rồi chép cả app và thư mục `ExamGuardData` sang máy mới.
 
 ---
 

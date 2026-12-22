@@ -13,7 +13,10 @@ flowchart TD
 
 - Teacher mở `ExamGuard.exe`, launcher kiểm tra cấu hình/dữ liệu, migrate có backup, khởi chạy server chỉ khi được phép, mở UI cục bộ.
 - Điện thoại vào cùng AP/router (router không cần WAN). Địa chỉ server hiển thị động theo interface local, ví dụ `http://192.168.x.y:<port>`; QR tương ứng.
-- Teacher UI và Student UI dùng frontend bundled; server xác thực quyền. Không expose đường quản trị qua LAN nếu không cần; teacher admin chỉ localhost hoặc auth mạnh + chính sách bind.
+- Teacher UI và Student UI là hai gói frontend riêng (`dist/admin`, `dist/student`); server xác thực quyền.
+- Hai cổng trong một tiến trình (ADR-017): cổng quản trị chỉ nghe `127.0.0.1` và chỉ nhận `Host` là `127.0.0.1` hoặc `localhost`; cổng học sinh nghe trên LAN và chỉ có đường dẫn trong `STUDENT_ROUTES` (`backend/app/student_app.py`).
+- App chạy máy chủ bằng `launcher.py --app`: khóa phiên đi qua stdin, máy chủ báo trạng thái bằng từng dòng JSON trên stdout (`ready`, `busy`, `waiting_for_port`), đóng stdin là lệnh dừng. App chết thì stdin đóng và máy chủ tự dừng.
+- Cổng học sinh được nhớ trong `ExamGuardData/student.port`. Khi có buổi thi dở, máy chủ chờ đúng cổng đó, không đổi cổng.
 - Internet không phải dependency; endpoint traffic trong LAN. Nếu Windows firewall chắn, hiển thị hướng dẫn cấp quyền hợp lệ.
 
 ## 2. Stack mục tiêu
@@ -24,7 +27,7 @@ flowchart TD
 | Storage | SQLite WAL, SQLAlchemy 2 + Alembic | Một writer local, transaction, migration + backup |
 | Frontend | React, TypeScript strict, Vite, Tailwind | SPA teacher/student build static bundled, không CDN |
 | Realtime | WebSocket + HTTP resync | Presence/control; HTTP là nguồn chắc cho save/submit |
-| Desktop shell | PyWebView hoặc mở browser localhost (đánh giá P0) | Tránh ép yêu cầu engine nặng; không dùng Electron mặc định |
+| Desktop shell | Tauri 2 (`desktop/tauri`), dùng webview có sẵn của hệ điều hành (ADR-017) | App nhỏ; cửa sổ không có quyền gọi lệnh Tauri; không dùng Electron |
 | Word parser | python-docx + OOXML/lxml + image store | Giữ rich structure, OMML, table |
 | PDF parser | PyMuPDF (license review trước release) | Text blocks, render vector/scan crop |
 | Math | MathML/LaTeX + local KaTeX assets | Không tải CDN; fallback crop image |

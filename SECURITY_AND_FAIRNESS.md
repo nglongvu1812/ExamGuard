@@ -48,6 +48,8 @@ Student view giải thích nguyên nhân, giờ server, trạng thái lưu đáp
 
 **Gián đoạn do máy chủ (ADR-016):** không tính vào lỗi của học sinh; buổi thi tự dừng và giáo viên chọn bù giờ cho cả lớp.
 
+**Trang giáo viên (ADR-017):** không có PIN. Trang chỉ mở được trong app, trên chính laptop đó, bằng khóa phiên sinh mới mỗi lần mở app. Vì vậy ai ngồi vào laptop đang mở app đều có toàn quyền giáo viên: thầy/cô khóa màn hình (Control + Command + Q trên máy Mac) khi rời máy. Các chương trình khác chạy dưới cùng tài khoản máy tính nằm ngoài phạm vi bảo vệ.
+
 ## 4. Identity và privacy
 
 `StudentID` UUID từ roster; học sinh tự chọn tên trong danh sách của phòng đang mở (ADR-018), một tên chỉ một máy giữ, `AttemptToken` ngắn hạn; teacher duyệt hiện diện. App không khẳng định đã xác minh danh tính.

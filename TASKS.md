@@ -136,6 +136,22 @@ Plan: `docs/superpowers/plans/2026-12-20-dot-1-khong-mat-bai.md`. Gộp luôn EG
 | V2-113 | REVIEW | Đo tải đối chiếu từng xác nhận; sửa máy chủ đứng khi cả lớp tải đề cùng lúc |
 | V2-114 | BLOCKED | Thử iPhone thật, rút nguồn laptop thật, Windows: cần thiết bị |
 
+## v0.2, đợt 2 — App Mac
+
+Plan: `docs/superpowers/plans/2026-12-21-dot-2-app-mac.md`. Nhánh `feat/v02-app-mac`.
+
+| ID | Status | Definition of Done |
+| --- | --- | --- |
+| V2-201 | REVIEW | Hai gói web riêng cho giáo viên và học sinh |
+| V2-202 | REVIEW | Hai cổng; cổng học sinh chỉ có đường dẫn trong danh sách cho phép |
+| V2-203 | REVIEW | Bỏ PIN, dùng khóa phiên của app |
+| V2-204 | REVIEW | Máy chủ chạy dưới app: sự kiện JSON, nhớ cổng, giữ máy không ngủ, dừng khi app tắt |
+| V2-205 | REVIEW | Mọi hộp hỏi hiện trong app; báo khi địa chỉ Wi-Fi đổi |
+| V2-206 | REVIEW | Đóng gói máy chủ cho macOS Intel |
+| V2-207 | REVIEW | Vỏ Tauri: chạy lại máy chủ khi chết, hỏi trước khi đóng giữa buổi thi |
+| V2-208 | REVIEW | ADR-017 và tài liệu; thử app trên máy Mac (kết quả từng mục trong `memory-bank/progress.md`) |
+| V2-209 | BLOCKED | Thử với iPhone thật: cần người dùng cầm máy |
+
 ## v0.2, đợt 3 — Vào phòng bằng tên
 
 Plan: `docs/superpowers/plans/2026-12-21-dot-3-vao-phong-bang-ten.md`. Nhánh `feat/v03-join-by-name`, tách từ `feat/v02-app-mac`.

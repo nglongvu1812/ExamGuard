@@ -8,6 +8,16 @@
 - Giáo viên gỡ tên khỏi máy của em đang làm bài thì máy mới chạm tên đó phải chờ thầy/cô cho vào lại; trước đó máy ấy không xem, không sửa được bài.
 - Vào phòng thành công thì không còn bị đếm là "thử sai", nên nhiều điện thoại chung một địa chỉ IP vẫn vào được.
 
+## v0.2, đợt 2: App Mac (chưa phát hành)
+
+- ExamGuard chạy trong cửa sổ riêng trên máy Mac (Intel), không cần Terminal hay trình duyệt, không cần mã PIN.
+- Trang giáo viên chỉ mở được trên chính laptop đó. Điện thoại trong lớp chỉ tới được trang học sinh.
+- Máy chủ dừng đột ngột thì app tự chạy lại, giữ đúng địa chỉ cũ cho điện thoại.
+- Đang có phòng chờ hoặc đang thi: máy không tự ngủ, và app hỏi lại khi đóng cửa sổ hoặc bấm Command + Q.
+- Chạy từ dòng lệnh: địa chỉ trang giáo viên kèm khóa được in trong Terminal, nên lỡ đóng tab vẫn mở lại được.
+- Mọi hộp hỏi hiện trong app, gồm cả ô nhập lý do khi gỡ tên, khóa tạm và tạm dừng.
+- Báo khi địa chỉ Wi-Fi của máy đổi.
+
 ## v0.2, đợt 1: Không mất bài (chưa phát hành)
 
 - Câu đã báo "Đã lưu" được ghi chắc xuống đĩa. Điện thoại giữ mọi câu chưa gửi và tự gửi lại, kể cả sau khi tải lại trang.

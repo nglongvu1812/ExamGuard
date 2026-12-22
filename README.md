@@ -111,7 +111,8 @@ ExamGuard/
 │   │   └── components/          # Hiển thị toán KaTeX, huy hiệu trạng thái, điều hướng
 │   └── dist/                    # Bản build tĩnh độc lập nhúng kèm vào gói Portable
 │
-├── desktop/                     # Bộ khởi chạy Windows Desktop
+├── desktop/                     # Bộ khởi chạy máy chủ và vỏ app Tauri
+│   ├── tauri/                   # Vỏ app (Rust): cửa sổ, theo dõi và chạy lại máy chủ
 │   ├── launcher.py              # Xử lý vòng đời tiến trình, tìm cổng rảnh, nâng cấp CSDL
 │   └── examguard.spec           # Cấu hình đóng gói PyInstaller onedir
 │
@@ -188,6 +189,10 @@ cd ..
 
 Nhấp đúp `ExamGuard.command` trong Finder, hoặc chạy `./ExamGuard.command` trong Terminal (hỗ trợ `--port`, `--no-browser`, `--data-dir`). Script tự tạo `backend/.venv`, cài thư viện (cần Internet ở lần đầu), build `frontend/dist` nếu thiếu (cần Node.js 20+), rồi chạy `desktop/launcher.py`. Sau lần thiết lập đầu, chạy hoàn toàn offline.
 
+#### Dựng app cho macOS (Intel)
+
+Cần thêm Rust (https://rustup.rs). `tools/build_mac_app.sh` dựng hai gói web, đóng gói máy chủ bằng PyInstaller, rồi tạo `build/ExamGuard.app`. App chưa ký Developer ID; xem cách mở lần đầu trong `docs/TEACHER_QUICKSTART.md`. Kiểm tra tự động trên macOS/Linux: `tools/verify.sh`.
+
 #### Chạy toàn bộ bộ kiểm thử nghiệm thu tự động (Gate Verification):
 
 ```powershell
@@ -205,6 +210,7 @@ Tải đồng thời và RAM đo ngày 21/12/2026 trên máy Intel Core i3-12100
 | **45 máy, trung bình 3 giây một câu** (chỉ vào phòng, tải đề, lưu và nộp; không mở WebSocket hay màn hình giáo viên) | `tools/load_test.py --clients 45 --questions 40 --rounds 12 --think-s 3`, 3 lượt | Lưu đáp án p95: **33, 34, 23 ms**<br>1.620/1.620 xác nhận có trong CSDL sau khi tắt máy chủ |
 | **45 máy, gửi liên tục không nghỉ** | `tools/load_test.py --clients 45 --questions 40 --rounds 40`, 3 lượt | Lưu đáp án p95: **617, 1.020, 909 ms** (một lượt vượt mục tiêu 1 giây vì ổ đĩa của máy đo có lúc ghi chậm 70–360 ms)<br>5.400/5.400 xác nhận có trong CSDL |
 | **RAM đỉnh của máy chủ** | `getrusage` sau khi tiến trình dừng | **133–135 MB** |
+| **App Mac Intel (đợt 2)** | Kích thước `build/ExamGuard.app`; RAM lúc rảnh | **89 MB** (vỏ 5,9 MB + máy chủ 83 MB)<br>RAM vỏ 50 MB + máy chủ 119 MB, chưa tính tiến trình web của macOS |
 | **Kiểm toán mạng ngoại tuyến** | Phân tích socket tiến trình qua `Get-NetTCPConnection` | **0 socket WAN kết nối ra ngoài Internet** |
 | **Kiểm toán tài nguyên CDN** | Quét tĩnh mã nguồn HTML/CSS/JS gói `dist/` | **100% tài nguyên nội bộ, 0 thẻ CDN ngoài** |
 | **Khả năng phục hồi sự cố** | Sập tiến trình máy chủ đột ngột giữa giờ thi | **100% câu trả lời đã ACK phục hồi nguyên vẹn qua WAL** |

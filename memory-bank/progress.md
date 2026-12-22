@@ -1,5 +1,18 @@
 # Progress Log — không được tự bịa trạng thái
 
+2026-12-22 — v0.2 đợt 2 "App Mac" (V2-201..V2-208): REVIEW; V2-209 (iPhone thật): BLOCKED
+- Thử trên app thật (Mac Intel, Core i3-12100F, macOS 15.8.3) với lớp giả 2 em, app chép sang thư mục riêng:
+  - Mở app vào thẳng trang giáo viên, không PIN, không Terminal. Mở lần hai vẫn một app và một máy chủ.
+  - Cổng quản trị: không có khóa thì 401, Host lạ thì 400, từ địa chỉ LAN không nối được. Nhật ký không chứa khóa.
+  - `kill -9` máy chủ ba lần: tự chạy lại sau 1,6–2,7 giây, giữ cổng 8000. Lần thứ tư không chạy lại, app còn mở (chưa chụp được hộp báo). `kill -9` app: máy chủ thoát sau 0,6 giây.
+  - Đang thi: máy không tự ngủ (`caffeinate`); Cmd+Q/Thoát, nút đỏ và Close Window đều hỏi, hộp gắn vào cửa sổ; "Ở lại" giữ app, "Đóng ExamGuard" thoát sạch.
+  - Tiến trình web chết giữa chừng: trang tự nạp lại.
+  - Chép app cùng `ExamGuardData` sang thư mục khác có dấu cách trong tên: buổi thi dở còn nguyên.
+  - Nhập danh sách lớp `.xlsx` bằng hộp chọn tệp, tải ảnh phiếu tô lên và xem trước, tải phiếu tô PDF về thư mục Tải về: chạy.
+- Soát độc lập cả nhánh: 0 lỗi nghiêm trọng, 2 lỗi quan trọng, 9 lỗi nhỏ; đã sửa mọi lỗi đúng, còn một mục hoãn (xem knownIssues). Lúc thử tay tìm thêm một lỗi: bấm nút đỏ qua đường trợ năng thì hộp hỏi tự trả lời "Đóng ExamGuard"; đã sửa và thử lại.
+- Chưa thử: iPhone thật, máy Mac khác, máy sạch chưa có ngoại lệ tường lửa, macOS 10.15–11.2, tải Excel bảng điểm và nhập đề `.docx` trong cửa sổ app, Windows.
+- Kiểm tra tự động (mọi mục của `tools/verify.sh`, chạy song song): 173 pytest, 102 vitest, ruff, mypy, eslint, tsc, build, cargo clippy, cargo test 7/7 đều đạt.
+
 2026-12-21 — v0.2 đợt 3 "Vào phòng bằng tên" (V3-301..V3-306): REVIEW
 - Kiểm tra tự động: `tools/verify.sh` đạt (154 pytest, 93 vitest, ruff, mypy, eslint, tsc, build, cargo clippy, cargo test 7/7).
 - Đo tải 45 máy vào bằng tên (Core i3-12100F, macOS): theo nhịp lớp (nghỉ 2 giây) vào phòng p95 188 ms, lưu p95 19 ms, 0/45 xác nhận mất; gửi liên tục 3 lượt vào phòng p95 246 ms, lưu p95 490 ms, 0/135 xác nhận mất. RAM máy chủ đỉnh 130 MB.
