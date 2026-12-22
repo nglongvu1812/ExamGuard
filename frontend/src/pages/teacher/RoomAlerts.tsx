@@ -44,7 +44,7 @@ export function RoomAlerts({ snapshot, onResume, onClose }: RoomAlertsProps) {
             <button
               type="button"
               onClick={() => onResume(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] px-3.5 py-2 text-sm font-semibold text-white"
+              className="btn btn-teal"
             >
               <Play className="h-4 w-4" aria-hidden="true" />
               <span>Bù giờ và tiếp tục</span>
@@ -69,7 +69,7 @@ export function RoomAlerts({ snapshot, onResume, onClose }: RoomAlertsProps) {
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-red-700 px-3.5 py-2 text-sm font-semibold text-white"
+            className="btn btn-red"
           >
             <Square className="h-4 w-4" aria-hidden="true" />
             <span>Đóng phòng thu bài</span>

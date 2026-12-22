@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FileUp } from "lucide-react";
+import { Archive, BookOpen, FileUp } from "lucide-react";
 import { questionApi, questionSetApi, type QuestionSetDTO } from "../../../api/client";
+import { StatusBadge } from "../../../components/StatusBadge";
 import { errorText } from "../../../lib/errorText";
+import { formatWhen } from "../../../lib/examStatus";
 
 const EXCEL_KINDS = [
   ["auto", "Tự nhận ra"],
@@ -52,17 +54,17 @@ export function SetListPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Đề</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Ngân hàng đề</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Mỗi tệp Word, PDF hoặc Excel thành một đề. Thầy/cô xem lại rồi mới dùng để thi.
+            Mỗi tệp Word, PDF hoặc Excel thành một đề, giữ nguyên hình ảnh, bảng và công thức.
           </p>
         </div>
-        <div className="space-y-2">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2.5 text-sm font-semibold text-white focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#0F766E] hover:bg-[#0c5f59]">
-            <FileUp className="h-4 w-4" aria-hidden="true" />
+        <div className="flex flex-col items-end gap-2">
+          <label className="btn btn-navy">
+            <FileUp aria-hidden="true" />
             <span>{reading ? "Đang đọc tệp…" : "Nhập đề từ tệp"}</span>
             <input
               type="file"
@@ -99,34 +101,84 @@ export function SetListPage() {
         </p>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5">
-        <label className="flex items-center justify-end gap-2 text-sm text-slate-600">
-          <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
-          Hiện đề đã ẩn
-        </label>
+      <section className="card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <h2 className="section-title">
+            <BookOpen aria-hidden="true" />
+            {sets && sets.length > 0 ? `${sets.length} đề` : "Danh sách đề"}
+          </h2>
+          <label className="flex items-center gap-2 text-sm text-slate-600">
+            <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+            Hiện đề đã ẩn
+          </label>
+        </div>
         {sets === null ? (
-          error ? null : <p className="text-sm text-slate-600">Đang tải…</p>
+          error ? null : <p className="px-5 pb-5 text-sm text-slate-600">Đang tải…</p>
         ) : sets.length === 0 ? (
-          <p className="text-sm text-slate-600">Chưa có đề nào.</p>
+          <p className="px-5 pb-5 text-sm text-slate-600">Chưa có đề nào.</p>
         ) : (
-          <ul className="divide-y divide-slate-200">
-            {sets.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
-                <Link to={`/sets/${s.id}`} className="min-w-0 font-semibold break-words text-[#1E3A5F] underline">
-                  {s.title}
-                </Link>
-                <span className="flex gap-4 text-sm text-slate-600">
-                  {s.archived_at ? <span>Đã ẩn</span> : null}
-                  {s.waiting_count > 0 ? (
-                    <span className="text-[#92400E]">{`Còn ${s.waiting_count} câu chờ xem`}</span>
-                  ) : null}
-                  <span>{`${s.question_count} câu`}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Tên đề</th>
+                  <th>Số câu</th>
+                  <th>Tình trạng</th>
+                  <th>Nhập lúc</th>
+                  <th>
+                    <span className="sr-only">Thao tác</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {sets.map((s) => (
+                  <tr key={s.id}>
+                    <td>
+                      <span className="flex items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-navy">
+                          <BookOpen className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <Link to={`/sets/${s.id}`} className="min-w-0 font-medium break-words hover:underline">
+                          {s.title}
+                        </Link>
+                      </span>
+                    </td>
+                    <td className="font-mono-data">{s.question_count}</td>
+                    <td className="whitespace-nowrap">
+                      <SetBadge set={s} />
+                    </td>
+                    <td className="font-mono-data text-xs whitespace-nowrap">{formatWhen(s.created_at)}</td>
+                    <td className="text-right">
+                      <Link
+                        to={`/sets/${s.id}`}
+                        aria-label={`${s.waiting_count > 0 ? "Xem câu chờ của" : "Mở"} ${s.title}`}
+                        className="row-action"
+                      >
+                        {s.waiting_count > 0 ? "Xem câu chờ" : "Mở đề"}
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </div>
   );
+}
+
+function SetBadge({ set }: { set: QuestionSetDTO }) {
+  if (set.archived_at) {
+    return (
+      <StatusBadge
+        tone="neutral"
+        label="Đã ẩn"
+        icon={<Archive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+      />
+    );
+  }
+  if (set.waiting_count > 0) return <StatusBadge tone="warning" label={`${set.waiting_count} câu chờ xem`} />;
+  if (set.question_count === 0) return <StatusBadge tone="neutral" label="Chưa có câu" />;
+  return <StatusBadge tone="success" label="Dùng được" />;
 }

@@ -93,7 +93,7 @@ export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
             type="button"
             disabled={busy}
             onClick={() => void approve(() => questionApi.approveReadyInJob(jobId))}
-            className="rounded-lg bg-[#0F766E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0c5f59] disabled:opacity-60"
+            className="btn btn-teal"
           >
             {`Duyệt ${clear} câu đã rõ`}
           </button>
@@ -172,14 +172,14 @@ export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
                     onClick={() =>
                       void change(selected, { blocks: edited.filter((b) => b.type !== "text" || b.text?.trim()) })
                     }
-                    className="rounded-lg bg-[#0F766E] px-3 py-1.5 font-semibold text-white disabled:opacity-60"
+                    className="btn btn-teal btn-sm"
                   >
                     Lưu chữ
                   </button>
                   <button
                     type="button"
                     onClick={() => setEdited(null)}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold"
+                    className="btn btn-plain btn-sm"
                   >
                     Bỏ sửa
                   </button>

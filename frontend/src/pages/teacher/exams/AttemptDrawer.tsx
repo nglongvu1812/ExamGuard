@@ -17,7 +17,7 @@ interface AttemptDrawerProps {
   onClose: () => void;
 }
 
-const BUTTON = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50";
+const BUTTON = "btn btn-plain";
 
 /** Everything about one student: what the server saw, and what the teacher can do. */
 export function AttemptDrawer({ examId, student, questionCount, actions, room, onClose }: AttemptDrawerProps) {
@@ -130,7 +130,7 @@ export function AttemptDrawer({ examId, student, questionCount, actions, room, o
                         `${name} làm tiếp được rồi.`
                       )
                     }
-                    className="rounded-lg bg-[#0F766E] px-3 py-2 text-sm font-semibold text-white hover:bg-[#0c5f59]"
+                    className="btn btn-teal"
                   >
                     Mở khóa cho làm tiếp
                   </button>

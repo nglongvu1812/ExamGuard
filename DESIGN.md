@@ -25,6 +25,6 @@
   - `Info / Phòng chờ / Đang đồng bộ`: `#0369A1` trên nền `#F0F9FF`, viền `#BAE6FD`
 
 ## Layout & Spacing Rules
-- **Teacher Console (1280px+):** Sidebar cố định `256px` bên trái (7 mục chính theo `UI_SPEC.md`), vùng nội dung chính tối đa `1280px` padding `24px–32px`. Bảng dữ liệu mật độ vừa phải, dễ quét hàng ngang.
+- **Teacher Console (1280px+):** Sidebar cố định `256px` bên trái (5 mục chính theo `UI_SPEC.md`; cửa sổ hẹp thì menu nằm ngang ở trên). Nút, thẻ, bảng dùng lớp chung `.btn`, `.card`, `.data-table`, `.section-title` trong `frontend/src/index.css`, vùng nội dung chính tối đa `1280px` padding `24px–32px`. Bảng dữ liệu mật độ vừa phải, dễ quét hàng ngang.
 - **Student Mobile Exam (360px–430px):** Single-column distraction-free. Sticky header gọn (`56px`) chứa đồng hồ server + badge trạng thái lưu (`Đã lưu` / `Đang lưu...` / `Mất kết nối`). Vùng câu hỏi `65ch` max-width, nút đáp án A/B/C/D cao tối thiểu `48px` (touch target ≥44px), khoảng cách tối thiểu `10px`. Không cuộn ngang toàn trang; công thức dài hoặc bảng tự cuộn ngang trong vùng chứa nội dung câu hỏi.
 - **Focus & Browser Surfaces:** Focus ring `2px solid #0F766E` offset `2px`. Selection nền `#DBEAFE` chữ `#0F172A`. Custom scrollbar mảnh trung tính.

@@ -63,7 +63,7 @@ export function JoinPoster({ link, joined, total, onClose }: JoinPosterProps) {
         ref={closeRef}
         type="button"
         onClick={onClose}
-        className="absolute right-4 top-4 inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold"
+        className="absolute right-4 top-4 btn btn-plain"
       >
         <X className="h-4 w-4" aria-hidden="true" />
         Đóng

@@ -134,17 +134,15 @@ function Dialog({ title, message, confirmLabel, danger, initial, onAnswer }: Dia
             ref={cancelRef}
             type="button"
             onClick={() => onAnswer(null)}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="btn btn-plain"
           >
-            Hủy
+            Quay lại
           </button>
           <button
             ref={okRef}
             type="submit"
             disabled={!ready}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
-              danger ? "bg-red-700 hover:bg-red-800" : "bg-[#1E3A5F] hover:bg-[#162a45]"
-            }`}
+            className={`btn ${danger ? "btn-red" : "btn-navy"}`}
           >
             {confirmLabel}
           </button>

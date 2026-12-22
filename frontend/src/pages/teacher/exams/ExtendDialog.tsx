@@ -103,14 +103,14 @@ export function ExtendDialog({ examId, onDone, onClose }: ExtendDialogProps) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50"
+            className="btn btn-plain"
           >
             Hủy
           </button>
           <button
             type="submit"
             disabled={!ready || sending}
-            className="rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            className="btn btn-teal"
           >
             {`Cộng ${minutesOk ? minutes : 0} phút`}
           </button>

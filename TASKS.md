@@ -182,6 +182,7 @@ Plan: `docs/superpowers/plans/2026-12-22-dot-4-giao-dien-giao-vien.md`. Đã g�
 | V4-408 | REVIEW | Kết quả nằm trong buổi thi |
 | V4-409 | REVIEW | Mục Đề và Cài đặt |
 | V4-410 | REVIEW | Không còn từ kỹ thuật trong chữ hiển thị (có test); ADR-019; đi thử trong app |
+| V4-411 | REVIEW | Giao diện theo kiểu bản cũ, bớt thừa: năm mục, Tổng quan, Lịch sử & Kết quả (ADR-020) |
 
 ## Quy tắc cập nhật
 

@@ -270,7 +270,7 @@ export function PaperBridgePage() {
 
       {selectedExam ? (
         <>
-          <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+          <section className="card p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
@@ -296,7 +296,7 @@ export function PaperBridgePage() {
                   type="button"
                   disabled={busy}
                   onClick={() => void handleGenerateVersions()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A5F] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#162C49]"
+                  className="btn btn-navy"
                 >
                   <Printer className="h-4 w-4" aria-hidden="true" />
                   <span>Tạo mã đề</span>
@@ -309,7 +309,7 @@ export function PaperBridgePage() {
                 type="button"
                 disabled={busy || versions.length === 0}
                 onClick={() => void handleDownloadBooklet()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                className="btn btn-plain"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>Tải đề in và bảng đáp án</span>
@@ -318,7 +318,7 @@ export function PaperBridgePage() {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleDownloadOmr("pdf")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                className="btn btn-plain"
               >
                 <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
                 <span>Tải phiếu tô (PDF)</span>
@@ -327,7 +327,7 @@ export function PaperBridgePage() {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleDownloadOmr("png")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                className="btn btn-plain"
               >
                 <ImageIcon className="h-4 w-4" aria-hidden="true" />
                 <span>Tải phiếu tô (ảnh)</span>
@@ -361,7 +361,7 @@ export function PaperBridgePage() {
             )}
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+          <section className="card p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
@@ -371,7 +371,7 @@ export function PaperBridgePage() {
                   Ảnh gốc được giữ nguyên. Câu nào máy đọc chưa chắc thì thầy/cô quyết định.
                 </p>
               </div>
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0D655E]">
+              <label className="btn btn-teal">
                 <Upload className="h-4 w-4" aria-hidden="true" />
                 <span>Chọn ảnh phiếu</span>
                 <input
@@ -534,7 +534,7 @@ export function PaperBridgePage() {
                                       }
                                       className={`h-6 w-6 rounded-full text-[11px] font-bold ${
                                         val === lbl
-                                          ? "bg-[#1E3A5F] text-white"
+                                          ? "bg-navy text-white"
                                           : "border border-slate-300 bg-white text-slate-700"
                                       }`}
                                     >
@@ -574,7 +574,7 @@ export function PaperBridgePage() {
                           type="button"
                           disabled={busy}
                           onClick={() => void handleConfirmScan()}
-                          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0D655E] disabled:opacity-50"
+                          className="w-full btn btn-teal"
                         >
                           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                           <span>Xác nhận phiếu này</span>

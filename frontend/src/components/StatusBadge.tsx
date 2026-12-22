@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Info, WifiOff } from "lucide-react";
 
-export type BadgeTone = "success" | "warning" | "danger" | "info" | "neutral";
+export type BadgeTone = "success" | "warning" | "danger" | "info" | "primary" | "neutral";
 
 interface StatusBadgeProps {
   tone: BadgeTone;
@@ -15,6 +15,7 @@ const TONE_STYLES: Record<BadgeTone, string> = {
   warning: "bg-amber-50 text-amber-800 border-amber-200",
   danger: "bg-red-50 text-red-800 border-red-200",
   info: "bg-sky-50 text-sky-800 border-sky-200",
+  primary: "bg-blue-50 text-blue-800 border-blue-200",
   neutral: "bg-slate-100 text-slate-700 border-slate-200",
 };
 

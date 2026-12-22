@@ -144,7 +144,7 @@ describe("danh sách đề", () => {
     fireEvent.click(screen.getByLabelText("Hiện đề đã ẩn"));
     await settle();
     expect(questionSetApi.list).toHaveBeenLastCalledWith(true);
-    expect(screen.getByText("Còn 2 câu chờ xem")).toBeInTheDocument();
+    expect(screen.getByText("2 câu chờ xem")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Đề cũ" })).toBeInTheDocument();
     expect(screen.getByText("Đã ẩn")).toBeInTheDocument();
   });

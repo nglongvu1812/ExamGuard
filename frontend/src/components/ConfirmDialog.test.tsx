@@ -42,7 +42,7 @@ describe("ConfirmDialog", () => {
 
   it("starts on Hủy and keeps Tab inside the dialog", async () => {
     await ask();
-    const cancel = screen.getByRole("button", { name: "Hủy" });
+    const cancel = screen.getByRole("button", { name: "Quay lại" });
     const ok = screen.getByRole("button", { name: "Đóng phòng" });
     expect(cancel).toHaveFocus();
     fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Tab" });
@@ -102,7 +102,7 @@ describe("useAskReason", () => {
     await askReason();
     const tab = (shiftKey = false) => fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Tab", shiftKey });
     tab();
-    expect(screen.getByRole("button", { name: "Hủy" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Quay lại" })).toHaveFocus();
     tab();
     expect(screen.getByRole("button", { name: "Đóng phòng" })).toHaveFocus();
     tab();

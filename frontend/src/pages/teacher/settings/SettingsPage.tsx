@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { DatabaseBackup, Info, ScrollText, Timer, Wifi, type LucideIcon } from "lucide-react";
 import {
   auditApi,
   backupApi,
@@ -17,7 +18,7 @@ import { MonitoringPolicyForm } from "./MonitoringPolicyForm";
 const KIND_TEXT: Record<string, string> = { wifi: "Wi-Fi", ethernet: "dây mạng", hotspot: "máy tự phát Wi-Fi" };
 const WHO_TEXT: Record<string, string> = { teacher: "Thầy/cô", student: "Học sinh", system: "Máy" };
 const BUTTON =
-  "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-60";
+  "btn btn-plain";
 
 interface SettingsPageProps {
   health: HealthResponse | null;
@@ -27,24 +28,28 @@ interface SettingsPageProps {
 
 export function SettingsPage({ health, network, onSelectIp }: SettingsPageProps) {
   return (
-    <div className="max-w-3xl space-y-5">
-      <h1 className="text-2xl font-bold tracking-tight">Cài đặt</h1>
+    <div className="max-w-4xl space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Cài đặt</h1>
+        <p className="mt-1 text-sm text-slate-600">Sao lưu dữ liệu, chọn mạng cho học sinh và xem lại nhật ký.</p>
+      </div>
       <Backups />
       <WifiPart network={network} onSelectIp={onSelectIp} />
       <Thresholds />
       <Log />
-      <Part title="Phiên bản">
+      <Part title="Phiên bản" icon={Info}>
         <p className="text-sm">{health ? `ExamGuard ${health.app_version}` : "Chưa kết nối được với máy chủ."}</p>
       </Part>
     </div>
   );
 }
 
-function Part({ title, children }: { title: string; children: ReactNode }) {
+function Part({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
-      <h2 id={id} className="text-lg font-semibold">
+    <section aria-labelledby={id} className="card space-y-3 p-5">
+      <h2 id={id} className="section-title">
+        <Icon aria-hidden="true" />
         {title}
       </h2>
       {children}
@@ -86,7 +91,7 @@ function Backups() {
   };
 
   return (
-    <Part title="Sao lưu">
+    <Part title="Sao lưu" icon={DatabaseBackup}>
       <p className="text-sm text-slate-600">
         App tự sao lưu trước khi bắt đầu làm bài và sau khi đóng phòng. Bản sao lưu có tên và bài làm của học sinh, thầy/cô cất ở nơi chỉ mình mở được.
       </p>
@@ -96,7 +101,7 @@ function Backups() {
         onClick={() =>
           void act(async () => `Đã sao lưu vào tệp ${(await backupApi.createBackup()).location}, trong thư mục ExamGuardData/backups.`)
         }
-        className="rounded-lg bg-[#0F766E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0c5f59] disabled:opacity-60"
+        className="btn btn-teal"
       >
         Sao lưu ngay
       </button>
@@ -138,7 +143,7 @@ function Backups() {
 function WifiPart({ network, onSelectIp }: Pick<SettingsPageProps, "network" | "onSelectIp">) {
   const address = network ? new URL(network.selected_url) : null;
   return (
-    <Part title="Mạng Wi-Fi">
+    <Part title="Mạng Wi-Fi" icon={Wifi}>
       {!network || !address || network.interfaces.length === 0 ? (
         <p className="text-sm">Máy này chưa vào mạng nào. Hãy nối Wi-Fi hoặc cắm dây mạng.</p>
       ) : (
@@ -190,7 +195,7 @@ function Thresholds() {
       .catch((err: unknown) => setError(errorText(err)));
   }, []);
   return (
-    <Part title="Ngưỡng mất kết nối">
+    <Part title="Ngưỡng mất kết nối" icon={Timer}>
       <p className="text-sm text-slate-600">Dùng cho các buổi thi tạo từ nay về sau. Buổi đã tạo giữ ngưỡng của nó.</p>
       {error ? <Problem text={error} /> : null}
       {policy ? <MonitoringPolicyForm initial={policy} save={monitoringApi.setDefaults} /> : null}
@@ -211,7 +216,7 @@ function Log() {
   }, []);
   useEffect(() => void load(), [load]);
   return (
-    <Part title="Nhật ký">
+    <Part title="Nhật ký" icon={ScrollText}>
       {error ? <Problem text={error} /> : null}
       {log && !log.valid ? (
         <Problem

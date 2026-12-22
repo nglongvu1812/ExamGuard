@@ -75,15 +75,33 @@ describe("đang thi", () => {
     );
     const counts = screen.getByRole("list", { name: "Tình hình cả lớp" });
     expect(within(counts).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "1đang làm",
-      "1đã nộp",
-      "0mất mạng",
-      "1chưa vào",
+      "Đang làm1",
+      "Đã nộp1",
+      "Mất mạng0",
+      "Chưa vào1",
     ]);
     const table = screen.getByRole("table");
     expect(within(table).getByText("2/3")).toBeInTheDocument();
     expect(within(table).queryByRole("button", { name: "Xem Em Vắng" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Cần chú ý" })).toBeNull();
+  });
+
+  it("chỉ em mất mạng mới có nhãn, ghi mất bao lâu", async () => {
+    await openExam(
+      "RUNNING",
+      snapshot({
+        roster: [
+          student(),
+          student({ student_id: "s2", roster_code: "HS2", full_name: "Em Mất", attempt_id: "a2", presence_state: "DISCONNECTED", heartbeat_age_s: 42 }),
+          student({ student_id: "s3", roster_code: "HS3", full_name: "Em Nộp", attempt_id: "a3", attempt_state: "SUBMITTED", presence_state: "DISCONNECTED" }),
+        ],
+      })
+    );
+    const cells = (code: string) =>
+      within(within(screen.getByRole("table")).getByText(code).closest("tr")!).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells("HS1").slice(2, 4)).toEqual(["Đang làm", "Ổn định"]);
+    expect(cells("HS2").slice(2, 4)).toEqual(["Đang làm", "Mất 42 giây"]);
+    expect(cells("HS3").slice(2, 4)).toEqual(["Đã nộp", ""]);
   });
 
   it("em cần chú ý đứng trước danh sách lớp, có nút đúng việc", async () => {

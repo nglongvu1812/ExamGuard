@@ -9,8 +9,9 @@ import { AppKeyGate } from "./admin/AppKeyGate";
 import { ConfirmProvider } from "./components/ConfirmDialog";
 import { TeacherLayout } from "./layouts/TeacherLayout";
 import { ClassesPage } from "./pages/teacher/ClassesPage";
-import { ExamListPage } from "./pages/teacher/exams/ExamListPage";
 import { ExamPage } from "./pages/teacher/exams/ExamPage";
+import { HistoryPage } from "./pages/teacher/exams/HistoryPage";
+import { HomePage } from "./pages/teacher/exams/HomePage";
 import { NewExamPage } from "./pages/teacher/exams/NewExamPage";
 import { PaperBridgePage } from "./pages/teacher/PaperBridgePage";
 import { SetListPage } from "./pages/teacher/sets/SetListPage";
@@ -24,9 +25,10 @@ function OldRoomAddress() {
   return <Navigate to={`/exams/${encodeURIComponent(examId)}`} replace />;
 }
 
-function OldResultsAddress() {
+/** Older links name the exam in the query; without one this is the list of finished exams. */
+function ResultsAddress() {
   const examId = useSearchParams()[0].get("examId");
-  return <Navigate to={examId ? `/exams/${encodeURIComponent(examId)}` : "/"} replace />;
+  return examId ? <Navigate to={`/exams/${encodeURIComponent(examId)}`} replace /> : <HistoryPage />;
 }
 
 export function AppRoutes() {
@@ -34,6 +36,8 @@ export function AppRoutes() {
   const [healthError, setHealthError] = useState<string | null>(null);
   const [network, setNetwork] = useState<NetworkStatusResponse | null>(null);
   const [selectedIp, setSelectedIp] = useState<string | undefined>(undefined);
+
+  const [finishedExamId, setFinishedExamId] = useState<string | null>(null);
 
   // Address phones were last given, per chosen interface: a change means the QR in their hands is stale.
   const lastAddress = useRef<{ ip: string | undefined; host: string } | null>(null);
@@ -78,20 +82,22 @@ export function AppRoutes() {
           path="*"
           element={
             <TeacherLayout
-                health={health}
-                healthError={healthError}
-                addressChanged={addressChanged}
-                onDismissAddressChange={() => setAddressChanged(false)}
-              >
+              health={health}
+              healthError={healthError}
+              network={network}
+              finishedExamId={finishedExamId}
+              addressChanged={addressChanged}
+              onDismissAddressChange={() => setAddressChanged(false)}
+            >
               <Routes>
-                <Route path="/" element={<ExamListPage />} />
+                <Route path="/" element={<HomePage network={network} networkIp={selectedIp} onSelectIp={handleSelectIp} />} />
                 <Route path="/classes" element={<ClassesPage />} />
                 <Route path="/sets" element={<SetListPage />} />
                 <Route path="/sets/:setId" element={<SetPage />} />
                 <Route path="/exams/new" element={<NewExamPage />} />
-                <Route path="/exams/:examId" element={<ExamPage networkIp={selectedIp} />} />
+                <Route path="/exams/:examId" element={<ExamPage networkIp={selectedIp} onFinished={setFinishedExamId} />} />
                 <Route path="/exams/:examId/paper" element={<PaperBridgePage />} />
-                <Route path="/results" element={<OldResultsAddress />} />
+                <Route path="/results" element={<ResultsAddress />} />
                 <Route
                   path="/settings"
                   element={<SettingsPage health={health} network={network} onSelectIp={handleSelectIp} />}

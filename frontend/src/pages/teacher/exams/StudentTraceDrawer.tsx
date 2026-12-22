@@ -63,7 +63,7 @@ export function StudentTraceDrawer({ examId, student, onClose }: StudentTraceDra
             ref={closeRef}
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50"
+            className="btn btn-plain"
           >
             Đóng
           </button>

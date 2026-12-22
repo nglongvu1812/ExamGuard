@@ -138,6 +138,17 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Migration: `0011_question_sets` thêm hai bảng, gom câu cũ theo `bank_name` thành Đề theo thứ tự duyệt; có `downgrade`, có sao lưu trước khi nâng cấp.
 - Test: `backend/tests/test_v04_question_sets.py`, `test_v04_teacher_wording.py`, `frontend/src/pages/teacher/exams/*.test.tsx`, `sets/sets.test.tsx`, `settings/settings.test.tsx`, `src/lib/wording.test.ts`.
 
+## ADR-020 — Năm mục và trang Tổng quan theo kiểu bản cũ — Accepted
+
+- Date / owner: 2026-12-22, người dùng duyệt mẫu `docs/superpowers/mockups/dot-4-kieu-cu-bot-thua.html`.
+- Context: giao diện của ADR-019 bỏ bớt quá tay. Người dùng thấy bản cũ (v0.1.1) đẹp hơn, chỉ hơi thừa.
+- Decision: thay phần "bốn mục" của ADR-019 bằng năm mục: Tổng quan, Lớp học, Ngân hàng đề, Lịch sử & Kết quả, Cài đặt. Trang Tổng quan có buổi đang mở, quy trình 3 bước, địa chỉ và mã QR cho học sinh. Trang Lịch sử & Kết quả liệt kê buổi đã xong. Lấy lại thẻ, bảng, nhãn trạng thái có màu và biểu tượng của bản cũ; nút, thẻ, bảng dùng chung lớp trong `frontend/src/index.css`.
+- Giữ nguyên từ ADR-019: Đề là danh sách câu có thứ tự, một địa chỉ `/exams/:examId` cho cả đời một buổi thi, chữ hiển thị không có từ kỹ thuật.
+- Alternatives considered: khôi phục nguyên giao diện v0.1.1 (mất các sửa về an toàn và lời văn, lặp thông tin ở nhiều trang).
+- Consequences: chỉ đổi giao diện giáo viên, không đổi máy chủ, API hay cơ sở dữ liệu.
+- Security/privacy/fairness impact: không có. Không thêm đường dẫn cho học sinh, không tải gì từ Internet.
+- Test: `HomePage.test.tsx`, `HistoryPage.test.tsx`, `ClassesPage.test.tsx`, `App.test.tsx` và các test màn hình buổi thi.
+
 ## New ADR template
 
 ```text

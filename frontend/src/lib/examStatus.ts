@@ -15,6 +15,11 @@ export function examStatusLabel(status: string, isPaused = false): string {
   return LABELS[status] ?? "Chưa rõ";
 }
 
+/** Not over yet: still to be opened, waiting, or running. */
+export function isUnfinished(status: string): boolean {
+  return ["DRAFT", "READY", "WAITING", "RUNNING"].includes(status);
+}
+
 /** Server time in this laptop's own time zone. The server may leave out the zone; it always means UTC. */
 export function formatWhen(iso: string): string {
   const at = new Date(/(Z|[+-]\d\d:?\d\d)$/.test(iso) ? iso : `${iso}Z`);

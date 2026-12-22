@@ -20,7 +20,7 @@ async function open() {
     </MemoryRouter>
     </ConfirmProvider>
   );
-  await screen.findByRole("heading", { name: "Tạo buổi thi" });
+  await screen.findByRole("heading", { name: "Tạo bài kiểm tra" });
 }
 
 const openButton = () => screen.getByRole("button", { name: /Mở phòng/ });
@@ -85,7 +85,7 @@ it("cannot open a room with no question", async () => {
   expect(openButton()).toBeDisabled();
   expect(screen.getByText("Hãy chọn ít nhất một câu để mở phòng.")).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Đề"), { target: { value: "empty" } });
-  expect(await screen.findByText("Đề này chưa có câu nào dùng được. Hãy duyệt câu ở mục Đề.")).toBeInTheDocument();
+  expect(await screen.findByText("Đề này chưa có câu nào dùng được. Hãy duyệt câu ở mục Ngân hàng đề.")).toBeInTheDocument();
   expect(openButton()).toBeDisabled();
 });
 
@@ -99,8 +99,8 @@ it.each(["", "0", "241", "1.5"])("does not open with %s minutes", async (minutes
 it("points to the set page when there is none", async () => {
   vi.mocked(questionSetApi.list).mockResolvedValue([]);
   await open();
-  expect(screen.getByText(/Chưa có đề\. Hãy nhập đề ở/)).toHaveTextContent("Chưa có đề. Hãy nhập đề ở mục Đề.");
-  expect(screen.getByRole("link", { name: "mục Đề" })).toHaveAttribute("href", "/sets");
+  expect(screen.getByText(/Chưa có đề\. Hãy nhập đề ở/)).toHaveTextContent("Chưa có đề. Hãy nhập đề ở mục Ngân hàng đề.");
+  expect(screen.getByRole("link", { name: "mục Ngân hàng đề" })).toHaveAttribute("href", "/sets");
   expect(openButton()).toBeDisabled();
 });
 
@@ -149,7 +149,7 @@ it("asks before a new room cancels the one already open for the class", async ()
   const dialog = await screen.findByRole("alertdialog");
   expect(dialog).toHaveTextContent("Giữa kỳ");
   expect(dialog).not.toHaveTextContent("Của lớp khác");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Hủy" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Quay lại" }));
   await waitFor(() => expect(openButton()).toBeEnabled());
   expect(create).not.toHaveBeenCalled();
 

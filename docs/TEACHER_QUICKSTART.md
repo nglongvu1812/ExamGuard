@@ -29,24 +29,24 @@ Mục 1 dưới đây là cho bản Windows v0.1, bản đó còn giao diện c�
 
 ## 2. Tổ chức một buổi kiểm tra
 
-App có bốn mục: **Buổi thi**, **Lớp**, **Đề**, **Cài đặt**. Mở app khi còn một buổi thi dở thì app vào thẳng buổi đó.
+App có năm mục: **Tổng quan**, **Lớp học**, **Ngân hàng đề**, **Lịch sử & Kết quả**, **Cài đặt**. Trang Tổng quan có buổi đang mở, quy trình 3 bước, địa chỉ và mã QR cho học sinh. Mở app khi còn một buổi thi dở thì app vào thẳng buổi đó.
 
-### Bước 1. Lớp
+### Bước 1. Lớp học
 
-- Tạo lớp, ví dụ `12A1`, năm học `2026-2027`.
-- Thêm từng em hoặc nhập danh sách từ Excel, CSV. App cho xem trước và báo mã trùng, sai định dạng trước khi lưu.
+- Bấm **Thêm lớp**, ví dụ `12A1`, năm học `2026-2027`.
+- Bấm **Thêm học sinh** để thêm từng em, hoặc **Nhập Excel, CSV** để nhập cả danh sách. App cho xem trước và báo mã trùng, sai định dạng trước khi lưu.
 - Em chuyển lớp thì **lưu trữ**; điểm cũ còn nguyên.
 
-### Bước 2. Đề
+### Bước 2. Ngân hàng đề
 
 - Bấm **Nhập đề từ tệp**, chọn tệp Word (`.docx`), PDF hoặc Excel (`.xlsx`). Mỗi tệp thành một đề mang tên tệp.
 - Khung **câu chờ xem** hiện bản học sinh sẽ thấy và chữ trong tệp gốc. Bấm **Duyệt n câu đã rõ** cho các câu app đọc chắc chắn.
 - Câu thiếu đáp án, hoặc có chỗ app đọc chưa chắc, ở lại trong khung. App không đoán đáp án. Thầy/cô so với tệp gốc, chọn đáp án, sửa chữ nếu cần, rồi bấm **Duyệt câu này**.
 - Đề sửa được bất kỳ lúc nào: đổi tên, đưa câu lên xuống, bỏ câu, thêm câu từ đề khác, ẩn. Buổi thi đã tạo không đổi theo.
 
-### Bước 3. Tạo buổi thi và mở phòng
+### Bước 3. Tạo bài kiểm tra và mở phòng
 
-- Ở mục **Buổi thi**, bấm **Tạo buổi thi**, chọn lớp, đề, số phút rồi mở phòng. Trộn câu, trộn đáp án và bỏ bớt câu nằm trong phần tùy chọn.
+- Ở mục **Tổng quan**, bấm **Tạo bài kiểm tra**, chọn lớp, đề, số phút rồi mở phòng. Trộn câu, trộn đáp án và bỏ bớt câu nằm trong phần tùy chọn.
 - Màn hình phòng chờ hiện **mã QR**, **địa chỉ ngắn** và **mã phòng**, chiếu được lên màn hình lớn. Học sinh quét QR, chạm tên mình, bấm **Đúng, vào phòng**. Em mở bằng địa chỉ ngắn thì gõ mã phòng 6 ký tự trước.
 - Mục **Cần xem** liệt kê em cần thầy/cô nhìn lại: *Có máy khác chọn tên này*, *Máy này đã chọn một tên khác*, *Vào khi đang thi*, *Máy mới nhận lại tên này, chờ thầy/cô cho vào*. Bấm **Cho vào** hoặc **Đã xem**.
 - Bấm **Cho cả lớp vào** sau khi đối chiếu sĩ số thật. Em trong mục Cần xem phải được duyệt riêng.
@@ -62,7 +62,7 @@ App có bốn mục: **Buổi thi**, **Lớp**, **Đề**, **Cài đặt**. Mở
 
 ### Phiếu giấy cho em không có điện thoại (tùy chọn)
 
-- Trong buổi thi, mở **Phiếu giấy của buổi này**, tạo mã đề giấy rồi in đề và phiếu tô.
+- Trong buổi thi, mở **Phiếu giấy của buổi này** (ở màn kết quả là nút **Phiếu giấy**), tạo mã đề giấy rồi in đề và phiếu tô.
 - Thu bài xong, đưa ảnh chụp phiếu tô vào cùng trang. Ô tô đúp, nét mờ hoặc thiếu góc được đánh dấu để thầy/cô nhìn lại rồi mới xác nhận vào bảng điểm chung. Bài em đã nộp trên điện thoại không bị ghi đè.
 
 ---
@@ -85,7 +85,7 @@ Sau khi đóng phòng, cùng trang buổi thi chuyển sang kết quả. Mỗi l
 4. **Duyệt điểm.** Từ lúc này app không nhận thêm đáp án đến muộn.
 5. **Công bố.** Lúc này học sinh mới xem được điểm và đáp án đúng. Công bố rồi không thu lại được.
 
-Tải bảng điểm Excel ngay trên trang này. Bấm **Xem bài** cạnh tên một em để xem lịch sử bài của em khi cần đối chiếu.
+Bấm **Tải Excel** ngay trên trang này để lấy bảng điểm. Buổi đã xong nằm trong mục **Lịch sử & Kết quả**. Bấm **Xem bài** cạnh tên một em để xem lịch sử bài của em khi cần đối chiếu.
 
 ---
 
@@ -96,7 +96,7 @@ Tải bảng điểm Excel ngay trên trang này. Bấm **Xem bài** cạnh tên
 - **Mạng Wi-Fi:** laptop nối nhiều mạng thì chọn mạng học sinh đang dùng; mã QR đổi theo. Phần này cũng có các bước kiểm tra khi điện thoại không mở được trang thi.
 - **Ngưỡng mất kết nối:** bao lâu không có tín hiệu thì báo. **Tự tạm khóa bài khi mất mạng lâu** mặc định tắt.
 - **Nhật ký** ghi mọi việc đã làm và tự kiểm tra xem có bị sửa bên ngoài app không.
-- Buổi thi đã có học sinh chỉ **ẩn** được. Xem lại ở mục Buổi thi: đánh dấu **Hiện buổi thi đã ẩn**, rồi bấm **Khôi phục**.
+- Buổi thi đã có học sinh chỉ **ẩn** được. Xem lại ở mục Lịch sử & Kết quả: đánh dấu **Hiện buổi thi đã ẩn**, rồi bấm **Khôi phục**.
 - Chuyển sang laptop mới: đóng app, chép cả app và thư mục `ExamGuardData` sang máy mới.
 
 ---

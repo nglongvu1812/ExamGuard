@@ -3,11 +3,12 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./App";
 import { StudentApp } from "./student/StudentApp";
-import { exam } from "./test/teacherFixtures";
+import { exam, resultsOverview, snapshot } from "./test/teacherFixtures";
 import {
   examApi,
   monitoringApi,
   paperApi,
+  resultsApi,
   roomApi,
   rosterApi,
   studentExamApi,
@@ -47,7 +48,7 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     });
   });
 
-  it("shows exactly four sections", async () => {
+  it("shows exactly five sections", async () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
         <AppRoutes />
@@ -56,18 +57,20 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
 
     const nav = within(await screen.findByRole("navigation", { name: "Mục chính" }));
     expect(nav.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Buổi thi", "/"],
-      ["Lớp", "/classes"],
-      ["Đề", "/sets"],
+      ["Tổng quan", "/"],
+      ["Lớp học", "/classes"],
+      ["Ngân hàng đề", "/sets"],
+      ["Lịch sử & Kết quả", "/results"],
       ["Cài đặt", "/settings"],
     ]);
-    expect(nav.getByRole("link", { name: "Buổi thi" })).toHaveAttribute("aria-current", "page");
+    expect(nav.getByRole("link", { name: "Tổng quan" })).toHaveAttribute("aria-current", "page");
   });
 
   it.each([
-    ["/exams/new", "Buổi thi"],
-    ["/exams/ex-1", "Buổi thi"],
-    ["/sets/set-1", "Đề"],
+    ["/exams/new", "Tổng quan"],
+    ["/exams/ex-1", "Tổng quan"],
+    ["/sets/set-1", "Ngân hàng đề"],
+    ["/results", "Lịch sử & Kết quả"],
   ])("keeps the right section lit on %s", async (address, section) => {
     render(
       <MemoryRouter initialEntries={[address]}>
@@ -96,13 +99,15 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(new RegExp(`^${to}$`)));
   });
 
-  it("says nothing at the top while all is well, and says so when the server is gone", async () => {
+  it("says the server is ready while all is well, and says so when it is gone", async () => {
     render(
       <MemoryRouter initialEntries={["/"]}>
         <AppRoutes />
       </MemoryRouter>
     );
     await screen.findByRole("navigation", { name: "Mục chính" });
+    expect(await screen.findByText("Máy chủ sẵn sàng")).toBeInTheDocument();
+    expect(screen.getByText("Đang dùng Wi-Fi")).toBeInTheDocument();
     expect(screen.queryByText(/mất kết nối/i)).toBeNull();
     cleanup();
 
@@ -114,6 +119,24 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
     );
     expect(await screen.findByText(/Mất kết nối với máy chủ/)).toBeInTheDocument();
     expect(screen.queryByText(/Failed to fetch/)).toBeNull();
+    expect(screen.queryByText("Máy chủ sẵn sàng")).toBeNull();
+  });
+
+  it("a finished exam sits under results, not under the overview", async () => {
+    vi.spyOn(rosterApi, "listClasses").mockResolvedValue([]);
+    vi.spyOn(examApi, "getExam").mockResolvedValue(exam({ status: "CLOSED" }));
+    vi.spyOn(monitoringApi, "getSnapshot").mockResolvedValue(snapshot({ status: "CLOSED" }));
+    vi.spyOn(resultsApi, "getExamResults").mockResolvedValue(resultsOverview(false));
+    render(
+      <MemoryRouter initialEntries={["/exams/ex"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+    const nav = within(await screen.findByRole("navigation", { name: "Mục chính" }));
+    await waitFor(() =>
+      expect(nav.getByRole("link", { name: "Lịch sử & Kết quả" })).toHaveAttribute("aria-current", "page")
+    );
+    expect(nav.getByRole("link", { name: "Tổng quan" })).not.toHaveAttribute("aria-current");
   });
 
   it("renders teacher roster management on /classes", async () => {
@@ -130,9 +153,9 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText("Quản lý lớp học & danh sách học sinh")).toBeInTheDocument();
+    expect(await screen.findByText("Lớp học và danh sách học sinh")).toBeInTheDocument();
     expect(await screen.findByText("Nguyễn Văn An")).toBeInTheDocument();
-    expect(screen.getByText("Nhập Excel / CSV")).toBeInTheDocument();
+    expect(screen.getByText("Nhập Excel, CSV")).toBeInTheDocument();
   });
 
   it("renders student active exam screen, saves answer with ACK badge, and opens submit confirm", async () => {
@@ -358,7 +381,7 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
 
   it.each([
     ["/results?examId=ex", "/exams/ex"],
-    ["/results", "/"],
+    ["/results", "/results"],
     ["/paper", "/"],
   ])("the old address %s still leads somewhere useful", async (from, to) => {
     const Where = () => <output data-testid="where">{useLocation().pathname}</output>;

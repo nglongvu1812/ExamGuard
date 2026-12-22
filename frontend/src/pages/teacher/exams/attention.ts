@@ -12,7 +12,7 @@ export function duration(seconds: number): string {
   return seconds < 60 ? `${seconds} giây` : `${Math.round(seconds / 60)} phút`;
 }
 
-const isOffline = (s: MonitoringRosterEntryDTO) =>
+export const isOffline = (s: MonitoringRosterEntryDTO) =>
   s.presence_state === "DISCONNECTED" && (s.attempt_state === "ACTIVE" || s.attempt_state === "LOCKED_PENDING_REVIEW");
 const isLocked = (s: MonitoringRosterEntryDTO) => s.attempt_state === "LOCKED_PENDING_REVIEW";
 

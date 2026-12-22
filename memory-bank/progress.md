@@ -1,5 +1,12 @@
 # Progress Log — không được tự bịa trạng thái
 
+2026-12-22 — V4-411 "Giao diện theo kiểu bản cũ, bớt thừa": REVIEW
+- Người dùng chê giao diện đợt 4 quá đơn giản và duyệt mẫu mới. Đã đưa mẫu vào mọi trang giáo viên; máy chủ, API, cơ sở dữ liệu không đổi (ADR-020).
+- Kiểm tra tự động (mọi mục của `tools/verify.sh`, chạy song song): 209 pytest, 242 vitest, ruff, mypy, eslint, tsc, build, cargo clippy, cargo test 7/7 đều đạt. Sau lượt đó chỉ đổi ngưỡng bề rộng của ba màn hình (px sang rem), đã chạy lại vitest, eslint, tsc và dựng lại app.
+- Soát mắt với lớp giả 45 em, 43 máy giả lập, ở 1280×820 và 900×600: đủ các trang, không cuộn ngang. Đo tương phản năm trang trong menu: chữ đạt từ 4,5:1.
+- Thử trong app Mac thật (bản chép riêng, dữ liệu giả): mở lại buổi dở, Tổng quan, Sao chép địa chỉ, Lịch sử & Kết quả, Lớp học, màn kết quả.
+- Chưa thử: chọn giữa nhiều mạng (máy này chỉ có một), Excel và phiếu giấy sau khi đổi giao diện trong app thật, iPhone thật, Windows.
+
 2026-12-22 — v0.2 đợt 4 "Giao diện giáo viên" (V4-401..V4-410): REVIEW
 - Đi thử trong app Mac thật (Mac Intel, macOS 15.8.3), thư mục riêng, lớp giả 45 em tên dài, 43 máy học sinh giả lập bằng HTTP. Hai buổi thi trọn vẹn, cửa sổ 1280×820 và 900×600:
   - Mở app lần đầu, nhập đề `.docx` và Excel, chọn đáp án, duyệt câu, nhập danh sách lớp CSV, tạo buổi thi: đạt.

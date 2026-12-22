@@ -123,7 +123,7 @@ function LateAnswerGroup({
             type="button"
             disabled={cannotDecide}
             onClick={() => onDecide(group.attempt_id, true, clean)}
-            className="rounded-lg bg-[#0F766E] px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="btn btn-teal"
           >
             Nhận đáp án
           </button>
@@ -131,7 +131,7 @@ function LateAnswerGroup({
             type="button"
             disabled={cannotDecide}
             onClick={() => onDecide(group.attempt_id, false, clean)}
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 disabled:opacity-50"
+            className="btn btn-plain"
           >
             Không nhận
           </button>

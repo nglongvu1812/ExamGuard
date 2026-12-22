@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, ListOrdered } from "lucide-react";
 import { ApiError, questionSetApi, type QuestionSetDetailDTO } from "../../../api/client";
 import { useConfirm } from "../../../components/ConfirmDialog";
 import { RichContentBlocks } from "../../../components/RichContentBlocks";
@@ -8,7 +8,7 @@ import { errorText } from "../../../lib/errorText";
 import { AddFromSet } from "./AddFromSet";
 import { ImportReview } from "./ImportReview";
 
-const BUTTON = "rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50";
+const BUTTON = "btn btn-plain";
 const MOVE = "rounded-lg border border-slate-300 bg-white p-2 hover:bg-slate-50 aria-disabled:opacity-40";
 
 export function SetPage() {
@@ -63,7 +63,7 @@ function OneSet({ setId }: { setId: string }) {
       <div className="space-y-3">
         <p className="font-semibold">Không tìm thấy đề này.</p>
         <Link to="/sets" className="font-semibold text-[#1E3A5F] underline">
-          Về danh sách đề
+          Về Ngân hàng đề
         </Link>
       </div>
     );
@@ -100,10 +100,10 @@ function OneSet({ setId }: { setId: string }) {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
         <Link to="/sets" className="text-sm font-semibold text-[#1E3A5F] underline">
-          Về danh sách đề
+          Về Ngân hàng đề
         </Link>
         <div className="mt-1 flex flex-wrap items-start justify-between gap-4">
           {name === null ? (
@@ -145,9 +145,12 @@ function OneSet({ setId }: { setId: string }) {
 
       {set.import_job_id ? <ImportReview jobId={set.import_job_id} onApproved={load} /> : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5">
+      <section className="card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-semibold">Câu trong đề</h2>
+          <h2 className="section-title">
+            <ListOrdered aria-hidden="true" />
+            Câu trong đề
+          </h2>
           {adding ? null : (
             <button type="button" onClick={() => setAdding(true)} className={BUTTON}>
               Thêm câu từ đề khác

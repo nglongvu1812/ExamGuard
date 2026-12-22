@@ -9,7 +9,7 @@ interface ExamHousekeepingProps {
   run: Room["run"];
 }
 
-const BUTTON = "rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50";
+const BUTTON = "btn btn-plain";
 
 /** Take a finished exam off the list: delete it if nobody ever came in, otherwise only hide it. */
 export function ExamHousekeeping({ exam, snapshot, run }: ExamHousekeepingProps) {
@@ -53,7 +53,7 @@ export function ExamHousekeeping({ exam, snapshot, run }: ExamHousekeepingProps)
           confirmLabel: "Xóa buổi thi",
           danger: true,
         }).then(async (ok) => {
-          if (ok && (await run(() => examApi.deleteExam(exam.exam_id)))) navigate("/", { replace: true });
+          if (ok && (await run(() => examApi.deleteExam(exam.exam_id)))) navigate("/results", { replace: true });
         })
       }
       className={BUTTON}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Archive, FileSpreadsheet, Pencil, Plus, Search, Upload, UserPlus } from "lucide-react";
+import { AlertTriangle, FileUp, Plus, Search, Upload, UserPlus } from "lucide-react";
 import {
   rosterApi,
   type ClassroomDTO,
@@ -19,10 +19,12 @@ export function ClassesPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   // Create class
+  const [addingClass, setAddingClass] = useState(false);
   const [newClassName, setNewClassName] = useState("");
   const [newYear, setNewYear] = useState("2026-2027");
 
   // Add student
+  const [addingStudent, setAddingStudent] = useState(false);
   const [newCode, setNewCode] = useState("");
   const [newName, setNewName] = useState("");
 
@@ -39,6 +41,7 @@ export function ClassesPage() {
     try {
       const list = await rosterApi.listClasses();
       setClasses(list);
+      if (list.length === 0) setAddingClass(true);
       if (list.length > 0 && !selectedClassId) {
         setSelectedClassId(list[0]?.id ?? "");
       }
@@ -76,6 +79,7 @@ export function ClassesPage() {
     try {
       const created = await rosterApi.createClass(newClassName.trim(), newYear.trim());
       setNewClassName("");
+      setAddingClass(false);
       setNotice(`Đã tạo lớp ${created.name}.`);
       await loadClasses();
       setSelectedClassId(created.id);
@@ -169,11 +173,9 @@ export function ClassesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Quản lý lớp học & danh sách học sinh
-        </h1>
+        <h1 className="text-2xl font-bold tracking-tight">Lớp học và danh sách học sinh</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Nhập danh sách từ Excel/CSV một lần và dùng cho cả năm học. Mã học sinh là định danh cố định.
+          Nhập một lần từ Excel hoặc CSV, dùng cho cả năm học. Mã học sinh không đổi được.
         </p>
       </div>
 
@@ -188,90 +190,105 @@ export function ClassesPage() {
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-4">
-        {/* Class list sidebar */}
-        <section className="rounded-xl border border-slate-200 bg-white p-4 lg:col-span-1">
-          <h2 className="text-sm font-semibold text-slate-900">Danh sách lớp</h2>
-          <form onSubmit={handleCreateClass} className="mt-3 space-y-2">
-            <input
-              type="text"
-              placeholder="Tên lớp (vd: 12A1)"
-              value={newClassName}
-              onChange={(e) => setNewClassName(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-            />
-            <input
-              type="text"
-              placeholder="Năm học"
-              value={newYear}
-              onChange={(e) => setNewYear(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-            />
-            <button
-              type="submit"
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#1E3A5F] px-3 py-2 text-xs font-semibold text-white hover:bg-[#162C49]"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Thêm lớp mới</span>
-            </button>
-          </form>
-
-          <ul className="mt-4 space-y-1.5">
+      <div className="grid items-start gap-6 lg:grid-cols-[250px_minmax(0,1fr)]">
+        <section className="card p-4">
+          <h2 className="font-semibold">Danh sách lớp</h2>
+          <ul className="mt-3 space-y-1.5">
             {classes.map((cls) => (
               <li key={cls.id}>
                 <button
                   type="button"
+                  aria-pressed={selectedClassId === cls.id}
                   onClick={() => setSelectedClassId(cls.id)}
-                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm ${
-                    selectedClassId === cls.id
-                      ? "bg-[#1E3A5F] font-semibold text-white"
-                      : "bg-slate-50 text-slate-700 hover:bg-slate-100"
+                  className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm transition-colors ${
+                    selectedClassId === cls.id ? "bg-navy font-semibold text-white" : "text-slate-700 hover:bg-slate-100"
                   }`}
                 >
-                  <span>{cls.name}</span>
-                  <span className="font-mono-data text-xs opacity-80">{cls.student_count} HS</span>
+                  <span className="min-w-0 break-words">{cls.name}</span>
+                  <span className="font-mono-data shrink-0 text-xs">{`${cls.student_count} em`}</span>
                 </button>
               </li>
             ))}
-            {classes.length === 0 ? (
-              <li className="text-xs text-slate-500">Chưa có lớp học nào.</li>
-            ) : null}
+            {classes.length === 0 ? <li className="text-sm text-slate-600">Chưa có lớp nào.</li> : null}
           </ul>
+          {addingClass ? (
+            <form
+              aria-label="Thêm lớp"
+              onSubmit={(e) => void handleCreateClass(e)}
+              className="mt-3 space-y-3 border-t border-slate-200 pt-3 text-sm font-medium"
+            >
+              <label className="block">
+                Tên lớp
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Ví dụ: 12A1"
+                  value={newClassName}
+                  onChange={(e) => setNewClassName(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+                />
+              </label>
+              <label className="block">
+                Năm học
+                <input
+                  type="text"
+                  value={newYear}
+                  onChange={(e) => setNewYear(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+                />
+              </label>
+              <div className="flex gap-2">
+                <button type="submit" className="btn btn-navy flex-1">
+                  Tạo lớp
+                </button>
+                {classes.length > 0 ? (
+                  <button type="button" onClick={() => setAddingClass(false)} className="btn btn-plain">
+                    Thôi
+                  </button>
+                ) : null}
+              </div>
+            </form>
+          ) : (
+            <button type="button" onClick={() => setAddingClass(true)} className="btn btn-plain mt-3 w-full">
+              <Plus aria-hidden="true" />
+              Thêm lớp
+            </button>
+          )}
         </section>
 
-        {/* Student table + Import */}
-        <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-3">
+        <section aria-label="Học sinh trong lớp" className="card overflow-hidden">
           {!selectedClassId ? (
-            <p className="text-sm text-slate-500">Hãy tạo hoặc chọn một lớp học ở cột bên trái.</p>
+            <p className="p-5 text-sm text-slate-600">Hãy tạo hoặc chọn một lớp ở cột bên trái.</p>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="relative flex-1 min-w-[200px]">
-                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+              <div className="flex flex-wrap items-center gap-3 p-5">
+                <div className="relative min-w-52 flex-1">
+                  <Search className="absolute top-2.5 left-3 h-4 w-4 text-slate-500" aria-hidden="true" />
                   <input
                     type="search"
-                    placeholder="Tìm theo mã học sinh hoặc họ tên..."
+                    aria-label="Tìm học sinh"
+                    placeholder="Tìm theo mã học sinh hoặc họ tên"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm"
+                    className="w-full rounded-lg border border-slate-300 py-2 pr-3 pl-9 text-sm"
                   />
                 </div>
-
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#0F766E] bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-[#0F766E] hover:bg-emerald-100">
-                  <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-                  <span>{importing ? "Đang đọc tệp…" : "Nhập Excel / CSV"}</span>
-                  <input
-                    type="file"
-                    accept=".csv,.xlsx"
-                    onChange={handleFileSelect}
-                    className="sr-only"
-                  />
+                {addingStudent ? null : (
+                  <button type="button" onClick={() => setAddingStudent(true)} className="btn btn-plain">
+                    <UserPlus aria-hidden="true" />
+                    Thêm học sinh
+                  </button>
+                )}
+                <label className="btn btn-teal">
+                  <FileUp aria-hidden="true" />
+                  <span>{importing ? "Đang đọc tệp…" : "Nhập Excel, CSV"}</span>
+                  <input type="file" accept=".csv,.xlsx" onChange={(e) => void handleFileSelect(e)} className="sr-only" />
                 </label>
               </div>
 
-              {/* Dry-run import preview */}
+              {/* What the file holds, before anything is written */}
               {previewData ? (
-                <div className="rounded-lg border border-sky-200 bg-sky-50 p-4 space-y-3">
+                <div className="mx-5 mb-5 space-y-3 rounded-lg border border-sky-200 bg-sky-50 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-semibold text-slate-900">
                       Xem trước danh sách trong tệp
@@ -279,7 +296,11 @@ export function ClassesPage() {
                     <div className="flex flex-wrap gap-2">
                       <StatusBadge tone="success" label={`Mới: ${previewData.new_count}`} />
                       <StatusBadge tone="warning" label={`Trùng: ${previewData.conflict_count}`} />
-                      <StatusBadge tone="danger" label={`Lỗi: ${previewData.invalid_count}`} />
+                      <StatusBadge
+                        tone="danger"
+                        label={`Lỗi: ${previewData.invalid_count}`}
+                        icon={<AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                      />
                     </div>
                   </div>
 
@@ -300,7 +321,7 @@ export function ClassesPage() {
                           checked={duplicatePolicy === "update_name"}
                           onChange={() => setDuplicatePolicy("update_name")}
                         />
-                        Cập nhật họ tên (giữ nguyên ID)
+                        Cập nhật họ tên (giữ nguyên mã)
                       </label>
                     </div>
                   ) : null}
@@ -332,120 +353,121 @@ export function ClassesPage() {
                     <button
                       type="button"
                       onClick={() => setPreviewData(null)}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
+                      className="btn btn-plain btn-sm"
                     >
                       Hủy bỏ
                     </button>
                     <button
                       type="button"
                       onClick={handleCommitImport}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-semibold text-white"
+                      className="btn btn-navy btn-sm"
                     >
-                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Xác nhận nhập vào lớp</span>
+                      <Upload aria-hidden="true" />
+                      Xác nhận nhập vào lớp
                     </button>
                   </div>
                 </div>
               ) : null}
 
-              {/* Add single student */}
-              <form onSubmit={handleAddStudent} className="flex flex-wrap gap-2 rounded-lg bg-slate-50 p-3">
-                <input
-                  type="text"
-                  placeholder="Mã HS (vd: HS001)"
-                  value={newCode}
-                  onChange={(e) => setNewCode(e.target.value)}
-                  className="font-mono-data w-36 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                />
-                <input
-                  type="text"
-                  placeholder="Họ và tên học sinh"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  className="min-w-[200px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                />
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0D655E]"
+              {addingStudent ? (
+                <form
+                  aria-label="Thêm học sinh"
+                  onSubmit={(e) => void handleAddStudent(e)}
+                  className="mx-5 mb-5 flex flex-wrap items-end gap-3 rounded-lg bg-slate-50 p-4 text-sm font-medium ring-1 ring-slate-200"
                 >
-                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Thêm học sinh</span>
-                </button>
-              </form>
+                  <label>
+                    Mã học sinh
+                    <input
+                      type="text"
+                      autoFocus
+                      placeholder="Ví dụ: HS001"
+                      value={newCode}
+                      onChange={(e) => setNewCode(e.target.value)}
+                      className="font-mono-data mt-1 block w-40 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+                    />
+                  </label>
+                  <label className="min-w-52 flex-1">
+                    Họ và tên
+                    <input
+                      type="text"
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"
+                    />
+                  </label>
+                  <button type="submit" className="btn btn-navy">
+                    Thêm vào lớp
+                  </button>
+                  <button type="button" onClick={() => setAddingStudent(false)} className="btn btn-plain">
+                    Xong
+                  </button>
+                </form>
+              ) : null}
 
-              {/* Roster table */}
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="data-table">
                   <thead>
-                    <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                      <th className="py-2 pr-4">Mã học sinh</th>
-                      <th className="py-2 pr-4">Họ và tên</th>
-                      <th className="py-2 text-right">Thao tác</th>
+                    <tr>
+                      <th>Mã HS</th>
+                      <th>Họ tên</th>
+                      <th>
+                        <span className="sr-only">Thao tác</span>
+                      </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody>
                     {filteredStudents.map((st) => (
                       <tr key={st.id}>
-                        <td className="font-mono-data py-2.5 pr-4 font-medium text-slate-900">
-                          {st.roster_code}
-                        </td>
-                        <td className="py-2.5 pr-4">
+                        <td className="font-mono-data text-xs font-semibold whitespace-nowrap">{st.roster_code}</td>
+                        <td>
                           {editingId === st.id ? (
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <input
                                 type="text"
+                                aria-label={`Họ tên của ${st.roster_code}`}
+                                autoFocus
                                 value={editingName}
                                 onChange={(e) => setEditingName(e.target.value)}
-                                className="rounded border border-slate-300 px-2 py-1 text-sm"
+                                className="min-w-52 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
                               />
-                              <button
-                                type="button"
-                                onClick={() => void handleSaveEdit(st.id)}
-                                className="rounded bg-[#1E3A5F] px-2.5 py-1 text-xs font-medium text-white"
-                              >
+                              <button type="button" onClick={() => void handleSaveEdit(st.id)} className="btn btn-navy btn-sm">
                                 Lưu
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingId(null)}
-                                className="text-xs text-slate-500"
-                              >
+                              <button type="button" onClick={() => setEditingId(null)} className="btn btn-plain btn-sm">
                                 Hủy
                               </button>
                             </div>
                           ) : (
-                            <span className="text-slate-900">{st.full_name}</span>
+                            <span className="font-medium break-words">{st.full_name}</span>
                           )}
                         </td>
-                        <td className="py-2.5 text-right">
-                          <div className="inline-flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingId(st.id);
-                                setEditingName(st.full_name);
-                              }}
-                              className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
-                            >
-                              <Pencil className="h-3 w-3" aria-hidden="true" />
-                              <span>Sửa tên</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleArchiveStudent(st)}
-                              className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50"
-                            >
-                              <Archive className="h-3 w-3" aria-hidden="true" />
-                              <span>Lưu trữ</span>
-                            </button>
-                          </div>
+                        <td className="text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            aria-label={`Sửa tên ${st.full_name}`}
+                            onClick={() => {
+                              setEditingId(st.id);
+                              setEditingName(st.full_name);
+                            }}
+                            className="row-action"
+                          >
+                            Sửa tên
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Lưu trữ ${st.full_name}`}
+                            onClick={() => void handleArchiveStudent(st)}
+                            className="ml-5 cursor-pointer font-semibold text-red-700 hover:underline"
+                          >
+                            Lưu trữ
+                          </button>
                         </td>
                       </tr>
                     ))}
                     {filteredStudents.length === 0 ? (
                       <tr>
-                        <td colSpan={3} className="py-6 text-center text-sm text-slate-500">
-                          Chưa có học sinh phù hợp trong lớp này.
+                        <td colSpan={3} className="py-6 text-center text-slate-600">
+                          {students.length === 0 ? "Lớp này chưa có học sinh nào." : "Không có học sinh nào khớp."}
                         </td>
                       </tr>
                     ) : null}

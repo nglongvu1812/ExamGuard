@@ -118,9 +118,9 @@ export function NewExamPage() {
   };
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="max-w-3xl space-y-5">
+    <form onSubmit={(e) => void submit(e)} className="max-w-4xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Tạo buổi thi</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Tạo bài kiểm tra</h1>
         <p className="mt-1 text-sm text-slate-600">
           Mở phòng xong, học sinh mới vào được. Giờ làm bài chỉ tính khi thầy/cô bấm bắt đầu.
         </p>
@@ -132,7 +132,7 @@ export function NewExamPage() {
         </p>
       ) : null}
 
-      <div className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
+      <div className="card grid gap-4 p-5 sm:grid-cols-2">
         <div>
           <label htmlFor="exam-class" className="text-sm font-medium">
             Lớp
@@ -148,7 +148,7 @@ export function NewExamPage() {
             <p className="mt-1.5 text-sm text-amber-800">
               Chưa có lớp. Hãy nhập danh sách ở{" "}
               <Link to="/classes" className="font-semibold underline">
-                mục Lớp
+                mục Lớp học
               </Link>
               .
             </p>
@@ -170,7 +170,7 @@ export function NewExamPage() {
             <p className="mt-1.5 text-sm text-amber-800">
               Chưa có đề. Hãy nhập đề ở{" "}
               <Link to="/sets" className="font-semibold underline">
-                mục Đề
+                mục Ngân hàng đề
               </Link>
               .
             </p>
@@ -212,11 +212,11 @@ export function NewExamPage() {
       </div>
 
       {detail ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="card p-5">
           <p className="font-semibold">{`Dùng ${chosen.length} trên ${detail.questions.length} câu`}</p>
           {detail.questions.length === 0 ? (
             <p className="mt-1 text-sm text-amber-800">
-              Đề này chưa có câu nào dùng được. Hãy duyệt câu ở mục Đề.
+              Đề này chưa có câu nào dùng được. Hãy duyệt câu ở mục Ngân hàng đề.
             </p>
           ) : (
             <>
@@ -274,7 +274,7 @@ export function NewExamPage() {
       <button
         type="submit"
         disabled={!ready || opening}
-        className="rounded-lg bg-[#0F766E] px-5 py-3 font-semibold text-white hover:bg-[#0c5f59] disabled:cursor-not-allowed disabled:opacity-50"
+        className="btn btn-teal"
       >
         {opening ? "Đang mở phòng…" : "Mở phòng chờ"}
       </button>

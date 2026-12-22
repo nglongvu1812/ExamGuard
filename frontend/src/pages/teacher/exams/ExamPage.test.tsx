@@ -48,7 +48,7 @@ describe("phòng chờ", () => {
         ],
       })
     );
-    expect(screen.getByTestId("joined")).toHaveTextContent("1 trên 4 em đã vào, 1 em đang chờ");
+    expect(screen.getByTestId("joined")).toHaveTextContent("1 trên 4 em, 1 em đang chờ");
     const missing = screen.getByRole("region", { name: "Chưa vào" });
     expect(within(missing).getByText("Em Vắng 1")).toBeInTheDocument();
     expect(within(missing).getByRole("heading")).toHaveTextContent("Chưa vào: 2 em");
@@ -61,7 +61,7 @@ describe("phòng chờ", () => {
     await tick();
     const dialog = screen.getByRole("alertdialog");
     expect(within(dialog).getByText(/Còn 4 em chưa vào\. Bắt đầu luôn\?/)).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Hủy" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Quay lại" }));
     await tick();
     expect(start).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Bắt đầu làm bài" }));
@@ -131,11 +131,11 @@ describe("phòng chờ", () => {
     await openExam("WAITING", snapshot());
     expect(button("Xóa buổi thi")).toBeNull();
     expect(button("Ẩn buổi thi")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Hủy buổi thi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hủy phòng chờ" }));
     await tick();
     const dialog = screen.getByRole("alertdialog");
     expect(within(dialog).getByText(/không mở lại được/)).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Hủy buổi thi" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hủy phòng chờ" }));
     await tick();
     expect(cancel).toHaveBeenCalledWith("ex", expect.any(String));
   });
@@ -161,7 +161,7 @@ describe("khung buổi thi", () => {
     await tick(3000);
     expect(screen.getByText(/Chưa kết nối được với máy chủ/)).toBeInTheDocument();
     expect(screen.queryByText(/Failed to fetch/)).toBeNull();
-    expect(screen.getByTestId("joined")).toHaveTextContent("1 trên 2 em đã vào");
+    expect(screen.getByTestId("joined")).toHaveTextContent("1 trên 2 em");
     expect(screen.getByTestId("where")).toHaveTextContent("/exams/ex");
     await tick(3000);
     expect(screen.queryByText(/Chưa kết nối được với máy chủ/)).toBeNull();
@@ -173,7 +173,7 @@ describe("khung buổi thi", () => {
       snapshot({ status: "WAITING", server_time_utc: "2026-12-20T00:00:05Z", roster: [absent(1)] })
     );
     await tick(3000);
-    expect(screen.getByTestId("joined")).toHaveTextContent("1 trên 1 em đã vào");
+    expect(screen.getByTestId("joined")).toHaveTextContent("1 trên 1 em");
   });
 
   it("hỏi máy chủ theo nhịp 3 giây, không hỏi liên tục", async () => {
@@ -184,15 +184,15 @@ describe("khung buổi thi", () => {
     expect(vi.mocked(monitoringApi.getSnapshot).mock.calls.length).toBeLessThanOrEqual(3);
   });
 
-  it("không có buổi thi này thì nói rõ và chỉ về danh sách", async () => {
+  it("không có buổi thi này thì nói rõ và chỉ về Tổng quan", async () => {
     await openExam("WAITING", snapshot());
     vi.mocked(examApi.getExam).mockRejectedValue(new ApiError("Không tìm thấy kỳ thi.", 404, null));
     await tick(3000);
     expect(screen.getByText("Không tìm thấy buổi thi này.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Về danh sách buổi thi" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Về Tổng quan" })).toHaveAttribute("href", "/");
   });
 
-  it("buổi đã hủy chưa có học sinh thì xóa được, rồi về danh sách", async () => {
+  it("buổi đã hủy chưa có học sinh thì xóa được, rồi về lịch sử", async () => {
     const remove = vi.spyOn(examApi, "deleteExam").mockResolvedValue({ deleted: true, exam_id: "ex", room_code: "PHONG1" });
     await openExam("CANCELLED", snapshot({ roster: [absent(1)] }));
     expect(button("Ẩn buổi thi")).toBeNull();
@@ -201,7 +201,7 @@ describe("khung buổi thi", () => {
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Xóa buổi thi" }));
     await tick();
     expect(remove).toHaveBeenCalledWith("ex");
-    expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/results$/);
   });
 
   it.each(["CANCELLED", "CLOSED"])("buổi %s mà có học sinh thì chỉ ẩn được, không xóa được", async (status) => {

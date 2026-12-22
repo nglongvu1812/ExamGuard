@@ -99,11 +99,11 @@ export function AddFromSet({ setId, have, onAdd, onCancel }: AddFromSetProps) {
           type="button"
           disabled={picked.length === 0}
           onClick={() => onAdd(available.map((q) => q.version_id).filter((id) => picked.includes(id)))}
-          className="rounded-lg bg-[#0F766E] px-4 py-2 font-semibold text-white disabled:opacity-50"
+          className="btn btn-teal"
         >
           {`Thêm ${picked.length} câu`}
         </button>
-        <button type="button" onClick={onCancel} className="rounded-lg border border-slate-300 px-4 py-2 font-semibold">
+        <button type="button" onClick={onCancel} className="btn btn-plain">
           Thôi
         </button>
       </div>

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { examApi, rosterApi } from "../../../api/client";
-import { examStatusLabel } from "../../../lib/examStatus";
+import { ExamStatusBadge } from "../../../components/ExamStatusBadge";
+import { isUnfinished } from "../../../lib/examStatus";
 import { ExamHousekeeping } from "./ExamHousekeeping";
 import { ResultsView } from "./ResultsView";
 import { RunningView } from "./RunningView";
@@ -10,13 +11,19 @@ import { WaitingRoomView } from "./WaitingRoomView";
 
 const BAR = "rounded-lg border p-3 text-sm";
 
-/** One exam from waiting room to results; the screen follows the room's own state. */
-export function ExamPage({ networkIp }: { networkIp?: string }) {
-  const { examId = "" } = useParams();
-  return <Exam key={examId} examId={examId} networkIp={networkIp} />;
+interface ExamPageProps {
+  networkIp?: string;
+  /** Told once the exam is over, so the menu can move to the results section. */
+  onFinished?: (examId: string) => void;
 }
 
-function Exam({ examId, networkIp }: { examId: string; networkIp?: string }) {
+/** One exam from waiting room to results; the screen follows the room's own state. */
+export function ExamPage(props: ExamPageProps) {
+  const { examId = "" } = useParams();
+  return <Exam key={examId} examId={examId} {...props} />;
+}
+
+function Exam({ examId, networkIp, onFinished }: ExamPageProps & { examId: string }) {
   const room = useRoom(examId);
   const { exam, snapshot, run } = room;
   const [classNames, setClassNames] = useState<Map<string, string> | null>(null);
@@ -34,12 +41,17 @@ function Exam({ examId, networkIp }: { examId: string; networkIp?: string }) {
     };
   }, []);
 
+  const finished = exam !== null && !isUnfinished(exam.status);
+  useEffect(() => {
+    if (finished) onFinished?.(examId);
+  }, [finished, examId, onFinished]);
+
   if (room.missing) {
     return (
       <div className="space-y-3">
         <p className="font-semibold">Không tìm thấy buổi thi này.</p>
         <Link to="/" className="font-semibold text-[#1E3A5F] underline">
-          Về danh sách buổi thi
+          Về Tổng quan
         </Link>
       </div>
     );
@@ -47,10 +59,10 @@ function Exam({ examId, networkIp }: { examId: string; networkIp?: string }) {
 
   const className = exam ? classNames?.get(exam.classroom_id) : undefined;
   const heading = className ? `${exam?.title}, lớp ${className}` : exam?.title ?? "";
-  const closed = exam && !["DRAFT", "READY", "WAITING", "RUNNING", "CANCELLED"].includes(exam.status);
+  const closed = finished && exam?.status !== "CANCELLED";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {room.stale ? (
         <p role="alert" className={`${BAR} border-amber-300 bg-amber-50 text-amber-950`}>
           Chưa kết nối được với máy chủ, đang tự thử lại. Số liệu dưới đây là lần cập nhật gần nhất.
@@ -90,7 +102,10 @@ function Exam({ examId, networkIp }: { examId: string; networkIp?: string }) {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight break-words">{heading}</h1>
-            <p className="mt-1 text-slate-600">{`${examStatusLabel(exam.status)}. ${exam.question_count} câu.`}</p>
+            <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+              <ExamStatusBadge status={exam.status} />
+              {`${exam.question_count} câu`}
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <ExamHousekeeping exam={exam} snapshot={snapshot} run={run} />
@@ -98,7 +113,7 @@ function Exam({ examId, networkIp }: { examId: string; networkIp?: string }) {
               <button
                 type="button"
                 onClick={() => void run(() => examApi.openWaiting(examId))}
-                className="rounded-lg bg-[#0F766E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0c5f59]"
+                className="btn btn-teal"
               >
                 Mở phòng chờ
               </button>
@@ -107,7 +122,7 @@ function Exam({ examId, networkIp }: { examId: string; networkIp?: string }) {
         </div>
       )}
 
-      {exam && exam.status !== "CANCELLED" ? (
+      {exam && isUnfinished(exam.status) ? (
         <Link
           to={`/exams/${encodeURIComponent(examId)}/paper`}
           className="inline-block text-sm font-semibold text-[#1E3A5F] underline"

@@ -10,21 +10,21 @@
 
 ## 2. Teacher navigation
 
-Bốn mục: **Buổi thi**, **Lớp**, **Đề**, **Cài đặt** (ADR-019). Chữ hiển thị không có tên trạng thái tiếng Anh hay từ kỹ thuật; `frontend/src/lib/wording.test.ts` giữ quy tắc này.
+Năm mục: **Tổng quan**, **Lớp học**, **Ngân hàng đề**, **Lịch sử & Kết quả**, **Cài đặt** (ADR-020). Thanh trên cùng ghi tình trạng máy chủ và mạng đang dùng. Buổi thi đang mở thuộc Tổng quan, buổi đã xong thuộc Lịch sử & Kết quả. Chữ hiển thị không có tên trạng thái tiếng Anh hay từ kỹ thuật; `frontend/src/lib/wording.test.ts` giữ quy tắc này.
 
-### T1 — Buổi thi (`/exams`)
+### T1 — Tổng quan (`/`) và Lịch sử & Kết quả (`/results`)
 
-Buổi đang mở ở trên cùng với nút "Vào phòng"; buổi đã xong ở dưới, mới nhất trước, có bật "Hiện buổi thi đã ẩn". Mở app khi có buổi dở thì vào thẳng buổi đó một lần, sau đó giáo viên đi đâu tùy ý. Máy mới: các bước đầu (tạo lớp, nhập đề).
+Tổng quan: buổi đang mở ở trên cùng với tình trạng và nút "Vào lại phòng thi", quy trình 3 bước (lớp, đề, mở phòng) kèm số liệu thật, địa chỉ cho học sinh (chọn mạng, sao chép) và mã QR. Lịch sử & Kết quả: bảng buổi đã xong, mới nhất trước, có bật "Hiện buổi thi đã ẩn". Mở app khi có buổi dở thì vào thẳng buổi đó một lần, sau đó giáo viên đi đâu tùy ý. Máy mới: bước nào chưa làm được thì nói rõ cần gì trước.
 
-### T2 — Lớp (`/classes`)
+### T2 — Lớp học (`/classes`)
 
 Danh sách lớp (năm học, sĩ số). Bảng học sinh (mã, tên, tình trạng). Nhập Excel/CSV có xem trước, báo trùng. Lưu trữ không làm mất lịch sử.
 
-### T3 — Đề (`/sets`, `/sets/:setId`)
+### T3 — Ngân hàng đề (`/sets`, `/sets/:setId`)
 
 Nhập một tệp Word, PDF hoặc Excel tạo một đề. Trang đề có danh sách câu theo thứ tự (nút lên, xuống dùng được bằng bàn phím; bỏ câu; thêm câu từ đề khác; đổi tên; ẩn). Câu chưa duyệt nằm trong khung "Câu chờ xem": bản học sinh sẽ thấy, chữ trong tệp gốc, cảnh báo, chọn đáp án, sửa chữ, duyệt từng câu hoặc duyệt các câu đã rõ. Câu có cảnh báo không được duyệt hàng loạt.
 
-### T4 — Tạo buổi thi (`/exams/new`)
+### T4 — Tạo bài kiểm tra (`/exams/new`)
 
 Một trang: lớp, đề, số phút, tên bài. Tùy chọn (trộn câu, trộn đáp án, bỏ bớt câu) mở ra khi cần. Đề chưa có câu nào thì không mở được phòng và nói rõ lý do.
 
@@ -34,11 +34,11 @@ QR, địa chỉ ngắn, mã phòng, nút chiếu lên màn hình lớn. Số em
 
 ### T6 — Đang thi (cùng địa chỉ)
 
-Đồng hồ, bốn con số (đang làm, đã nộp, mất mạng, chưa vào), "Cần chú ý" ở trên cùng, rồi danh sách cả lớp. Cộng giờ cả lớp, tạm dừng, đóng phòng. Bấm Xem cạnh tên một em để xem chi tiết và xử lý riêng.
+Đồng hồ, bốn con số (đang làm, đã nộp, mất mạng, chưa vào), "Cần chú ý" ở trên cùng, rồi bảng cả lớp (bài làm, kết nối, số câu đã lưu). Cộng giờ cả lớp, tạm dừng, đóng phòng. Bấm Xem cạnh tên một em để xem chi tiết và xử lý riêng.
 
 ### T7 — Kết quả (cùng địa chỉ)
 
-Chấm, xét đáp án đến muộn, duyệt, công bố; mỗi lúc chỉ một nút chính cho bước tiếp theo. Bảng điểm, tìm theo tên không dấu, tải Excel, lịch sử bài của từng em, sửa đáp án đúng kèm lý do. Phiếu giấy ở `/exams/:examId/paper`.
+Chấm, xét đáp án đến muộn, duyệt, công bố; mỗi lúc chỉ một nút chính cho bước tiếp theo. Số liệu của lớp (đã chấm, trung bình, cao nhất, phổ điểm), bảng điểm, tìm theo tên không dấu, tải Excel, lịch sử bài của từng em, sửa đáp án đúng kèm lý do. Phiếu giấy ở `/exams/:examId/paper`.
 
 ### T8 — Cài đặt (`/settings`)
 

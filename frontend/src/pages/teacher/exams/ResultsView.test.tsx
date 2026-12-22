@@ -43,7 +43,7 @@ describe("kết quả", () => {
     const steps = () => ["Chấm điểm", "Duyệt điểm", "Công bố"].filter((name) => button(name));
 
     expect(steps()).toEqual(["Chấm điểm"]);
-    expect(button("Tải bảng điểm Excel")).toBeDisabled();
+    expect(button("Tải Excel")).toBeDisabled();
     await press("Chấm điểm");
     expect(grade).toHaveBeenCalledWith("ex", { reason: "Chấm điểm toàn bộ bài nộp" });
 
@@ -68,7 +68,7 @@ describe("kết quả", () => {
     const dialog = screen.getByRole("alertdialog");
     expect(dialog).toHaveTextContent(/học sinh xem được điểm và đáp án đúng/i);
     expect(dialog).toHaveTextContent("Không thu hồi được");
-    await press("Hủy", dialog);
+    await press("Quay lại", dialog);
     expect(publish).not.toHaveBeenCalled();
   });
 
@@ -131,9 +131,23 @@ describe("kết quả", () => {
     expect(within(table).queryByText("Trần Bình")).toBeNull();
   });
 
+  it("phổ điểm và số liệu của lớp chỉ hiện khi đã chấm", async () => {
+    const { state } = await openResults(resultsOverview(false));
+    const stats = within(screen.getByRole("region", { name: "Số liệu của lớp" }));
+    expect(stats.getByText("1/2")).toBeInTheDocument();
+    expect(stats.getByText("1 em chưa có điểm")).toBeInTheDocument();
+    expect(stats.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Từ 80", "6,5 đến dưới 81", "5 đến dưới 6,50", "Dưới 50",
+    ]);
+    state.now = resultsOverview(false);
+    state.now.stats.graded_count = 0;
+    await tick(10_000);
+    expect(screen.queryByRole("region", { name: "Số liệu của lớp" })).toBeNull();
+  });
+
   it("có đường tới phiếu giấy của buổi này", async () => {
     await openResults(resultsOverview(false));
-    expect(screen.getByRole("link", { name: "Phiếu giấy của buổi này" })).toHaveAttribute("href", "/exams/ex/paper");
+    expect(screen.getByRole("link", { name: "Phiếu giấy" })).toHaveAttribute("href", "/exams/ex/paper");
   });
 });
 

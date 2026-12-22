@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { BarChart3, CheckCheck, CheckCircle2, Download, PencilLine, Printer, Search, Send, UserX } from "lucide-react";
 import {
   resultsApi,
   type ExamDetailDTO,
@@ -8,7 +10,9 @@ import {
 } from "../../../api/client";
 import { useConfirm } from "../../../components/ConfirmDialog";
 import { errorText } from "../../../lib/errorText";
-import { examStatusLabel, formatWhen } from "../../../lib/examStatus";
+import { ExamStatusBadge } from "../../../components/ExamStatusBadge";
+import { StatusBadge } from "../../../components/StatusBadge";
+import { formatWhen } from "../../../lib/examStatus";
 import { foldName } from "../../../lib/foldName";
 import { saveBlob } from "../../../lib/saveBlob";
 import { LateAnswersPanel } from "../LateAnswersPanel";
@@ -30,9 +34,9 @@ interface ResultsViewProps {
 }
 
 const BUTTON =
-  "rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50";
+  "btn btn-plain";
 const NEXT =
-  "rounded-lg bg-[#0F766E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0c5f59] disabled:opacity-60";
+  "btn btn-navy";
 
 /** From collected papers to published marks, one step at a time. */
 export function ResultsView({ exam, snapshot, heading, run }: ResultsViewProps) {
@@ -131,10 +135,17 @@ export function ResultsView({ exam, snapshot, heading, run }: ResultsViewProps) 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight break-words">{heading}</h1>
-          <p className="mt-1 text-slate-600">{examStatusLabel(info?.status ?? exam.status)}</p>
+          <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+            <ExamStatusBadge status={info?.status ?? exam.status} />
+            {exam.start_at ? formatWhen(exam.start_at) : null}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <ExamHousekeeping exam={exam} snapshot={snapshot} run={run} />
+          <Link to={`/exams/${encodeURIComponent(examId)}/paper`} className={BUTTON}>
+            <Printer aria-hidden="true" />
+            Phiếu giấy
+          </Link>
           <button
             type="button"
             disabled={busy || !graded}
@@ -146,7 +157,8 @@ export function ResultsView({ exam, snapshot, heading, run }: ResultsViewProps) 
             }
             className={BUTTON}
           >
-            Tải bảng điểm Excel
+            <Download aria-hidden="true" />
+            Tải Excel
           </button>
         </div>
       </div>
@@ -164,27 +176,40 @@ export function ResultsView({ exam, snapshot, heading, run }: ResultsViewProps) 
         loadError ? null : <p className="text-sm text-slate-600">Đang tải kết quả…</p>
       ) : (
         <>
-          <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5">
-            <div className="min-w-0 flex-1 basis-80 space-y-1">
+          <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-blue-200 bg-blue-50 p-5 text-sm text-blue-900">
+            <div className="min-w-0 flex-1 basis-80 space-y-0.5">
               {info.status === "PUBLISHED" ? (
-                <p className="font-semibold">
+                <p className="text-base font-semibold text-blue-950">
                   {info.published_at ? `Đã công bố lúc ${formatWhen(info.published_at)}` : "Đã công bố"}
                 </p>
               ) : info.status === "REVIEWED" ? (
-                <p>Điểm đã duyệt. Bấm công bố thì học sinh mới xem được điểm và đáp án.</p>
+                <>
+                  <p className="text-base font-semibold text-blue-950">Điểm đã duyệt</p>
+                  <p>Bấm công bố thì học sinh mới xem được điểm và đáp án.</p>
+                </>
               ) : !graded ? (
-                <p>Đã thu bài. Bấm để máy chủ chấm theo đáp án trong đề; học sinh chưa thấy gì.</p>
+                <>
+                  <p className="text-base font-semibold text-blue-950">Bài đã thu, chưa chấm</p>
+                  <p>Bấm để máy chủ chấm theo đáp án trong đề; học sinh chưa thấy gì.</p>
+                </>
               ) : pendingLate > 0 ? (
-                <p>{`Còn đáp án đến muộn của ${pendingLate} em chưa xử lý. Thầy/cô xem ở ngay bên dưới rồi mới duyệt được điểm.`}</p>
+                <>
+                  <p className="text-base font-semibold text-blue-950">{`Còn đáp án đến muộn của ${pendingLate} em chưa xử lý`}</p>
+                  <p>Thầy/cô xem ở ngay bên dưới rồi mới duyệt được điểm.</p>
+                </>
               ) : (
-                <p>Đã chấm xong. Thầy/cô xem lại bảng điểm bên dưới rồi duyệt.</p>
+                <>
+                  <p className="text-base font-semibold text-blue-950">Đã chấm xong</p>
+                  <p>Thầy/cô xem lại bảng điểm bên dưới rồi duyệt.</p>
+                </>
               )}
               {info.unresolved_attempts > 0 ? (
-                <p className="text-sm text-[#92400E]">{`${info.unresolved_attempts} em đã vào phòng nhưng không có bài nộp.`}</p>
+                <p className="font-medium text-amber-800">{`${info.unresolved_attempts} em đã vào phòng nhưng không có bài nộp.`}</p>
               ) : null}
             </div>
             {info.status === "REVIEWED" ? (
               <button type="button" disabled={busy} onClick={() => void publish()} className={NEXT}>
+                <Send aria-hidden="true" />
                 Công bố
               </button>
             ) : info.status !== "CLOSED" ? null : !graded ? (
@@ -199,14 +224,18 @@ export function ResultsView({ exam, snapshot, heading, run }: ResultsViewProps) 
                 }
                 className={NEXT}
               >
+                <CheckCircle2 aria-hidden="true" />
                 Chấm điểm
               </button>
             ) : (
               <button type="button" disabled={busy || pendingLate > 0} onClick={() => void review()} className={NEXT}>
+                <CheckCheck aria-hidden="true" />
                 Duyệt điểm
               </button>
             )}
           </section>
+
+          {stats.graded_count > 0 ? <ClassStats stats={stats} /> : null}
 
           <LateAnswersPanel
             overview={overview}
@@ -238,80 +267,91 @@ export function ResultsView({ exam, snapshot, heading, run }: ResultsViewProps) 
             />
           ) : null}
 
-          <section className="rounded-xl border border-slate-200 bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-semibold">Bảng điểm</h2>
+          <section className="card overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+              <h2 className="section-title">
+                <BarChart3 aria-hidden="true" />
+                Bảng điểm
+              </h2>
               <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="search"
-                  aria-label="Tìm học sinh"
-                  placeholder="Tìm tên hoặc mã"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="w-52 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
+                <div className="relative">
+                  <Search className="absolute top-2.5 left-3 h-4 w-4 text-slate-500" aria-hidden="true" />
+                  <input
+                    type="search"
+                    aria-label="Tìm học sinh"
+                    placeholder="Tìm mã hoặc họ tên"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    className="w-60 rounded-lg border border-slate-300 py-2 pr-3 pl-9 text-sm"
+                  />
+                </div>
                 {graded && !editingKey ? (
                   <button type="button" onClick={() => setEditingKey(true)} className={BUTTON}>
+                    <PencilLine aria-hidden="true" />
                     Sửa đáp án và chấm lại
                   </button>
                 ) : null}
               </div>
             </div>
-            {stats.graded_count > 0 ? (
-              <p className="mt-3 text-sm text-slate-700">
-                {`Đã chấm ${stats.graded_count} trên ${stats.total_students} em. Trung bình ${scoreText(stats.mean_score)}, trung vị ${scoreText(stats.median_score)}, cao nhất ${scoreText(stats.max_score)}, thấp nhất ${scoreText(stats.min_score)}.`}
-                <br />
-                {`Từ 8 điểm: ${stats.bins.excellent} em. Từ 6,5 đến dưới 8: ${stats.bins.good} em. Từ 5 đến dưới 6,5: ${stats.bins.average} em. Dưới 5: ${stats.bins.below_average} em.`}
-              </p>
-            ) : null}
-            <table aria-label="Bảng điểm" className="mt-3 w-full text-left text-sm">
-              <thead>
-                <tr className="text-slate-600">
-                  <th className="py-2 pr-3 font-semibold">Họ tên</th>
-                  <th className="py-2 pr-3 font-semibold">Bài làm</th>
-                  <th className="py-2 pr-3 font-semibold">Câu đúng</th>
-                  <th className="py-2 pr-3 font-semibold">Điểm</th>
-                  <th className="py-2">
-                    <span className="sr-only">Thao tác</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((s) => (
-                  <tr key={s.student_id} className="border-t border-slate-200">
-                    <td className="py-2.5 pr-3">
-                      <span className="font-medium break-words">{s.full_name}</span>{" "}
-                      <span className="font-mono-data text-xs text-slate-500">{s.roster_code}</span>
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      {s.status_label}
-                      {s.regrade_count > 0 ? (
-                        <span className="block text-slate-600">{`Chấm lại ${s.regrade_count} lần`}</span>
-                      ) : null}
-                    </td>
-                    <td className="font-mono-data py-2.5 pr-3">
-                      {s.raw_correct !== null ? `${s.raw_correct}/${s.total_questions}` : ""}
-                    </td>
-                    <td className="font-mono-data py-2.5 pr-3 font-semibold">
-                      {s.score_10 !== null ? scoreText(s.score_10) : ""}
-                    </td>
-                    <td className="py-2.5 text-right">
-                      <button
-                        type="button"
-                        aria-label={`Xem bài ${s.full_name}`}
-                        onClick={(e) => {
-                          openerRef.current = e.currentTarget;
-                          setViewing(s);
-                        }}
-                        className="px-1 font-semibold text-[#1E3A5F] underline"
-                      >
-                        Xem bài
-                      </button>
-                    </td>
+            <div className="overflow-x-auto">
+              <table aria-label="Bảng điểm" className="data-table">
+                <thead>
+                  <tr>
+                    <th>Mã HS</th>
+                    <th>Họ tên</th>
+                    <th>Bài làm</th>
+                    <th>Câu đúng</th>
+                    <th>Điểm</th>
+                    <th>
+                      <span className="sr-only">Thao tác</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map((s) => (
+                    <tr key={s.student_id}>
+                      <td className="font-mono-data text-xs font-semibold whitespace-nowrap">{s.roster_code}</td>
+                      <td className="font-medium break-words">{s.full_name}</td>
+                      <td>
+                        <StatusBadge
+                          tone={s.submission_id ? "primary" : "neutral"}
+                          label={s.status_label}
+                          icon={
+                            s.submission_id ? (
+                              <Send className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <UserX className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            )
+                          }
+                        />
+                        {s.regrade_count > 0 ? (
+                          <span className="mt-0.5 block text-xs text-slate-600">{`Chấm lại ${s.regrade_count} lần`}</span>
+                        ) : null}
+                      </td>
+                      <td className="font-mono-data">
+                        {s.raw_correct !== null ? `${s.raw_correct}/${s.total_questions}` : ""}
+                      </td>
+                      <td className="font-mono-data text-base font-semibold text-navy">
+                        {s.score_10 !== null ? scoreText(s.score_10) : ""}
+                      </td>
+                      <td className="text-right">
+                        <button
+                          type="button"
+                          aria-label={`Xem bài ${s.full_name}`}
+                          onClick={(e) => {
+                            openerRef.current = e.currentTarget;
+                            setViewing(s);
+                          }}
+                          className="row-action"
+                        >
+                          Xem bài
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
         </>
       )}
@@ -327,5 +367,47 @@ export function ResultsView({ exam, snapshot, heading, run }: ResultsViewProps) 
         />
       ) : null}
     </>
+  );
+}
+
+function ClassStats({ stats }: { stats: TeacherResultsOverviewDTO["stats"] }) {
+  const missing = stats.total_students - stats.graded_count;
+  const numbers = [
+    ["Đã chấm", `${stats.graded_count}/${stats.total_students}`, missing > 0 ? `${missing} em chưa có điểm` : "Đủ cả lớp"],
+    ["Điểm trung bình", scoreText(stats.mean_score), `Trung vị ${scoreText(stats.median_score)}`],
+    ["Cao nhất", scoreText(stats.max_score), `Thấp nhất ${scoreText(stats.min_score)}`],
+  ];
+  const bins: [string, number, string][] = [
+    ["Từ 8", stats.bins.excellent, "bg-teal"],
+    ["6,5 đến dưới 8", stats.bins.good, "bg-navy"],
+    ["5 đến dưới 6,5", stats.bins.average, "bg-sky-600"],
+    ["Dưới 5", stats.bins.below_average, "bg-amber-600"],
+  ];
+  const most = Math.max(1, ...bins.map(([, n]) => n));
+  return (
+    <section
+      aria-label="Số liệu của lớp"
+      className="grid gap-4 sm:grid-cols-3 min-[73.75rem]:grid-cols-[1fr_1fr_1fr_minmax(0,1.7fr)]"
+    >
+      {numbers.map(([label, value, note]) => (
+        <div key={label} className="card p-4">
+          <p className="text-sm text-slate-600">{label}</p>
+          <p className="font-mono-data mt-1.5 text-3xl font-semibold text-navy">{value}</p>
+          <p className="mt-1.5 text-sm text-slate-600">{note}</p>
+        </div>
+      ))}
+      <div className="card p-4 sm:col-span-3 min-[73.75rem]:col-span-1">
+        <p className="text-sm text-slate-600">Phổ điểm (số em)</p>
+        <ul className="mt-2 space-y-1.5 text-xs">
+          {bins.map(([label, n, colour]) => (
+            <li key={label} className="grid grid-cols-[92px_minmax(0,1fr)_24px] items-center gap-2">
+              <span>{label}</span>
+              <span className={`h-2.5 rounded-sm ${colour}`} style={{ width: `${(100 * n) / most}%` }} aria-hidden="true" />
+              <span className="font-mono-data text-right font-semibold">{n}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
   );
 }

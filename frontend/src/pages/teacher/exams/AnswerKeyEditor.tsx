@@ -29,7 +29,7 @@ export function AnswerKeyEditor({ questions, busy, onRegrade, onCancel }: Answer
         e.preventDefault();
         onRegrade(reason.trim(), changed);
       }}
-      className="space-y-4 rounded-xl border border-slate-200 bg-white p-5"
+      className="card space-y-4 p-5"
     >
       <div>
         <h2 className="font-semibold">Sửa đáp án và chấm lại</h2>
@@ -90,14 +90,14 @@ export function AnswerKeyEditor({ questions, busy, onRegrade, onCancel }: Answer
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50"
+          className="btn btn-plain"
         >
           Bỏ qua
         </button>
         <button
           type="submit"
           disabled={busy || reason.trim().length < 3}
-          className="rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          className="btn btn-teal"
         >
           Chấm lại
         </button>

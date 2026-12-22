@@ -14,7 +14,7 @@
 - Đợt 2: chép riêng `ExamGuard.app` mà quên `ExamGuardData` thì app mở ra trống, không báo gì.
 - Trong app chưa có nút khôi phục từ tệp sao lưu `.zip`, mới có nút "Kiểm tra" trong Cài đặt.
 - Đợt 3: trên điện thoại dùng chung, em sau quét QR cùng phòng sẽ được mời "Tiếp tục làm bài" của em trước (lưu trong localStorage, cùng khóa trình duyệt nên máy chủ trả lại bài đó). Lời mời ghi họ tên em trước để em nhận ra và bấm "Chọn tên khác".
-- Đợt 3: QR ở phòng chờ dùng địa chỉ mạng máy chủ tự chọn. Laptop nối nhiều mạng thì có thể chọn sai; đổi ở Cài đặt, mục Mạng Wi-Fi.
+- Đợt 3: QR ở phòng chờ dùng địa chỉ mạng máy chủ tự chọn. Laptop nối nhiều mạng thì có thể chọn sai; đổi ở Tổng quan hoặc Cài đặt.
 - Đợt 3: ai có mã phòng và ở trong Wi-Fi lớp xem được họ tên cả lớp của phòng đang mở (đổi lại đã chấp nhận ở ADR-018).
 - Đợt 3: em đổi máy giữa giờ phải chờ giáo viên bấm "Cho vào" lần nữa (dấu `REBOUND`); đồng hồ vẫn chạy trong lúc chờ.
 - Bản sao lưu tự động chưa có giới hạn số lượng: mỗi buổi thi thêm hai bản.
@@ -22,9 +22,8 @@
 - Đợt 4: câu nháp mà giáo viên không muốn dùng vẫn được đếm "chờ xem"; chưa có nút bỏ hẳn.
 - Đợt 4: tệp PDF thường có cảnh báo ở nhiều câu nên phải duyệt từng câu.
 - Đợt 4: bảng đáp án ở cuối tệp `.docx` ("BẢNG ĐÁP ÁN THAM CHIẾU") không được đọc; câu không đánh dấu đáp án ngay trong câu sẽ nằm ở mục chờ xem và giáo viên chọn đáp án bằng tay. Có từ trước, để đợt 5.
-- Đợt 4: trang Lớp mới dọn chữ, bố cục vẫn như cũ.
-- Đợt 4: máy chủ chạy lại giữa giờ thì cửa sổ app mở lại từ đầu. Buổi đang chờ hoặc đang thi tự mở lại; nếu đang xem kết quả thì về danh sách và mất chữ đang gõ dở.
-- Đợt 4: mạng đã chọn cho mã QR ở Cài đặt không được nhớ sau khi tắt app.
+- Đợt 4: máy chủ chạy lại giữa giờ thì cửa sổ app mở lại từ đầu. Buổi đang chờ hoặc đang thi tự mở lại; nếu đang xem kết quả thì về Tổng quan và mất chữ đang gõ dở.
+- Đợt 4: mạng đã chọn cho mã QR (ở Tổng quan hoặc Cài đặt) không được nhớ sau khi tắt app.
 - Đợt 4: cộng giờ cả lớp mà mất phản hồi rồi gửi lại với số phút khác thì máy chủ giữ lần đầu, nhưng màn hình ghi số phút mới. Đồng hồ luôn đúng theo máy chủ.
 - Đợt 4: đóng hộp cộng giờ cả lớp trong lúc đang gửi thì giờ vẫn được cộng.
 - Đợt 4: xếp lại câu trong Đề đúng lúc một câu vừa được duyệt có thể làm rơi câu đó khỏi đề. Khoảng hở rất nhỏ.
