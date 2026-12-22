@@ -201,6 +201,74 @@ def test_keep_awake_runs_caffeinate_only_when_busy() -> None:
     assert caffeinate_children() == []
 
 
+def test_second_server_on_the_same_data_says_so(tmp_path: Path) -> None:
+    first = Server(tmp_path, "--student-port", "0")
+    second = None
+    try:
+        first.wait_for("ready")
+        second = Server(tmp_path, "--student-port", "0")
+        assert second.wait_for("data_dir_in_use") == {"event": "data_dir_in_use"}
+    finally:
+        first.stop()
+        if second is not None:
+            second.stop()
+
+
+def test_starting_is_reported_before_the_database_upgrade(tmp_path: Path) -> None:
+    server = Server(tmp_path, "--student-port", "0")
+    try:
+        assert server.next_event() == {"event": "starting"}
+        assert server.next_event()["event"] == "ready"
+    finally:
+        server.stop()
+
+
+@pytest.mark.parametrize("saved", ["99999", "0", "-1", "abc", ""])
+def test_unusable_saved_port_falls_back_to_the_default(tmp_path: Path, saved: str) -> None:
+    sys.path.insert(0, str(ROOT / "desktop"))
+    import launcher
+
+    (tmp_path / "student.port").write_text(saved, encoding="ascii")
+    assert launcher.remembered_student_port(tmp_path) == launcher.DEFAULT_STUDENT_PORT
+
+
+def test_busy_is_reported_even_when_keep_awake_fails() -> None:
+    sys.path.insert(0, str(ROOT / "desktop"))
+    import launcher
+
+    class NoCaffeinate:
+        def set(self, busy: bool) -> None:
+            raise OSError("caffeinate is missing")
+
+    events: list[dict[str, Any]] = []
+    launcher.BusyReporter(events.append, NoCaffeinate())(True)
+    assert events == [{"event": "busy", "busy": True}]
+
+
+@pytest.mark.parametrize("in_terminal", [True, False])
+def test_command_line_run_shows_the_key_only_in_a_terminal(tmp_path: Path, in_terminal: bool) -> None:
+    """Without the app, a teacher who closes the tab reopens it from the address in the terminal."""
+    import os
+    import pty
+
+    reader, writer = pty.openpty() if in_terminal else os.pipe()
+    proc = subprocess.Popen(
+        [sys.executable, str(ROOT / "desktop" / "launcher.py"), "--data-dir", str(tmp_path),
+         "--student-port", "0", "--admin-port", "0", "--no-browser"],
+        stdin=subprocess.DEVNULL, stdout=writer, stderr=subprocess.DEVNULL,
+    )
+    os.close(writer)
+    try:
+        text = b""
+        while b"Ctrl+C" not in text:
+            text += os.read(reader, 4096)
+        assert (b"/#app-key=" in text) is in_terminal
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.close(reader)
+
+
 PACKAGED = ROOT / "build" / "server" / "examguard-server" / "examguard-server"
 
 

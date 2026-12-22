@@ -13,17 +13,22 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use server::{parse_event, server_command, RestartBudget, ServerEvent};
+use tauri::menu::{Menu, MenuItem};
 use tauri::webview::DownloadEvent;
-use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri::{
+    AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult};
 
 const READY_TIMEOUT: Duration = Duration::from_secs(30);
+const UPGRADE_TIMEOUT: Duration = Duration::from_secs(300);
 const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Default)]
 struct Shared {
     busy: AtomicBool,
     quitting: AtomicBool,
+    asking: AtomicBool,
     admin_port: Mutex<Option<u16>>,
     /// Closing the server's stdin is how it is told to stop.
     stdin: Mutex<Option<ChildStdin>>,
@@ -168,13 +173,18 @@ fn supervise(app: AppHandle, shared: Arc<Shared>, data_dir: PathBuf, key: String
                     }
                 }
                 Ok(Some(ServerEvent::Busy(busy))) => shared.busy.store(busy, Ordering::SeqCst),
+                Ok(Some(ServerEvent::Starting)) => deadline = Instant::now() + UPGRADE_TIMEOUT,
+                Ok(Some(ServerEvent::DataDirInUse)) => {
+                    let text = "Một ExamGuard khác đang dùng thư mục dữ liệu này. Hãy đóng nó, rồi mở lại app.";
+                    return fail(&app, &shared, text, None);
+                }
                 Ok(None) | Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {
                     stop_server(&shared);
                     return fail(
                         &app,
                         &shared,
-                        "ExamGuard chưa khởi động được sau 30 giây.",
+                        "ExamGuard chưa khởi động được vì máy chủ trả lời quá lâu.",
                         Some(logs),
                     );
                 }
@@ -200,35 +210,78 @@ fn supervise(app: AppHandle, shared: Arc<Shared>, data_dir: PathBuf, key: String
     }
 }
 
+const CLOSE_ANYWAY: &str = "Đóng ExamGuard";
+
+fn bring_forward(window: &WebviewWindow) {
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
 fn ask_before_closing(app: &AppHandle, shared: &Arc<Shared>) {
+    if shared.asking.swap(true, Ordering::SeqCst) {
+        return; // already on screen
+    }
     let app_for_exit = app.clone();
     let shared = shared.clone();
-    app.dialog()
+    let mut dialog = app
+        .dialog()
         .message("Học sinh sẽ mất kết nối tới khi thầy/cô mở lại ExamGuard. Đáp án đã lưu vẫn còn nguyên.")
         .title("Đang có buổi thi")
         .kind(MessageDialogKind::Warning)
         // The first button is the default one, so "Ở lại" comes first.
-        .buttons(MessageDialogButtons::OkCancelCustom("Ở lại".into(), "Đóng ExamGuard".into()))
-        .show(move |stay| {
-            if !stay {
+        .buttons(MessageDialogButtons::OkCancelCustom("Ở lại".into(), CLOSE_ANYWAY.into()));
+    if let Some(window) = app.get_webview_window("main") {
+        // Attached to the window: a free-standing alert can end up behind other apps.
+        bring_forward(&window);
+        dialog = dialog.parent(&window);
+    }
+    // From another thread, so the sheet opens after macOS is done with the close button. Opened
+    // inside that press, an accessibility press (VoiceOver) also answered the sheet: "close".
+    std::thread::spawn(move || {
+        dialog.show_with_result(move |answer| {
+            shared.asking.store(false, Ordering::SeqCst);
+            // Only the button itself closes the app, not a dialog that could not be shown.
+            if answer == MessageDialogResult::Custom(CLOSE_ANYWAY.into()) {
                 shared.quitting.store(true, Ordering::SeqCst);
                 app_for_exit.exit(0);
             }
         });
+    });
+}
+
+/// The stock Quit item ends the process with no event we can stop, so Cmd+Q gets our own item.
+/// Dock > Quit and logging out still skip the question; the server is stopped cleanly either way.
+fn menu_with_own_quit(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::default(app)?;
+    if let Some(app_menu) = menu.items()?.first().and_then(|item| item.as_submenu()) {
+        app_menu.remove_at(app_menu.items()?.len() - 1)?;
+        app_menu.append(&MenuItem::with_id(app, "quit", "Thoát ExamGuard", true, Some("CmdOrCtrl+Q"))?)?;
+    }
+    Ok(menu)
 }
 
 fn main() {
     let shared = Arc::new(Shared::default());
     let on_window = shared.clone();
     let on_run = shared.clone();
+    let on_menu = shared.clone();
 
     let app = tauri::Builder::default()
+        .menu(menu_with_own_quit)
+        .on_menu_event(move |app, event| {
+            if event.id() == "quit" {
+                if on_menu.busy.load(Ordering::SeqCst) {
+                    ask_before_closing(app, &on_menu);
+                } else {
+                    app.exit(0);
+                }
+            }
+        })
         // Opening ExamGuard again brings this window forward instead of a second server.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
+                bring_forward(&window);
             }
         }))
         .plugin(tauri_plugin_dialog::init())
@@ -243,7 +296,7 @@ fn main() {
                 .on_navigation(move |url| {
                     // Only our own loading page and this launch's teacher page; nothing from outside.
                     let admin = *nav.admin_port.lock().unwrap();
-                    url.scheme() == "tauri"
+                    (url.scheme() == "tauri" && admin.is_none())
                         || (url.scheme() == "http"
                             && url.host_str() == Some("127.0.0.1")
                             && admin.is_some()
@@ -279,7 +332,7 @@ fn main() {
                     &handle,
                     &shared,
                     "ExamGuard đang chạy từ một thư mục không ghi được. Hãy kéo ExamGuard.app sang thư mục \
-                     khác, ví dụ Tài liệu, rồi mở lại.",
+                     khác, ví dụ thư mục nhà của thầy/cô, rồi mở lại.",
                     None,
                 ),
             }

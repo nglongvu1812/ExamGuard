@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import os
 import re
 import secrets
 import signal
 import socket
 import sqlite3
+import subprocess
 import sys
 import threading
 import webbrowser
@@ -158,9 +160,10 @@ def run_safe_migrations(settings: Settings) -> None:
 
 def remembered_student_port(data_dir: Path) -> int:
     try:
-        return int((data_dir / STUDENT_PORT_FILE).read_text(encoding="ascii"))
+        port = int((data_dir / STUDENT_PORT_FILE).read_text(encoding="ascii"))
     except (OSError, ValueError):
         return DEFAULT_STUDENT_PORT
+    return port if 0 < port < 65536 else DEFAULT_STUDENT_PORT
 
 
 def has_unfinished_exam(db_path: Path) -> bool:
@@ -202,8 +205,11 @@ class BusyReporter:
         if busy == self._last:
             return
         self._last = busy
-        self._keep_awake.set(busy)
-        self._emit({"event": "busy", "busy": busy})
+        self._emit({"event": "busy", "busy": busy})  # first: the app must know even if keep-awake fails
+        try:
+            self._keep_awake.set(busy)
+        except (OSError, subprocess.SubprocessError):
+            logging.getLogger("examguard.app").exception("Keep-awake failed")
 
 
 def launch_server(
@@ -242,10 +248,16 @@ def launch_server(
     # A second server on the same data would pause the running exam and break the one-writer rule.
     lock_file = claim_data_dir(resolved_data)
     if lock_file is None:
-        print("ExamGuard đang chạy trên thư mục dữ liệu này. Hãy dùng cửa sổ ExamGuard đang mở.", file=sys.stderr)
+        emit({"event": "data_dir_in_use"})
+        print(
+            "ExamGuard đang chạy trên thư mục dữ liệu này. Hãy dùng cửa sổ ExamGuard đang mở, hoặc địa chỉ trang "
+            "giáo viên in trong cửa sổ dòng lệnh đang chạy.",
+            file=sys.stderr,
+        )
         return
     with lock_file:
         allow_many_open_files()
+        emit({"event": "starting"})  # a backup and upgrade of a big database may take a while
         run_safe_migrations(settings)
         stop = threading.Event()
         if app_mode:
@@ -280,13 +292,16 @@ def launch_server(
             emit({"event": "ready", "admin_port": chosen_admin, "student_port": chosen_student})
             if app_mode:
                 return
+            teacher_url = f"http://127.0.0.1:{chosen_admin}/#app-key={key}"
+            # A closed browser tab can only be reopened with the key. Never write it to a file.
+            shown = teacher_url if sys.stdout.isatty() else f"http://127.0.0.1:{chosen_admin}/"
             print(
-                f"ExamGuard {APP_RELEASE_VERSION}: trang giáo viên http://127.0.0.1:{chosen_admin}/ — học sinh "
+                f"ExamGuard {APP_RELEASE_VERSION}: trang giáo viên {shown} — học sinh "
                 f"vào cổng {chosen_student} (Dữ liệu: {resolved_data}). Ctrl+C để dừng an toàn.",
                 flush=True,
             )
             if open_browser:
-                webbrowser.open(f"http://127.0.0.1:{chosen_admin}/#app-key={key}")
+                webbrowser.open(teacher_url)
 
         if not asyncio.run(_serve_both(admin, student, admin_sock, student_sock, stop, on_ready)):
             raise RuntimeError("Máy chủ ExamGuard không khởi động được (xem nhật ký trong thư mục logs).")

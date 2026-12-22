@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { authApi, getStoredTeacherToken, signalTeacherSignedOut } from "../api/client";
+import { ApiError, authApi, getStoredTeacherToken, signalTeacherSignedOut } from "../api/client";
 import { AppKeyGate } from "./AppKeyGate";
 
 describe("AppKeyGate", () => {
@@ -50,6 +50,33 @@ describe("AppKeyGate", () => {
     );
     expect(screen.getByText("Trang giáo viên")).toBeInTheDocument();
     signalTeacherSignedOut();
+    expect(await screen.findByText("Hãy mở bằng app ExamGuard")).toBeInTheDocument();
+  });
+
+  it("keeps the key and offers another try when the server has a passing fault", async () => {
+    const appSession = vi
+      .spyOn(authApi, "appSession")
+      .mockRejectedValueOnce(new ApiError("Lỗi máy chủ", 500, null))
+      .mockResolvedValue({ token: "tok-2" });
+    window.history.replaceState(null, "", `/#app-key=${"b".repeat(64)}`);
+    render(
+      <AppKeyGate>
+        <p>Trang giáo viên</p>
+      </AppKeyGate>
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByText("Trang giáo viên")).toBeInTheDocument();
+    expect(appSession).toHaveBeenLastCalledWith("b".repeat(64));
+  });
+
+  it("asks to open the app when the server refuses the key", async () => {
+    vi.spyOn(authApi, "appSession").mockRejectedValue(new ApiError("Sai khóa", 401, null));
+    window.history.replaceState(null, "", `/#app-key=${"c".repeat(64)}`);
+    render(
+      <AppKeyGate>
+        <p>Trang giáo viên</p>
+      </AppKeyGate>
+    );
     expect(await screen.findByText("Hãy mở bằng app ExamGuard")).toBeInTheDocument();
   });
 });

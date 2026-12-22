@@ -5,7 +5,10 @@ use std::time::{Duration, Instant};
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum ServerEvent {
+    /// About to back up and upgrade the database, which may take a while.
+    Starting,
     Ready { admin_port: u16, student_port: u16 },
+    DataDirInUse,
     Busy(bool),
     WaitingForPort(u16),
 }
@@ -15,6 +18,8 @@ pub fn parse_event(line: &str) -> Option<ServerEvent> {
     let value: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
     let port = |key: &str| value.get(key)?.as_u64().and_then(|n| u16::try_from(n).ok());
     match value.get("event")?.as_str()? {
+        "starting" => Some(ServerEvent::Starting),
+        "data_dir_in_use" => Some(ServerEvent::DataDirInUse),
         "ready" => Some(ServerEvent::Ready {
             admin_port: port("admin_port")?,
             student_port: port("student_port")?,
@@ -94,6 +99,8 @@ mod tests {
             parse_event(r#"{"event": "waiting_for_port", "port": 8000}"#),
             Some(ServerEvent::WaitingForPort(8000))
         );
+        assert_eq!(parse_event(r#"{"event": "starting"}"#), Some(ServerEvent::Starting));
+        assert_eq!(parse_event(r#"{"event": "data_dir_in_use"}"#), Some(ServerEvent::DataDirInUse));
     }
 
     #[test]
