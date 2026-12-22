@@ -1,12 +1,19 @@
 """Sentences the server sends to the teacher's screen carry no internal names, and files keep readable names."""
 
 import ast
+import io
 import re
+from datetime import UTC
 from pathlib import Path
 
+import openpyxl
 import pytest
-from app.launcher.network import get_firewall_guide
+from app.db.models import Submission
+from app.launcher.network import discover_lan_interfaces, get_firewall_guide
 from app.services.export_service import sanitize_download_filename
+from sqlalchemy import select
+
+from conftest import Room
 
 APP = Path(__file__).resolve().parents[1] / "app"
 INTERNAL = re.compile(
@@ -62,3 +69,44 @@ def test_every_logged_action_has_a_sentence() -> None:
     assert len(logged) > 45
     page = (APP.parents[1] / "frontend/src/pages/teacher/settings/auditText.ts").read_text(encoding="utf-8")
     assert sorted(a for a in logged if not re.search(rf"^  {a}: ", page, re.M)) == []
+
+
+def test_mac_networks_have_their_own_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A teacher picking between two addresses must see which one is the Wi-Fi."""
+    ports = (
+        "Hardware Port: Ethernet\nDevice: en0\nEthernet Address: aa\n\n"
+        "Hardware Port: Wi-Fi\nDevice: en1\nEthernet Address: bb\n"
+    )
+    addresses = (
+        "lo0: flags=8049<UP>\n\tinet 127.0.0.1 netmask 0xff000000\n"
+        "en0: flags=8863<UP>\n\tinet6 fe80::1%en0\n\tinet 10.0.0.7 netmask 0xffffff00\n"
+        "en1: flags=8863<UP>\n\tinet 192.168.1.10 netmask 0xffffff00\n"
+        "bridge100: flags=8863<UP>\n\tinet 192.168.2.1 netmask 0xffffff00\n"
+        "utun3: flags=8051<UP>\n\tinet 10.99.0.2 --> 10.99.0.1 netmask 0xffffffff\n"
+    )
+    monkeypatch.setattr("app.launcher.network.platform.system", lambda: "Darwin")
+    monkeypatch.setattr(
+        "app.launcher.network.subprocess.check_output",
+        lambda command, **_: ports if "networksetup" in command[0] else addresses,
+    )
+    found = [(n.name, n.ip, n.kind) for n in discover_lan_interfaces(8000)]
+    assert found == [
+        ("Wi-Fi", "192.168.1.10", "wifi"),
+        ("Ethernet", "10.0.0.7", "ethernet"),
+        ("Hotspot", "192.168.2.1", "hotspot"),
+    ]
+
+
+def test_score_file_speaks_vietnamese_and_local_time(room: Room) -> None:
+    student = room.students[0]
+    submit = room.phone.post(f"/api/v1/attempts/{student.attempt_id}/submit", headers=student.headers)
+    assert submit.status_code == 200
+    room.teacher("POST", f"/exams/{room.exam_id}/close", json={"reason": "Hết giờ"})
+    room.teacher("POST", f"/results/exams/{room.exam_id}/grade", json={"reason": "Chấm lần đầu"})
+    file = room.teacher("GET", f"/results/exams/{room.exam_id}/export.xlsx")
+    book = openpyxl.load_workbook(io.BytesIO(file.content))
+    row = next(r for r in book["Bảng điểm"].iter_rows(min_row=2, values_only=True) if r[3] == "Đã nộp bài")
+    with room.db() as db:
+        at = db.scalars(select(Submission).where(Submission.attempt_id == student.attempt_id)).one().submitted_at
+    assert row[4] == at.replace(tzinfo=UTC).astimezone().strftime("%d/%m/%Y %H:%M:%S")
+    assert ("Trạng thái phòng", "Đã thu bài") in list(book["Thống kê"].iter_rows(values_only=True))

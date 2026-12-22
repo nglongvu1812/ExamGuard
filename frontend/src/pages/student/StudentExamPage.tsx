@@ -21,6 +21,7 @@ import {
 import { RichContentBlocks } from "../../components/RichContentBlocks";
 import { StatusBadge } from "../../components/StatusBadge";
 import type { AnswerQueue, QuestionSaveStatus } from "../../lib/answerQueue";
+import { formatWhen } from "../../lib/examStatus";
 import { UnsentNotice } from "./UnsentNotice";
 
 const RETRY_MS = 4000;
@@ -441,7 +442,7 @@ export function StudentExamPage({
           <div className="rounded-lg bg-slate-50 p-3 text-left text-xs text-slate-700 space-y-1">
             <p>
               <strong>Thời gian máy chủ ghi nhận:</strong>{" "}
-              <span className="font-mono-data">{submittedInfo.submitted_at}</span>
+              <span className="font-mono-data">{formatWhen(submittedInfo.submitted_at)}</span>
             </p>
             <p className="break-all">
               <strong>Mã băm biên nhận bài làm:</strong>{" "}

@@ -10,43 +10,39 @@
 
 ## 2. Teacher navigation
 
-**Sidebar:** Tổng quan, Lớp học, Ngân hàng đề, Tạo bài kiểm tra, Lịch sử & Kết quả, Sao lưu/Cài đặt, Trợ giúp LAN.
+Bốn mục: **Buổi thi**, **Lớp**, **Đề**, **Cài đặt** (ADR-019). Chữ hiển thị không có tên trạng thái tiếng Anh hay từ kỹ thuật; `frontend/src/lib/wording.test.ts` giữ quy tắc này.
 
-### T1 — Dashboard/Home
+### T1 — Buổi thi (`/exams`)
 
-Cards: lớp đã lưu, đề đã duyệt, bài thi gần đây, backup cuối, server LAN status. CTA chính `Tạo bài kiểm tra`. First-run wizard `Import lớp` → `Import đề` → `Tạo phiên`.
+Buổi đang mở ở trên cùng với nút "Vào phòng"; buổi đã xong ở dưới, mới nhất trước, có bật "Hiện buổi thi đã ẩn". Mở app khi có buổi dở thì vào thẳng buổi đó một lần, sau đó giáo viên đi đâu tùy ý. Máy mới: các bước đầu (tạo lớp, nhập đề).
 
-### T2 — Classes
+### T2 — Lớp (`/classes`)
 
-Danh sách lớp (năm học, sĩ số). Bảng student (mã, tên, tình trạng). Import Excel/CSV preview với mapping cột, duplicate report, nút xác nhận/hoàn tác bản import vừa thực hiện nếu khả thi. Add/Edit/Archive confirmation; history không bị mất khi archive.
+Danh sách lớp (năm học, sĩ số). Bảng học sinh (mã, tên, tình trạng). Nhập Excel/CSV có xem trước, báo trùng. Lưu trữ không làm mất lịch sử.
 
-### T3 — Question Bank/Import
+### T3 — Đề (`/sets`, `/sets/:setId`)
 
-Upload drag/drop file; progress; danh sách câu hỏi có badge `OK/Review/Unknown key/Math fallback`. Split pane source page vs parsed cards. Edit content blocks/options/key; preview đúng trên mobile. Save draft; Approve version. Chặn dùng nếu còn fatal errors.
+Nhập một tệp Word, PDF hoặc Excel tạo một đề. Trang đề có danh sách câu theo thứ tự (nút lên, xuống dùng được bằng bàn phím; bỏ câu; thêm câu từ đề khác; đổi tên; ẩn). Câu chưa duyệt nằm trong khung "Câu chờ xem": bản học sinh sẽ thấy, chữ trong tệp gốc, cảnh báo, chọn đáp án, sửa chữ, duyệt từng câu hoặc duyệt các câu đã rõ. Câu có cảnh báo không được duyệt hàng loạt.
 
-### T4 — Exam Wizard
+### T4 — Tạo buổi thi (`/exams/new`)
 
-Step 1 chọn lớp; Step 2 chọn bộ đề đã duyệt; Step 3 thời lượng (15/45/60/custom), random options, policy disconnect; Step 4 preview + summary; button `Mở phòng chờ` có xác nhận. Validation lỗi dễ hiểu. Chỉ show lựa chọn hiện thực đã code.
+Một trang: lớp, đề, số phút, tên bài. Tùy chọn (trộn câu, trộn đáp án, bỏ bớt câu) mở ra khi cần. Đề chưa có câu nào thì không mở được phòng và nói rõ lý do.
 
-### T5 — Waiting Room
+### T5 — Phòng chờ (`/exams/:examId`)
 
-Large QR/IP/SSID guide, số tham gia `n/N`, roster status: Chưa vào/Chờ duyệt/Đã duyệt/Trùng phiên. `Duyệt từng người`, `Duyệt danh sách` có confirm, `Reset device` reason. `Bắt đầu tất cả` disabled khi chưa xác nhận điều kiện. Không hiển thị đề/key cho student trước start.
+QR, địa chỉ ngắn, mã phòng, nút chiếu lên màn hình lớn. Số em đã vào, mục "Cần xem", "Cho cả lớp vào", gỡ tên khỏi máy kèm lý do.
 
-### T6 — Live Monitoring
+### T6 — Đang thi (cùng địa chỉ)
 
-Top stats: thời gian server, tổng số, active, submitted, pending, disconnected, locked, incidents. Main table realtime: STT, mã/ tên, tiến độ câu đã lưu, last heartbeat, page status, attempt status, actions. Incident drawer: timeline, evidence, `Mở lại`, `Gia hạn` (nếu policy), `Kết thúc` và lý do. Không tô nhãn `GIAN LẬN` tự động; dùng `Cần xác minh`.
+Đồng hồ, bốn con số (đang làm, đã nộp, mất mạng, chưa vào), "Cần chú ý" ở trên cùng, rồi danh sách cả lớp. Cộng giờ cả lớp, tạm dừng, đóng phòng. Chạm một em để xem chi tiết và xử lý riêng.
 
-### T7 — Review & Publish
+### T7 — Kết quả (cùng địa chỉ)
 
-Sau `CLOSED`, hiển thị bảng đủ student statuses: submitted, expired, unresolved. Scoring run summary; teacher xác nhận key, có cảnh báo các câu thay đổi; box `Duyệt kết quả` rồi `Công bố` với modal rõ irreversible disclosure. Nút receipt/export chỉ bật theo role/state.
+Chấm, xét đáp án đến muộn, duyệt, công bố; mỗi lúc chỉ một nút chính cho bước tiếp theo. Bảng điểm, tìm theo tên không dấu, tải Excel, lịch sử bài của từng em, sửa đáp án đúng kèm lý do. Phiếu giấy ở `/exams/:examId/paper`.
 
-### T8 — Results & Audit
+### T8 — Cài đặt (`/settings`)
 
-Grade table, filter, exports, per student detail: bài gốc, permutation, đáp án nộp, score versions, action timeline, receipt versions. Regrade reason mandatory; không cho edit score bằng cách sửa trực tiếp ô Excel trong app và coi là official result.
-
-### T9 — Settings/Backup
-
-Data folder path, backup create/restore dry-run, server port/interfacing status, AP help, app version/license. Cảnh báo file dữ liệu cá nhân. Xóa dữ liệu có preview exact scope + confirm; không xóa source/history không chủ đích.
+Sao lưu và kiểm tra bản sao lưu, chọn địa chỉ mạng cho mã QR và cách xử lý khi điện thoại không vào được, ngưỡng mất kết nối, nhật ký, phiên bản.
 
 ## 3. Student screens
 

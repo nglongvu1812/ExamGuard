@@ -12,13 +12,18 @@
 - Đợt 2: chọn Thoát từ biểu tượng app trên Dock, hoặc đăng xuất/tắt máy, vẫn đóng app mà không hỏi khi đang thi. Đáp án đã lưu còn nguyên; mở lại thì app hỏi bù giờ. Cmd+Q, mục Thoát và nút đỏ thì có hỏi.
 - Đợt 2: app chưa ký Developer ID, chưa công chứng, chỉ chạy trên Mac Intel; chưa thử trên máy Mac khác. Trên macOS 10.15–11.2 việc tải tệp có thể không chạy (thư viện webview cần 11.3 trở lên); chưa có máy để thử.
 - Đợt 2: chép riêng `ExamGuard.app` mà quên `ExamGuardData` thì app mở ra trống, không báo gì.
-- Trong app chưa có nút khôi phục từ tệp sao lưu `.zip`, mới có "Kiểm tra thử".
+- Trong app chưa có nút khôi phục từ tệp sao lưu `.zip`, mới có nút "Kiểm tra" trong Cài đặt.
 - Đợt 3: trên điện thoại dùng chung, em sau quét QR cùng phòng sẽ được mời "Tiếp tục làm bài" của em trước (lưu trong localStorage, cùng khóa trình duyệt nên máy chủ trả lại bài đó). Lời mời ghi họ tên em trước để em nhận ra và bấm "Chọn tên khác".
-- Đợt 3: QR ở phòng chờ dùng địa chỉ mạng máy chủ tự chọn. Laptop nối nhiều mạng thì có thể chọn sai; trang tổng quan vẫn có ô chọn card mạng.
+- Đợt 3: QR ở phòng chờ dùng địa chỉ mạng máy chủ tự chọn. Laptop nối nhiều mạng thì có thể chọn sai; đổi ở Cài đặt, mục Mạng Wi-Fi.
 - Đợt 3: ai có mã phòng và ở trong Wi-Fi lớp xem được họ tên cả lớp của phòng đang mở (đổi lại đã chấp nhận ở ADR-018).
 - Đợt 3: em đổi máy giữa giờ phải chờ giáo viên bấm "Cho vào" lần nữa (dấu `REBOUND`); đồng hồ vẫn chạy trong lúc chờ.
 - Bản sao lưu tự động chưa có giới hạn số lượng: mỗi buổi thi thêm hai bản.
-- Màn hình "đã nộp" của học sinh còn hiện giờ dạng UTC thô; sửa ở đợt 4.
+- Đợt 4: bỏ một câu khỏi Đề thì câu đó không còn hiện ở đâu, trừ khi còn trong đề khác; muốn dùng lại phải nhập lại tệp.
+- Đợt 4: câu nháp mà giáo viên không muốn dùng vẫn được đếm "chờ xem"; chưa có nút bỏ hẳn.
+- Đợt 4: tệp PDF thường có cảnh báo ở nhiều câu nên phải duyệt từng câu.
+- Đợt 4: bảng đáp án ở cuối tệp `.docx` ("BẢNG ĐÁP ÁN THAM CHIẾU") không được đọc; câu không đánh dấu đáp án ngay trong câu sẽ nằm ở mục chờ xem và giáo viên chọn đáp án bằng tay. Có từ trước, để đợt 5.
+- Đợt 4: trang Lớp mới dọn chữ, bố cục vẫn như cũ.
+- Đợt 4: dòng thông báo xanh hiện ở đầu trang nên đẩy các nút xuống một đoạn khi hiện và khi tắt.
 
 ## Giới hạn kỹ thuật & Ràng buộc hiện tại (Cập nhật sau P6)
 

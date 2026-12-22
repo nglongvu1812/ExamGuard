@@ -166,6 +166,23 @@ Plan: `docs/superpowers/plans/2026-12-21-dot-3-vao-phong-bang-ten.md`. Nhánh `f
 | V3-306 | REVIEW | Phòng chờ giáo viên: QR, mục "Cần xem", bỏ bảng mã mời |
 | V3-307 | BLOCKED | Thử thật trên iPhone và máy thứ hai, rút nguồn laptop: cần người dùng và thiết bị |
 
+## v0.2, đợt 4 — Giao diện giáo viên
+
+Plan: `docs/superpowers/plans/2026-12-22-dot-4-giao-dien-giao-vien.md`. Nhánh `feat/v04-teacher-ui`, tách từ `feat/v02-app-mac`.
+
+| ID | Status | Definition of Done |
+| --- | --- | --- |
+| V4-401 | REVIEW | Migration 0011: Đề có thứ tự, gom câu cũ, hạ cấp được |
+| V4-402 | REVIEW | API Đề; nhập một tệp tạo một Đề; mở phòng từ Đề |
+| V4-403 | REVIEW | Cộng giờ cả lớp, bấm hai lần chỉ cộng một lần |
+| V4-404 | REVIEW | Bốn mục; vào thẳng buổi thi dở một lần |
+| V4-405 | REVIEW | Danh sách buổi thi, tạo buổi thi một trang |
+| V4-406 | REVIEW | Phòng chờ, chiếu QR |
+| V4-407 | REVIEW | Màn hình đang thi: bốn con số, "Cần chú ý", xử lý từng em |
+| V4-408 | REVIEW | Kết quả nằm trong buổi thi |
+| V4-409 | REVIEW | Mục Đề và Cài đặt |
+| V4-410 | REVIEW | Không còn từ kỹ thuật trong chữ hiển thị (có test); ADR-019; đi thử trong app |
+
 ## Quy tắc cập nhật
 
 Agent bắt đầu một task -> `IN_PROGRESS` + ghi `activeContext`; hoàn tất test và báo cáo -> `REVIEW`; người dùng chấp thuận/gate pass -> `DONE`. Nếu không chạy được test (thiếu Windows/AP/điện thoại), ghi `BLOCKED`, không tự đánh dấu DONE.

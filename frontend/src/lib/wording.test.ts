@@ -22,6 +22,7 @@ const BANNED = [
   "RUNNING",
   "PENDING_APPROVAL",
   "OMR",
+  "dry-run",
 ];
 const PATTERN = new RegExp(`(?<![\\p{L}\\d_])(${BANNED.join("|")})(?![\\p{L}\\d_])`, "iu");
 const SHOWN_ATTRIBUTES = new Set(["label", "title", "placeholder", "aria-label", "detail", "message"]);

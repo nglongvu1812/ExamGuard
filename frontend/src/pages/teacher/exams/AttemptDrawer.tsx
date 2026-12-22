@@ -74,7 +74,7 @@ export function AttemptDrawer({ examId, student, questionCount, actions, run, on
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/40" onClick={onClose}>
+    <div className="fixed inset-0 z-40 m-0 flex justify-end bg-slate-900/40" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"

@@ -134,7 +134,7 @@ export function ClassesPage() {
       setPreviewData(preview);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không đọc được file danh sách.");
+      setError(err instanceof Error ? err.message : "Không đọc được tệp danh sách.");
       setPreviewData(null);
     } finally {
       setImporting(false);
@@ -259,7 +259,7 @@ export function ClassesPage() {
 
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#0F766E] bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-[#0F766E] hover:bg-emerald-100">
                   <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-                  <span>{importing ? "Đang đọc file..." : "Nhập Excel / CSV"}</span>
+                  <span>{importing ? "Đang đọc tệp…" : "Nhập Excel / CSV"}</span>
                   <input
                     type="file"
                     accept=".csv,.xlsx"
@@ -274,7 +274,7 @@ export function ClassesPage() {
                 <div className="rounded-lg border border-sky-200 bg-sky-50 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-semibold text-slate-900">
-                      Xem trước kết quả kiểm tra file (Dry-run)
+                      Xem trước danh sách trong tệp
                     </h3>
                     <div className="flex flex-wrap gap-2">
                       <StatusBadge tone="success" label={`Mới: ${previewData.new_count}`} />

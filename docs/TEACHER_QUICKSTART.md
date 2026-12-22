@@ -1,6 +1,6 @@
-# Hướng dẫn sử dụng nhanh cho Giáo viên — ExamGuard (`v0.1.0-beta.1`)
+# Hướng dẫn sử dụng nhanh cho Giáo viên — ExamGuard (v0.2, bản thử)
 
-Tài liệu tóm tắt quy trình tổ chức kiểm tra 1 lớp trên Windows Portable **không cần cài đặt và không cần Internet** (`EG-709`).
+Tổ chức kiểm tra một lớp bằng laptop của thầy/cô và điện thoại học sinh, **không cần cài đặt và không cần Internet**.
 
 ---
 
@@ -13,7 +13,7 @@ Tài liệu tóm tắt quy trình tổ chức kiểm tra 1 lớp trên Windows P
 5. Dữ liệu nằm trong thư mục **`ExamGuardData`** ngay cạnh app. Muốn chuyển máy, đóng app rồi chép cả app và thư mục này. Chỉ chép mình app thì app mở ra trống, vì dữ liệu còn ở chỗ cũ.
 6. Đang có phòng chờ hoặc đang thi mà đóng cửa sổ, app sẽ hỏi lại. Trong lúc đó máy không tự ngủ, nhưng **gập màn hình thì máy vẫn ngủ**: hãy để mở và cắm sạc.
 
-Các bước 1–4 ở mục 1 dưới đây là cho bản Windows v0.1. Từ mục 2 trở đi dùng chung.
+Mục 1 dưới đây là cho bản Windows v0.1, bản đó còn giao diện cũ. Từ mục 2 trở đi là giao diện v0.2 trên máy Mac.
 
 ## 1. Khởi chạy lần đầu (Windows, v0.1)
 
@@ -27,39 +27,43 @@ Các bước 1–4 ở mục 1 dưới đây là cho bản Windows v0.1. Từ m�
 
 ---
 
-## 2. Quy trình 5 bước tổ chức một buổi kiểm tra
+## 2. Tổ chức một buổi kiểm tra
 
-### Bước 1 — Nhập danh sách lớp (`/classes`)
-- Tạo lớp mới (ví dụ `12A1 · 2026-2027`).
-- Nhập học sinh thủ công hoặc bấm **Import Excel/CSV** (`dry-run` xem trước, kiểm tra trùng mã/sai định dạng trước khi lưu).
-- Có thể **Lưu trữ (Archive)** học sinh chuyển lớp mà vẫn bảo toàn lịch sử điểm cũ.
+App có bốn mục: **Buổi thi**, **Lớp**, **Đề**, **Cài đặt**. Mở app khi còn một buổi thi dở thì app vào thẳng buổi đó.
 
-### Bước 2 — Nhập đề & duyệt ngân hàng câu hỏi (`/questions`)
-- Tải lên đề gốc định dạng **`.docx`**, **`.pdf`** hoặc **`.xlsx`** (chọn mẫu Excel tương ứng).
-- Kiểm tra màn hình đối chiếu song song **Nội dung thô ↔ Bản hiển thị toán KaTeX/hình ảnh**.
-- Câu hỏi nào thiếu đáp án chuẩn hoặc tệp PDF scan ít chữ (`ANSWER_NOT_FOUND`, `MULTIPLE_KEYS_DETECTED`, `PDF_LOW_TEXT_DENSITY_OCR_NEEDED`) hệ thống sẽ giữ ở trạng thái **chờ xác minh** (tuyệt đối không tự đoán). Giáo viên chỉnh tay/chọn đáp án đúng rồi bấm **Duyệt vào ngân hàng**.
+### Bước 1. Lớp
 
-### Bước 3 — Tạo kỳ thi & Mở phòng chờ (`/exams/new`)
-- Chọn Lớp, chọn các câu đã duyệt, cấu hình thời gian làm bài, chế độ trộn đề/đáp án, và ngưỡng cảnh báo mất kết nối. Ô **Tự khóa khi mất kết nối** mặc định là 0, tức là tắt.
-- Chọn **Mở phòng chờ**:
-  - Màn hình hiện **mã QR**, **địa chỉ ngắn** và **mã phòng**. Học sinh quét QR, chạm tên mình, bấm **Đúng, vào phòng**. Không cần phát mã riêng cho từng em.
-  - Học sinh mở bằng địa chỉ ngắn thì gõ mã phòng 6 ký tự trước.
-  - Mục **Cần xem** liệt kê em cần thầy/cô nhìn lại: *Có máy khác chọn tên này*, *Máy này đã chọn một tên khác*, *Vào khi đang thi*, *Máy mới nhận lại tên này, chờ thầy/cô cho vào*. Bấm **Cho vào** hoặc **Đã xem**.
-  - Bấm **Cho cả lớp vào** sau khi đối chiếu sĩ số thật. Em trong mục Cần xem không được cho vào theo cách này, phải duyệt riêng.
-  - Em chọn nhầm tên khi còn chờ thì tự bấm **Em chọn nhầm tên**. Đã được cho vào rồi thì thầy/cô bấm **Gỡ tên khỏi máy này** kèm lý do (tối thiểu 3 ký tự); cũng dùng nút này khi em đổi điện thoại. Sau khi gỡ, máy mới chạm tên em sẽ hiện trong **Cần xem**; nhìn đúng em đang cầm máy rồi mới bấm **Cho vào**. Bài làm và đồng hồ của em giữ nguyên.
+- Tạo lớp, ví dụ `12A1`, năm học `2026-2027`.
+- Thêm từng em hoặc nhập danh sách từ Excel, CSV. App cho xem trước và báo mã trùng, sai định dạng trước khi lưu.
+- Em chuyển lớp thì **lưu trữ**; điểm cũ còn nguyên.
 
-### Bước 4 — Bắt đầu thi & Giám sát (`/exams/new`)
-- Bấm **Bắt đầu làm bài** — đồng hồ đếm ngược chạy chuẩn xác phía máy chủ.
-- Trong bảng giám sát:
-  - Dữ liệu chuyển tab (`APP_HIDDEN`), mất kết nối tạm thời (`SUSPECTED` / `DISCONNECTED`) chỉ là **tín hiệu cần kiểm tra** — **không kết luận gian lận tự động**.
-  - Nếu thầy/cô đã khóa một em hoặc bật tự khóa (`LOCKED_PENDING_REVIEW`), mở **Ngăn sự cố** xem lịch sử lưu bài cuối cùng rồi chọn **Mở khóa cho làm tiếp**, **Cộng thêm giờ**, hoặc **Kết thúc bài** kèm lý do.
-  - Có thể **Tạm dừng cả phòng** hoặc **Đóng phòng thu bài** bất kỳ lúc nào.
+### Bước 2. Đề
 
-### Bước 5 — Đề giấy dự phòng & Chấm phiếu OMR (`/paper`) — Tùy chọn công bằng
-- Với học sinh không có điện thoại hoặc khu vực rớt Wi-Fi:
-  1. Bấm **Sinh mã đề giấy** (ví dụ 4 mã `101..104`) — thứ tự tráo xác định ánh xạ ngược về cùng ngân hàng câu/đáp án.
-  2. Bấm **Tải PDF Đề in (A4)** và **Tải Phiếu tô OMR (A4)** để in cho học sinh.
-  3. Sau khi thu bài giấy, tải ảnh chụp/scan phiếu tô lên màn hình `/paper`. Các ô tô đúp, nét mờ hoặc thiếu góc định vị đều được gắn cờ để giáo viên kiểm tra trực quan rồi xác nhận đưa vào **cùng bảng điểm chung** (hệ thống chặn ghi đè bài thi online của học sinh đã nộp trực tuyến).
+- Bấm **Nhập đề từ tệp**, chọn tệp Word (`.docx`), PDF hoặc Excel (`.xlsx`). Mỗi tệp thành một đề mang tên tệp.
+- Khung **câu chờ xem** hiện bản học sinh sẽ thấy và chữ trong tệp gốc. Bấm **Duyệt n câu đã rõ** cho các câu app đọc chắc chắn.
+- Câu thiếu đáp án, hoặc có chỗ app đọc chưa chắc, ở lại trong khung. App không đoán đáp án. Thầy/cô so với tệp gốc, chọn đáp án, sửa chữ nếu cần, rồi bấm **Duyệt câu này**.
+- Đề sửa được bất kỳ lúc nào: đổi tên, đưa câu lên xuống, bỏ câu, thêm câu từ đề khác, ẩn. Buổi thi đã tạo không đổi theo.
+
+### Bước 3. Tạo buổi thi và mở phòng
+
+- Ở mục **Buổi thi**, bấm **Tạo buổi thi**, chọn lớp, đề, số phút rồi mở phòng. Trộn câu, trộn đáp án và bỏ bớt câu nằm trong phần tùy chọn.
+- Màn hình phòng chờ hiện **mã QR**, **địa chỉ ngắn** và **mã phòng**, chiếu được lên màn hình lớn. Học sinh quét QR, chạm tên mình, bấm **Đúng, vào phòng**. Em mở bằng địa chỉ ngắn thì gõ mã phòng 6 ký tự trước.
+- Mục **Cần xem** liệt kê em cần thầy/cô nhìn lại: *Có máy khác chọn tên này*, *Máy này đã chọn một tên khác*, *Vào khi đang thi*, *Máy mới nhận lại tên này, chờ thầy/cô cho vào*. Bấm **Cho vào** hoặc **Đã xem**.
+- Bấm **Cho cả lớp vào** sau khi đối chiếu sĩ số thật. Em trong mục Cần xem phải được duyệt riêng.
+- Em chọn nhầm tên khi còn chờ thì tự bấm **Em chọn nhầm tên**. Đã được cho vào rồi, hoặc khi em đổi điện thoại, thầy/cô bấm **Gỡ tên khỏi máy này** kèm lý do. Máy mới chạm tên em sẽ hiện trong **Cần xem**; nhìn đúng em đang cầm máy rồi mới bấm **Cho vào**. Bài làm và đồng hồ của em giữ nguyên.
+
+### Bước 4. Đang thi
+
+- Bấm **Bắt đầu làm bài**. Đồng hồ do laptop giữ.
+- Bốn con số cho biết bao nhiêu em đang làm, đã nộp, mất mạng, chưa vào. **Cần chú ý** ở trên cùng ghi tên em cần giúp và lý do. Đây là tín hiệu kỹ thuật, thầy/cô chỉ cần hỏi thăm em đó.
+- **Cộng giờ cả lớp**: chọn số phút và ghi lý do. Em đã nộp thì không được mở lại bài.
+- Chạm tên một em để cộng giờ riêng, tạm khóa, mở khóa hoặc kết thúc bài của em đó, đều kèm lý do.
+- **Tạm dừng** và **Đóng phòng thu bài** dùng được bất kỳ lúc nào.
+
+### Phiếu giấy cho em không có điện thoại (tùy chọn)
+
+- Trong buổi thi, mở **Phiếu giấy của buổi này**, tạo mã đề giấy rồi in đề và phiếu tô.
+- Thu bài xong, đưa ảnh chụp phiếu tô vào cùng trang. Ô tô đúp, nét mờ hoặc thiếu góc được đánh dấu để thầy/cô nhìn lại rồi mới xác nhận vào bảng điểm chung. Bài em đã nộp trên điện thoại không bị ghi đè.
 
 ---
 
@@ -71,28 +75,34 @@ Các bước 1–4 ở mục 1 dưới đây là cho bản Windows v0.1. Từ m�
 
 ---
 
-## 3. Chấm điểm, Sửa đáp án, Công bố & Phúc khảo (`/results`)
+## 3. Chấm điểm và công bố
 
-1. Sau khi đóng phòng (`CLOSED`), bấm **Chấm điểm tự động**.
-2. Kiểm tra phổ điểm và rà soát bài chưa nộp hoàn tất. Nếu phát hiện câu sai đề cần chỉnh đáp án chuẩn, cập nhật đáp án kèm **lý do** — hệ thống tạo **phiên bản chấm mới (`ScoreVersion v2`)** và lưu vết đầy đủ, **không sửa đè dữ liệu nộp gốc**.
-   - Nếu có mục **Đáp án đến muộn**, xem từng em, ghi lý do rồi chọn **Nhận đáp án** hoặc **Không nhận**. Xét hết mới duyệt được kết quả. Sau khi duyệt, máy chủ không nhận thêm đáp án. Giờ trên điện thoại chỉ để tham khảo vì học sinh chỉnh được.
-3. Chỉ khi bấm **Duyệt kết quả (`REVIEWED`)** rồi **Công bố (`PUBLISHED`)**, học sinh mới được phép xem điểm, đáp án đúng và tải **Biên nhận PDF / Thẻ chia sẻ PNG đã che PII**.
-4. Khi học sinh cần đối chiếu, mở **Hồ sơ Phúc khảo** của từng em để kiểm tra mã đề đảo, lịch sử từng lần lưu bài, biến đổi đáp án/điểm và chuỗi chữ ký kiểm toán `AuditEvent`.
+Sau khi đóng phòng, cùng trang buổi thi chuyển sang kết quả. Mỗi lúc chỉ có một nút chính cho bước tiếp theo.
+
+1. **Chấm điểm.**
+2. Nếu có mục **Đáp án đến muộn**, xem từng em, ghi lý do rồi chọn **Nhận đáp án** hoặc **Không nhận**. Xét hết mới duyệt được. Giờ trên điện thoại chỉ để tham khảo vì học sinh chỉnh được.
+3. Câu nào sai đáp án thì sửa đáp án đúng kèm lý do. App chấm lại và giữ cả lần chấm cũ; bài học sinh đã nộp không bị sửa.
+4. **Duyệt điểm.** Từ lúc này app không nhận thêm đáp án đến muộn.
+5. **Công bố.** Lúc này học sinh mới xem được điểm và đáp án đúng. Công bố rồi không thu lại được.
+
+Tải bảng điểm Excel ngay trên trang này. Chạm tên một em để xem lịch sử bài của em khi cần đối chiếu.
 
 ---
 
-## 4. Sao lưu & Khôi phục thảm họa (`/settings`)
+## 4. Cài đặt
 
-- ExamGuard tự sao lưu trước khi bắt đầu và sau khi đóng phòng. Nếu không sao lưu được, trang giám sát hiện cảnh báo và buổi thi vẫn chạy. Các bản sao lưu không tự xóa, thỉnh thoảng thầy/cô nên dọn bớt.
-- Buổi thi đã có học sinh chỉ **Ẩn** được. Xem lại ở trang kết quả: đánh dấu **Hiện buổi thi đã ẩn**, rồi bấm **Khôi phục**.
-- Muốn tự tạo thêm, bấm **Tạo bản sao lưu đầy đủ (.zip)** — chứa SQLite DB chuẩn + đề gốc + ảnh + biên nhận + đề/scan OMR có kiểm tra toàn vẹn `SHA-256`.
-- Nút **Kiểm tra thử** cho biết một bản sao lưu còn nguyên vẹn không. Trong app **chưa có** nút khôi phục từ tệp `.zip`.
-- Khi cần chuyển sang laptop mới: đóng ExamGuard, rồi chép cả app và thư mục `ExamGuardData` sang máy mới.
+- **Sao lưu:** app tự sao lưu trước khi bắt đầu làm bài và sau khi đóng phòng. Nếu không sao lưu được, màn hình đang thi báo và buổi thi vẫn chạy. Muốn có thêm một bản thì bấm **Sao lưu ngay**. Bản sao lưu không tự xóa, thỉnh thoảng thầy/cô nên dọn bớt. Bản sao lưu có tên và bài làm của học sinh, hãy cất ở nơi chỉ mình mở được.
+- **Kiểm tra** cho biết một bản sao lưu còn dùng được không. App **chưa có** nút khôi phục từ bản sao lưu.
+- **Mạng Wi-Fi:** laptop nối nhiều mạng thì chọn mạng học sinh đang dùng; mã QR đổi theo. Phần này cũng có các bước kiểm tra khi điện thoại không mở được trang thi.
+- **Ngưỡng mất kết nối:** bao lâu không có tín hiệu thì báo. **Tự tạm khóa bài khi mất mạng lâu** mặc định tắt.
+- **Nhật ký** ghi mọi việc đã làm và tự kiểm tra xem có bị sửa bên ngoài app không.
+- Buổi thi đã có học sinh chỉ **ẩn** được. Xem lại ở mục Buổi thi: đánh dấu **Hiện buổi thi đã ẩn**, rồi bấm **Khôi phục**.
+- Chuyển sang laptop mới: đóng app, chép cả app và thư mục `ExamGuardData` sang máy mới.
 
 ---
 
 ## 5. Xử lý nhanh sự cố hay gặp
 
-- **Mất điện hoặc tắt đột ngột:** mở lại ExamGuard trên cùng thư mục dữ liệu. Các câu đã báo "Đã lưu" được ghi xuống đĩa trước khi báo. Buổi thi sẽ tạm dừng và hỏi có bù giờ không. Nhóm phát triển mới thử bằng cách tắt ngang ứng dụng, chưa thử rút điện thật.
-- **Ổ đĩa báo đầy (`507` / không ghi được):** Giải phóng dung lượng ổ đĩa trước khi sao lưu tiếp; CSDL thi đang mở không bị hỏng.
+- **Mất điện hoặc tắt đột ngột:** mở lại ExamGuard trên cùng thư mục dữ liệu. Câu đã báo "Đã lưu" được ghi xuống đĩa trước khi báo. Buổi thi sẽ tạm dừng và hỏi có bù giờ không. Nhóm phát triển mới thử bằng cách tắt ngang ứng dụng, chưa thử rút điện thật.
+- **Báo ổ đĩa đầy hoặc không ghi được:** giải phóng dung lượng rồi sao lưu lại. Dữ liệu buổi thi đang mở không bị hỏng.
 - **Phát hành thử nghiệm (`Beta`):** Mọi kết quả sử dụng điểm chính thức cần tuân thủ quy chế kiểm tra hiện hành của nhà trường và Bộ GD&ĐT.

@@ -33,7 +33,7 @@ export function TeacherLayout({
   const { pathname } = useLocation();
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
-      <aside className="flex w-full shrink-0 items-center border-b border-slate-200 bg-white lg:block lg:min-h-screen lg:w-52 lg:border-b-0 lg:border-r">
+      <aside className="flex w-full shrink-0 items-center border-b border-slate-200 bg-white lg:sticky lg:top-0 lg:block lg:h-screen lg:w-52 lg:border-b-0 lg:border-r">
         <div className="hidden items-center gap-2.5 px-5 py-5 sm:flex">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1E3A5F] text-white">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />

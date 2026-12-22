@@ -9,6 +9,7 @@ import {
   type JoinRoomResponse,
 } from "../../api/client";
 import { createAnswerQueue, type AnswerQueue } from "../../lib/answerQueue";
+import { formatWhen } from "../../lib/examStatus";
 import { readItem, readSessionItem, writeItem, writeSessionItem } from "../../lib/safeStorage";
 import { StatusBadge } from "../../components/StatusBadge";
 import { forgetLastJoin, JoinByName } from "./JoinByName";
@@ -233,7 +234,7 @@ export function StudentJoinShell({ health, healthError }: StudentJoinShellProps)
                 </div>
                 <p className="text-xs leading-relaxed">
                   Thời gian ghi nhận:{" "}
-                  <span className="font-mono-data">{attempt.submitted_at ?? "Đã xác nhận"}</span>. Điểm số và đáp án chỉ mở sau khi giáo viên công bố kết quả toàn lớp.
+                  <span className="font-mono-data">{attempt.submitted_at ? formatWhen(attempt.submitted_at) : "Đã xác nhận"}</span>. Điểm số và đáp án chỉ mở sau khi giáo viên công bố kết quả toàn lớp.
                 </p>
               </div>
             ) : attempt.state === "PENDING_APPROVAL" ? (

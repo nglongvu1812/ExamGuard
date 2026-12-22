@@ -8,6 +8,9 @@ import {
   type CanonicalSyncResponse,
   type SaveAnswerAckResponse,
 } from "../../api/client";
+import { createAnswerQueue } from "../../lib/answerQueue";
+import { formatWhen } from "../../lib/examStatus";
+import { StudentExamPage } from "./StudentExamPage";
 import { StudentJoinShell } from "./StudentJoinShell";
 
 const health = null;
@@ -179,6 +182,30 @@ describe("màn hình làm bài", () => {
     await pass(4100);
     expect(option("Phương án b1")).toHaveAttribute("aria-pressed", "true");
     expect(option("Phương án a1")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("shows the submit time in local form", async () => {
+    const at = "2026-12-20T00:10:00Z";
+    room = { ...room, attempt_state: "SUBMITTED" };
+    const mine = await roomApi.getMyAttempt("token");
+    vi.mocked(roomApi.getMyAttempt).mockResolvedValue({ ...mine, submitted_at: at });
+    const home = await openExam();
+    expect(home.container.textContent).toContain(`Thời gian ghi nhận: ${formatWhen(at)}`);
+    home.unmount();
+
+    const queue = createAnswerQueue({ attemptId: "att", send: vi.fn() });
+    const paper = render(
+      <StudentExamPage
+        queue={queue}
+        studentToken="token"
+        attemptId="att"
+        studentName="Em Giả"
+        rosterCode="HS1"
+        onSubmitted={() => undefined}
+      />
+    );
+    await pass(4100); // the first check with the server
+    expect(paper.container.textContent).toContain(`Thời gian máy chủ ghi nhận: ${formatWhen(at)}`);
   });
 
   it("quay lại làm tiếp thì không tự nộp", async () => {

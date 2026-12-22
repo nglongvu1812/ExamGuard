@@ -57,7 +57,7 @@ export function JoinPoster({ link, joined, total, onClose }: JoinPosterProps) {
         if (e.key === "Escape") onClose();
         if (e.key === "Tab") e.preventDefault(); // one button, nothing else to reach
       }}
-      className="fixed inset-0 z-40 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-[4vw] overflow-auto bg-white p-[4vw]"
+      className="fixed inset-0 z-40 m-0 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-[4vw] overflow-auto bg-white p-[4vw]"
     >
       <button
         ref={closeRef}

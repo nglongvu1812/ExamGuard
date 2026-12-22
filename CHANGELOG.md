@@ -1,5 +1,18 @@
 # Changelog — ExamGuard
 
+## v0.2, đợt 4: Giao diện giáo viên (chưa phát hành)
+
+- Còn bốn mục: Buổi thi, Lớp, Đề, Cài đặt. Một buổi thi có một địa chỉ duy nhất từ phòng chờ tới công bố điểm.
+- Đề là một danh sách câu có thứ tự. Nhập một tệp là có một đề, dùng lại được cho nhiều buổi. Câu hỏi cũ được gom thành đề theo tên ngân hàng cũ.
+- Màn hình đang thi có bốn con số và mục "Cần chú ý" ghi rõ em nào cần giúp, vì sao. Cộng giờ được cho cả lớp.
+- Chấm, duyệt, công bố nằm ngay trong buổi thi, mỗi lúc một nút chính.
+- Chữ trên màn hình không còn từ kỹ thuật và tên trạng thái tiếng Anh. Giờ nộp hiện theo giờ của máy.
+- Sửa chữ trong câu hỏi không còn làm mất phần chữ nằm sau công thức.
+- "Duyệt các câu đã rõ" không duyệt câu mà app đọc chưa chắc.
+- Hướng dẫn tường lửa đúng theo máy Mac hoặc Windows.
+- Trên Mac, mục Mạng Wi-Fi gọi đúng tên từng mạng (Wi-Fi, Ethernet, Hotspot) và bỏ đường hầm VPN khỏi danh sách.
+- Bảng điểm Excel ghi giờ nộp theo giờ của máy và trạng thái phòng bằng tiếng Việt.
+
 ## v0.2, đợt 3: Vào phòng bằng tên (chưa phát hành)
 
 - Học sinh quét QR, chạm tên mình, xác nhận rồi chờ thầy/cô cho vào. Không còn mã tham gia cá nhân; mã cũ trong dữ liệu được xóa trắng sau khi sao lưu.

@@ -1,5 +1,16 @@
 # Progress Log — không được tự bịa trạng thái
 
+2026-12-22 — v0.2 đợt 4 "Giao diện giáo viên" (V4-401..V4-410): REVIEW
+- Đi thử trong app Mac thật (Mac Intel, macOS 15.8.3), thư mục riêng, lớp giả 45 em tên dài, 43 máy học sinh giả lập bằng HTTP. Hai buổi thi trọn vẹn, cửa sổ 1280×820 và 900×600:
+  - Mở app lần đầu, nhập đề `.docx` và Excel, chọn đáp án, duyệt câu, nhập danh sách lớp CSV, tạo buổi thi: đạt.
+  - Phòng chờ, chiếu QR, cho cả lớp vào, bắt đầu khi còn 2 em chưa vào: đạt.
+  - Đang thi: bốn con số và "Cần chú ý" đúng với 6 máy mất mạng, 10 máy đã nộp; cộng 5 phút cho 33 em chưa nộp; ngăn chi tiết một em; mã vào phòng; tạm dừng, tiếp tục; bấm sang mục Lớp rồi quay lại không bị kéo về: đạt. Ở 900×600 không cuộn ngang, "Cần chú ý" ở ngay dưới đồng hồ.
+  - `kill -9` máy chủ khi đang xem: trang giữ số liệu cũ kèm dòng báo, máy chủ tự chạy lại, hỏi bù giờ. Đối chiếu 43 máy với CSDL: không thiếu đáp án nào.
+  - Đóng phòng, đáp án đến muộn chặn nút duyệt cho tới khi xử lý, chấm, duyệt, công bố (điện thoại chỉ xem được sau khi công bố), tải Excel về thư mục Tải về, Cài đặt: đạt.
+- Lỗi tìm thấy lúc đi thử, đã sửa và xem lại trên bản dựng mới: màn chiếu QR hở mép dưới lộ tên học sinh; cột mục cuộn mất; ô chọn bị dẹt; chữ "Dry-run"; bảng điểm Excel ghi giờ quốc tế và "PUBLISHED"; mạng trên Mac tên "LAN Interface".
+- Chưa thử trong app: đổi ngưỡng của một buổi đang thi, sửa đáp án rồi chấm lại, phiếu giấy, nhập đề PDF, khóa tạm và gỡ tên (đều có test tự động); iPhone thật; Windows.
+- Kiểm tra tự động (mọi mục của `tools/verify.sh`, chạy song song): 208 pytest, 223 vitest, ruff, mypy, eslint, tsc, build, cargo clippy, cargo test 7/7 đều đạt.
+
 2026-12-22 — v0.2 đợt 2 "App Mac" (V2-201..V2-208): REVIEW; V2-209 (iPhone thật): BLOCKED
 - Thử trên app thật (Mac Intel, Core i3-12100F, macOS 15.8.3) với lớp giả 2 em, app chép sang thư mục riêng:
   - Mở app vào thẳng trang giáo viên, không PIN, không Terminal. Mở lần hai vẫn một app và một máy chủ.

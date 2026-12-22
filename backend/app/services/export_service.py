@@ -146,6 +146,9 @@ def mask_roster_code(roster_code: str) -> str:
     return f"{code[:2]}***{code[-2:]}"
 
 
+ROOM_STATUS_TEXT = {"CLOSED": "Đã thu bài", "REVIEWED": "Đã duyệt điểm", "PUBLISHED": "Đã công bố"}
+
+
 def _format_dt_local(dt: datetime | None) -> str:
     if dt is None:
         return "—"
@@ -535,7 +538,7 @@ def export_exam_grades_xlsx(
                 neutralize_excel_formula(str(row.get("roster_code", ""))),
                 neutralize_excel_formula(str(row.get("full_name", ""))),
                 neutralize_excel_formula(str(row.get("status_label", ""))),
-                str(row.get("submitted_at") or "—"),
+                _format_dt_local(datetime.fromisoformat(at) if (at := row.get("submitted_at")) else None),
                 row.get("raw_correct") if row.get("raw_correct") is not None else "—",
                 row.get("total_questions") if row.get("total_questions") is not None else "—",
                 round(float(score_val), 2) if isinstance(score_val, int | float) else "—",
@@ -562,7 +565,7 @@ def export_exam_grades_xlsx(
         ("Tên kỳ thi", neutralize_excel_formula(exam.title)),
         ("Mã phòng", neutralize_excel_formula(exam.room_code)),
         ("Lớp", neutralize_excel_formula(classroom_name)),
-        ("Trạng thái phòng", exam.status),
+        ("Trạng thái phòng", ROOM_STATUS_TEXT.get(exam.status, "Chưa thu bài")),
         ("Tổng sĩ số", stats["total_students"]),
         ("Số bài đã chấm", stats["graded_count"]),
         ("Chưa nộp / Chưa thi", stats["unsubmitted_count"]),

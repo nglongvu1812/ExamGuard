@@ -70,6 +70,30 @@ def _discover_windows_interfaces() -> list[tuple[str, str]]:
     return results
 
 
+def _discover_macos_interfaces() -> list[tuple[str, str]]:
+    """Addresses of real ports, by the name System Settings gives them. VPN tunnels are left out."""
+    try:
+        ports, addresses = (
+            subprocess.check_output(command, text=True, encoding="utf-8", errors="replace", timeout=3)
+            for command in (["/usr/sbin/networksetup", "-listallhardwareports"], ["/sbin/ifconfig"])
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+    names = {dev: name for name, dev in re.findall(r"Hardware Port: (.+)\nDevice: (\S+)", ports)}
+    results: list[tuple[str, str]] = []
+    device = ""
+    for line in addresses.splitlines():
+        if line and not line[0].isspace():
+            device = line.split(":")[0]
+        elif match := re.match(r"\s+inet (\d+\.\d+\.\d+\.\d+)", line):
+            # "Internet Sharing" gives out Wi-Fi on a bridge that is not a hardware port.
+            name = names.get(device) or ("Hotspot" if device.startswith("bridge") else None)
+            if name:
+                results.append((name, match.group(1)))
+    return results
+
+
 def _discover_socket_fallback() -> list[tuple[str, str]]:
     """Cross-platform fallback interface discovery via local socket bindings."""
     candidates: list[tuple[str, str]] = []
@@ -77,13 +101,13 @@ def _discover_socket_fallback() -> list[tuple[str, str]]:
         hostname = socket.gethostname()
         for info in socket.getaddrinfo(hostname, None, socket.AF_INET):
             ip = str(info[4][0])
-            candidates.append(("LAN Interface", ip))
+            candidates.append(("Mạng của máy này", ip))
     except OSError:
         pass
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
             sock.connect(("10.255.255.255", 1))
-            candidates.append(("Primary Route", str(sock.getsockname()[0])))
+            candidates.append(("Mạng của máy này", str(sock.getsockname()[0])))
     except OSError:
         pass
     return candidates
@@ -91,9 +115,12 @@ def _discover_socket_fallback() -> list[tuple[str, str]]:
 
 def discover_lan_interfaces(port: int) -> list[NetworkInterfaceInfo]:
     """Enumerate valid private/LAN IPv4 interfaces dynamically (never hardcode IP)."""
+    system = platform.system()
     raw_pairs = (
         _discover_windows_interfaces()
-        if platform.system().lower() == "windows"
+        if system == "Windows"
+        else _discover_macos_interfaces()
+        if system == "Darwin"
         else []
     )
     if not raw_pairs:

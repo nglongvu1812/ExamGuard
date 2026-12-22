@@ -19,8 +19,11 @@ function clock(iso: string): string {
 /** Answers that arrived after time was up, next to what the submission already holds. */
 export function LateAnswersPanel({ overview, busy = false, onDecide }: LateAnswersPanelProps) {
   if (overview.late_answers.length === 0) return null;
+  const waiting = overview.late_answers.some((g) => g.decision === "PENDING");
   return (
-    <section className="rounded-xl border border-amber-300 bg-white p-5 space-y-4">
+    <section
+      className={`rounded-xl border bg-white p-5 space-y-4 ${waiting ? "border-amber-300" : "border-slate-200"}`}
+    >
       <div>
         <h2 className="text-base font-semibold text-slate-900">Đáp án đến muộn</h2>
         <p className="mt-1 text-sm text-slate-700">

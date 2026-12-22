@@ -26,6 +26,16 @@
     outline-offset: 2px;
   }
 
+  /* WebKit on macOS ignores padding on native selects, so they come out half the height of an input. */
+  select {
+    appearance: none;
+    padding-right: 2rem !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.6rem center;
+    background-size: 1rem;
+  }
+
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;

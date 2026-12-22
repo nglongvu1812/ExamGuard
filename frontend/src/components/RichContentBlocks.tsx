@@ -33,7 +33,7 @@ function MathSpan({ latex }: { latex: string }) {
   }
   return (
     <span
-      className="inline-block max-w-full overflow-x-auto align-middle"
+      className="inline-block max-w-full overflow-x-auto overflow-y-hidden py-1 align-middle"
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );

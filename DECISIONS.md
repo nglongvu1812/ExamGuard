@@ -123,6 +123,21 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Migration: `0010_join_by_name` thêm cột `attempts.join_flags`, xóa trắng `student_invites.invite_code` (bản mã đọc được) sau khi `upgrade_to_head` đã sao lưu; `code_hash` và các dòng cũ giữ nguyên. Có `downgrade` bỏ cột.
 - Test: `backend/tests/test_v03_join_by_name.py`, `frontend/src/pages/student/StudentJoin.test.tsx`, các test phòng chờ trong `TeacherAlerts.test.tsx`.
 
+## ADR-019 — Đề là danh sách câu có thứ tự; bốn mục cho giáo viên — Accepted
+
+- Date / owner: 2026-12-22, người dùng duyệt plan đợt 4 (`docs/superpowers/plans/2026-12-22-dot-4-giao-dien-giao-vien.md`).
+- Context: giáo viên phải đi qua bảy mục, một trang phòng thi 1.350 dòng và ô nhập "tên ngân hàng" cho từng câu. Muốn mở lại một đề cũ thì phải tích lại từng câu.
+- Decision:
+  - Thêm **Đề** (`question_sets`, `question_set_items`): một danh sách câu đã duyệt, có thứ tự. Nhập một tệp tạo một Đề mang tên tệp. Câu chưa duyệt không nằm trong Đề. Sửa Đề gồm đổi tên, đổi thứ tự, bỏ câu, thêm câu từ đề khác, ẩn; không xóa câu khỏi cơ sở dữ liệu.
+  - Buổi thi giữ bản chụp riêng trong `exam_questions` như trước. Sửa hay ẩn Đề không đổi buổi thi đã tạo.
+  - Bốn mục: Buổi thi, Lớp, Đề, Cài đặt. Một địa chỉ `/exams/:examId` cho cả đời một buổi thi; màn hình đi theo trạng thái (phòng chờ, đang thi, kết quả). Địa chỉ cũ được chuyển hướng.
+  - "Duyệt các câu đã rõ" bỏ qua câu mà bộ đọc tệp có cảnh báo; giáo viên so với tệp gốc rồi duyệt từng câu.
+- Alternatives considered: giữ `bank_name` làm nhãn (không có thứ tự, trùng tên thì lẫn câu); bản chụp Đề có phiên bản (thừa, vì buổi thi đã có bản chụp).
+- Consequences (đổi lại): bỏ một câu khỏi Đề thì câu đó không còn hiện ở đâu, trừ khi còn trong đề khác; muốn dùng lại phải nhập lại tệp. Tệp PDF nhiều cảnh báo phải duyệt từng câu. `bank_name` còn trong cơ sở dữ liệu nhưng giao diện không dùng.
+- Security/privacy/fairness impact: không đường dẫn mới nào có trên cổng học sinh. Trang Đề có đáp án đúng, chỉ mở được trên máy giáo viên.
+- Migration: `0011_question_sets` thêm hai bảng, gom câu cũ theo `bank_name` thành Đề theo thứ tự duyệt; có `downgrade`, có sao lưu trước khi nâng cấp.
+- Test: `backend/tests/test_v04_question_sets.py`, `test_v04_teacher_wording.py`, `frontend/src/pages/teacher/exams/*.test.tsx`, `sets/sets.test.tsx`, `settings/settings.test.tsx`, `src/lib/wording.test.ts`.
+
 ## New ADR template
 
 ```text
