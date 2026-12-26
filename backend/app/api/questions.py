@@ -11,6 +11,7 @@ from app.security.auth import TeacherPrincipal, require_teacher
 from app.services.answer_format import QuestionType
 from app.services.question_service import (
     approve_question_draft,
+    discard_question_draft,
     import_exam_file,
     list_approved_questions,
     update_question_draft,
@@ -199,6 +200,15 @@ def post_approve_draft(
     return {"question_id": ver.question_id, "version_id": ver.id, "status": "APPROVED"}
 
 
+@router.post("/drafts/{draft_id}/discard", response_model=QuestionDraftDTO)
+def post_discard_draft(
+    draft_id: str,
+    teacher: TeacherPrincipal = Depends(require_teacher),
+    db: Session = Depends(get_db),
+) -> QuestionDraftDTO:
+    return _draft_to_dto(discard_question_draft(db, draft_id=draft_id, teacher_id=teacher.teacher_id))
+
+
 @router.post("/import/{job_id}/approve-ready")
 def post_approve_ready_in_job(
     job_id: str,
@@ -209,7 +219,7 @@ def post_approve_ready_in_job(
     drafts = (
         db.execute(
             select(QuestionDraft)
-            .where(QuestionDraft.import_job_id == job_id, QuestionDraft.status != "APPROVED")
+            .where(QuestionDraft.import_job_id == job_id, QuestionDraft.status.not_in(("APPROVED", "DISCARDED")))
             .order_by(QuestionDraft.position.asc())
         )
         .scalars()

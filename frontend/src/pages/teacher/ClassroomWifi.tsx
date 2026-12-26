@@ -78,7 +78,14 @@ export function WifiNameAndPassword({ wifi }: { wifi: ClassroomWifiDTO }) {
   );
 }
 
-export function ClassroomWifi({ wifi, classSize }: { wifi: ClassroomWifiState; classSize?: number }) {
+interface ClassroomWifiProps {
+  wifi: ClassroomWifiState;
+  classSize?: number;
+  /** Students already in the room: a new network takes them out of it. */
+  joined?: number;
+}
+
+export function ClassroomWifi({ wifi, classSize, joined = 0 }: ClassroomWifiProps) {
   const confirm = useConfirm();
   const { status, busy, error, start, stop } = wifi;
   if (!status) return null;
@@ -106,6 +113,17 @@ export function ClassroomWifi({ wifi, classSize }: { wifi: ClassroomWifiState; c
         danger: true,
       }));
     if (ok) await stop();
+  };
+
+  const turnOn = async () => {
+    const ok =
+      joined === 0 ||
+      (await confirm({
+        title: "Phát Wi-Fi từ máy này",
+        message: `Đã có ${joined} em vào phòng. Địa chỉ phòng sẽ đổi nên các em có thể phải nối Wi-Fi mới, quét lại mã và chờ cho vào lần nữa.`,
+        confirmLabel: "Phát Wi-Fi",
+      }));
+    if (ok) await start();
   };
 
   const crowded = classSize === undefined || classSize > USUAL_LIMIT;
@@ -148,7 +166,7 @@ export function ClassroomWifi({ wifi, classSize }: { wifi: ClassroomWifiState; c
             Học sinh vào Wi-Fi này để làm bài, không cần Internet. Wi-Fi máy đang dùng có thể bị ngắt.
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy} onClick={() => void start()} className="btn btn-line">
+            <button type="button" disabled={busy} onClick={() => void turnOn()} className="btn btn-line">
               <Wifi aria-hidden="true" />
               {busy ? "Đang bật Wi-Fi…" : "Phát Wi-Fi từ máy này"}
             </button>

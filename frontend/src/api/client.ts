@@ -228,6 +228,7 @@ async function fetchJson<T>(url: string, init?: RequestInit, authMode?: "teacher
     }
     throw new ApiError(detail, response.status, response.headers.get("X-ExamGuard-Code"));
   }
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
@@ -248,6 +249,10 @@ export const systemApi = {
   getNetworkStatus(selectedIp?: string): Promise<NetworkStatusResponse> {
     const query = selectedIp ? `?selected_ip=${encodeURIComponent(selectedIp)}` : "";
     return fetchJson<NetworkStatusResponse>(`/api/v1/system/network${query}`);
+  },
+  /** The server remembers it for the next time the app opens. */
+  rememberNetwork(ip: string): Promise<void> {
+    return fetchJson<void>("/api/v1/system/network", { method: "POST", body: JSON.stringify({ ip }) }, "teacher");
   },
 };
 
@@ -509,6 +514,9 @@ export const questionApi = {
       { method: "POST" },
       "teacher"
     );
+  },
+  discardDraft(draftId: string): Promise<QuestionDraftDTO> {
+    return fetchJson<QuestionDraftDTO>(`/api/v1/questions/drafts/${draftId}/discard`, { method: "POST" }, "teacher");
   },
   approveReadyInJob(jobId: string): Promise<{ approved_count: number; skipped_count: number }> {
     return fetchJson<{ approved_count: number; skipped_count: number }>(

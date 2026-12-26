@@ -366,6 +366,28 @@ def update_question_draft(
     return draft
 
 
+def discard_question_draft(db: Session, *, draft_id: str, teacher_id: int) -> QuestionDraft:
+    """The teacher does not want this question. The draft stays on record and can still be approved."""
+    draft = db.get(QuestionDraft, draft_id)
+    if draft is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy câu hỏi nháp.")
+    if draft.status == "APPROVED":
+        raise HTTPException(status_code=409, detail="Câu này đã duyệt. Hãy bỏ câu khỏi đề ở danh sách bên dưới.")
+    draft.status = "DISCARDED"
+    record_audit_event(
+        db,
+        actor_type="teacher",
+        actor_id=str(teacher_id),
+        action="DISCARD_QUESTION_DRAFT",
+        target_type="question_draft",
+        target_id=draft.id,
+        details={"position": draft.position},
+    )
+    db.commit()
+    db.refresh(draft)
+    return draft
+
+
 def approve_question_draft(
     db: Session,
     *,

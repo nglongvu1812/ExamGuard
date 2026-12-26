@@ -6,6 +6,7 @@ Knows nothing about Windows; ``Radio`` does. The password is shown to the class 
 from __future__ import annotations
 
 import json
+import logging
 import secrets
 import sys
 import threading
@@ -18,7 +19,10 @@ from app.db.models import SystemMetadata
 from app.launcher.network import generate_qr_svg
 from app.launcher.windows_wifi import WifiError, WifiProblem, WindowsRadio
 from app.services.exam_service import open_exam_ids
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
+
+logger = logging.getLogger(__name__)
 
 SAVED_KEY = "classroom_wifi"
 # Windows needs a few seconds to give the new network its address.
@@ -124,10 +128,14 @@ class ClassroomWifi:
     def stop(self) -> WifiStatus:
         """The teacher turns it off."""
         with self._switching:
-            with self._session_factory() as db:
-                saved = self._saved(db)
-            if saved:
-                self._save({**saved, "on": False})
+            try:
+                with self._session_factory() as db:
+                    saved = self._saved(db)
+                if saved:
+                    self._save({**saved, "on": False})
+            except (SQLAlchemyError, OSError):
+                # At worst the next launch offers to turn it on again.
+                logger.exception("Could not note that the classroom Wi-Fi was turned off")
             self._turn_off()
         return self.status()
 

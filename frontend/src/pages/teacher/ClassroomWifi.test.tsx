@@ -34,7 +34,7 @@ describe("phòng chờ", () => {
   it("bật rồi hiện mã, tên, mật khẩu và số máy", async () => {
     vi.spyOn(wifiApi, "get").mockResolvedValue(wifiOff());
     vi.spyOn(wifiApi, "start").mockResolvedValue(wifiOn());
-    await openExam("WAITING", snapshot());
+    await openExam("WAITING", snapshot({ roster: [student({ attempt_id: null })] }));
     await press("Phát Wi-Fi từ máy này");
     const card = within(screen.getByRole("region", { name: "Wi-Fi của máy này" }));
     expect(card.getByLabelText("Mã QR vào Wi-Fi ExamGuard-AB23")).toBeInTheDocument();
@@ -62,9 +62,21 @@ describe("phòng chờ", () => {
   it("không bật được thì nói lý do của máy chủ", async () => {
     vi.spyOn(wifiApi, "get").mockResolvedValue(wifiOff());
     vi.spyOn(wifiApi, "start").mockRejectedValue(new ApiError("Máy này chưa phát được Wi-Fi. Thử lại.", 409, null));
-    await openExam("WAITING", snapshot());
+    await openExam("WAITING", snapshot({ roster: [student({ attempt_id: null })] }));
     await press("Phát Wi-Fi từ máy này");
     expect(screen.getByRole("alert")).toHaveTextContent("Máy này chưa phát được Wi-Fi. Thử lại.");
+  });
+
+  it("đã có em vào phòng thì hỏi trước khi bật", async () => {
+    vi.spyOn(wifiApi, "get").mockResolvedValue(wifiOff());
+    const start = vi.spyOn(wifiApi, "start").mockResolvedValue(wifiOn());
+    await openExam("WAITING", snapshot());
+    await press("Phát Wi-Fi từ máy này");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Đã có 1 em vào phòng.");
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Phát Wi-Fi" }));
+    await tick();
+    expect(start).toHaveBeenCalledTimes(1);
   });
 
   it("đang có buổi thi thì hỏi trước khi tắt", async () => {

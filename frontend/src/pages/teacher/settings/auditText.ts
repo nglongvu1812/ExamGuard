@@ -19,6 +19,7 @@ export const AUDIT_TEXT: Record<string, string> = {
   DELETE_EXAM: "Xóa buổi thi chưa ai vào",
   DEVICE_REBOUND: "Học sinh vào bằng máy khác sau khi được gỡ tên",
   DUPLICATE_ATTEMPT_BLOCKED: "Có máy khác chọn tên đã có chủ",
+  DISCARD_QUESTION_DRAFT: "Bỏ câu hỏi chưa duyệt",
   EDIT_QUESTION_DRAFT: "Sửa câu hỏi chưa duyệt",
   EXAM_INTERRUPTED: "Buổi thi bị gián đoạn",
   EXPORT_EXAM_XLSX: "Tải bảng điểm Excel",

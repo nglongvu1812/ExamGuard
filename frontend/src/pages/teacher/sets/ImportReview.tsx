@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { questionApi, type QuestionDraftDTO } from "../../../api/client";
+import { useConfirm } from "../../../components/ConfirmDialog";
 import { KeyPicker } from "../../../components/KeyPicker";
 import { RichContentBlocks } from "../../../components/RichContentBlocks";
 import { isWholeKey, KIND_LABEL, type QuestionType } from "../../../lib/answerFormat";
@@ -116,6 +117,7 @@ const isClear = (d: QuestionDraftDTO) => d.warnings.length === 0 && hasWholeKey(
 
 /** The questions of an imported file that the teacher has not let into the Đề yet. */
 export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
+  const confirm = useConfirm();
   const [drafts, setDrafts] = useState<QuestionDraftDTO[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [edited, setEdited] = useState<Edited | null>(null);
@@ -124,7 +126,7 @@ export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
 
   const load = useCallback(async () => {
     const job = await questionApi.getImportJob(jobId);
-    setDrafts(job.drafts.filter((d) => d.status !== "APPROVED"));
+    setDrafts(job.drafts.filter((d) => d.status !== "APPROVED" && d.status !== "DISCARDED"));
   }, [jobId]);
 
   useEffect(() => {
@@ -150,6 +152,15 @@ export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
       await load();
       await onApproved();
     });
+  const discard = async (draft: QuestionDraftDTO) => {
+    const ok = await confirm({
+      title: "Bỏ câu này",
+      message: `Câu ${draft.position} sẽ không vào đề và không hiện ở đây nữa. Muốn dùng lại thì nhập lại tệp.`,
+      confirmLabel: "Bỏ câu",
+      danger: true,
+    });
+    if (ok) await approve(() => questionApi.discardDraft(draft.id));
+  };
   const change = (draft: QuestionDraftDTO, payload: Parameters<typeof questionApi.updateDraft>[1]) =>
     act(async () => {
       const next = await questionApi.updateDraft(draft.id, payload);
@@ -345,14 +356,24 @@ export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
             </details>
           )}
 
-          <button
-            type="button"
-            disabled={busy || !hasKey || edited !== null}
-            onClick={() => void approve(() => questionApi.approveDraft(selected.id))}
-            className="rounded-lg border border-[#0F766E] px-4 py-2 font-semibold text-[#0F766E] hover:bg-emerald-50 disabled:opacity-50"
-          >
-            Duyệt câu này
-          </button>
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              disabled={busy || !hasKey || edited !== null}
+              onClick={() => void approve(() => questionApi.approveDraft(selected.id))}
+              className="rounded-lg border border-[#0F766E] px-4 py-2 font-semibold text-[#0F766E] hover:bg-emerald-50 disabled:opacity-50"
+            >
+              Duyệt câu này
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void discard(selected)}
+              className="font-semibold text-red-700 underline disabled:opacity-50"
+            >
+              Bỏ câu này
+            </button>
+          </div>
         </div>
       </div>
     </section>

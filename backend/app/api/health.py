@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any, Literal
 
+from app.db.models import SystemMetadata
 from app.db.session import check_db_integrity
 from app.launcher.network import (
     NetworkInterfaceInfo,
@@ -12,8 +13,12 @@ from app.launcher.network import (
     generate_qr_svg,
     get_firewall_guide,
 )
-from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel
+from app.security.auth import require_teacher
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
+
+# By name: the router may give the laptop another number tomorrow.
+CHOSEN_NETWORK_KEY = "chosen_network"
 
 router = APIRouter(prefix="/api/v1", tags=["system"])
 
@@ -73,9 +78,13 @@ def _hosting(state: Any) -> bool:
     return bool(state.classroom_wifi.on)
 
 
-def _pick(interfaces: list[NetworkInterfaceInfo], selected_ip: str | None) -> NetworkInterfaceInfo | None:
-    """The chosen network, or the recommended one."""
-    matched = next((iface for iface in interfaces if iface.ip == selected_ip), None)
+def _pick(state: Any, interfaces: list[NetworkInterfaceInfo], ip: str | None) -> NetworkInterfaceInfo | None:
+    """The network just chosen, else the one chosen before, else the recommended one."""
+    matched = next((iface for iface in interfaces if iface.ip == ip), None)
+    if matched is None and not _hosting(state):
+        with state.session_factory() as db:
+            saved = db.get(SystemMetadata, CHOSEN_NETWORK_KEY)
+        matched = next((iface for iface in interfaces if saved and iface.name == saved.value), None)
     return matched or next(iter(interfaces), None)
 
 
@@ -87,11 +96,28 @@ def student_address(state: Any, selected_ip: str | None = None) -> tuple[str, Ow
     """http://<ip>:<student port> for the phones, and whether it is on the Wi-Fi this laptop gives out."""
     port = student_port(state)
     hosting = _hosting(state)
-    picked = _pick(discover_lan_interfaces(port, hosting), selected_ip)
+    picked = _pick(state, discover_lan_interfaces(port, hosting), selected_ip)
     own_wifi: OwnWifi = None
     if hosting and (picked is None or picked.kind != "hotspot"):
         own_wifi = "waiting" if state.classroom_wifi.waiting_for_address else "missing"
     return _join_url(picked, port).removesuffix("/join"), own_wifi
+
+
+class ChooseNetworkRequest(BaseModel):
+    ip: str = Field(max_length=64)
+
+
+@router.post("/system/network", status_code=204, dependencies=[Depends(require_teacher)])
+def post_choose_network(payload: ChooseNetworkRequest, request: Request) -> None:
+    """Remember which network the phones should use, also after the app is closed."""
+    state = request.app.state
+    found = discover_lan_interfaces(student_port(state), _hosting(state))
+    chosen = next((iface for iface in found if iface.ip == payload.ip), None)
+    if chosen is None:
+        raise HTTPException(status_code=404, detail="Máy không còn nối mạng này.")
+    with state.session_factory() as db:
+        db.merge(SystemMetadata(key=CHOSEN_NETWORK_KEY, value=chosen.name))
+        db.commit()
 
 
 @router.get("/system/network", response_model=NetworkStatusResponse)
@@ -102,7 +128,7 @@ def get_network_status(
     port = student_port(request.app.state)
     hosting = _hosting(request.app.state)
     interfaces = discover_lan_interfaces(port, hosting)
-    selected_url = _join_url(_pick(interfaces, selected_ip), port)
+    selected_url = _join_url(_pick(request.app.state, interfaces, selected_ip), port)
 
     return NetworkStatusResponse(
         port=port,

@@ -319,3 +319,17 @@ def test_schema_upgrade_keeps_old_questions(tmp_path: Path) -> None:
     command.upgrade(config, "head")
     with sqlite3.connect(path) as raw:
         assert raw.execute("SELECT question_type FROM question_versions").fetchall() == [("single_choice",)]
+
+
+def test_an_unwanted_draft_can_be_left_out_and_taken_back(api: Any) -> None:
+    job = upload(api, exam_file())
+    draft = job["drafts"][0]
+    url = f"/api/v1/questions/drafts/{draft['id']}"
+    assert api.post(f"{url}/discard").json()["status"] == "DISCARDED"
+    assert api.get("/api/v1/question-sets").json()[0]["waiting_count"] == 7
+    done = api.post(f"/api/v1/questions/import/{job['job_id']}/approve-ready").json()
+    assert (done["approved_count"], done["skipped_count"]) == (6, 1)  # the reader was unsure about one
+    bank = api.get("/api/v1/questions/bank").json()
+    assert not any("Thủ đô" in text(q["blocks"]) for q in bank)
+    assert api.post(f"{url}/approve").status_code == 200
+    assert api.post(f"{url}/discard").status_code == 409  # an approved question is taken out of its set instead

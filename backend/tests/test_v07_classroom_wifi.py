@@ -402,3 +402,56 @@ def test_mac_steps_start_with_what_the_mac_needs(room: Room) -> None:
     assert any("có Internet" in step for step in steps)
     wifi, _ = host(room)
     assert wifi.status().manual_steps == []
+
+
+def test_a_broken_database_does_not_keep_the_wifi_on(room: Room, monkeypatch: pytest.MonkeyPatch) -> None:
+    wifi, radio = host(room)
+    wifi.start()
+
+    def broken(*_: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(wifi, "_save", broken)
+    assert not wifi.stop().on
+    assert radio.stops == 1
+
+
+TWO_NETWORKS = """
+Wireless LAN adapter Wi-Fi:
+
+   IPv4 Address. . . . . . . . . . . : {wifi}
+
+Ethernet adapter Ethernet:
+
+   IPv4 Address. . . . . . . . . . . : 192.168.1.9
+"""
+
+
+def test_the_chosen_network_is_remembered_by_name(room: Room, monkeypatch: pytest.MonkeyPatch) -> None:
+    def laptop_has(wifi: str) -> None:
+        text = TWO_NETWORKS.format(wifi=wifi)
+        monkeypatch.setattr("app.launcher.network.subprocess.check_output", lambda *_, **__: text)
+
+    def shown() -> str:
+        url = room.client.get("/api/v1/system/network").json()["selected_url"]
+        link = room.teacher("GET", f"/rooms/{room.exam_id}/join-link").json()["short_url"]
+        assert httpx.URL(link).host == httpx.URL(url).host
+        return httpx.URL(url).host
+
+    monkeypatch.setattr("app.launcher.network.platform.system", lambda: "Windows")
+    laptop_has("10.20.0.7")
+    default = shown()
+    other = ({"10.20.0.7", "192.168.1.9"} - {default}).pop()
+    assert room.client.post("/api/v1/system/network", json={"ip": other}).status_code == 401
+    assert room.teacher("POST", "/system/network", json={"ip": "8.8.8.8"}).status_code == 404
+    assert room.teacher("POST", "/system/network", json={"ip": other}).status_code == 204
+    assert shown() == other
+    room.reopen()
+    assert shown() == other
+    if other == "10.20.0.7":
+        laptop_has("10.20.0.55")  # the router gave the laptop another number
+        assert shown() == "10.20.0.55"
+    wifi, _ = host(room)
+    monkeypatch.setattr("app.launcher.network.subprocess.check_output", lambda *_, **__: SCHOOL_AND_OURS)
+    wifi.start()
+    assert shown() == "192.168.137.1"  # our own Wi-Fi comes first while it is on

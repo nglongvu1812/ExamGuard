@@ -228,6 +228,23 @@ describe("câu chờ xem", () => {
     expect(change).toHaveBeenLastCalledWith("d1", { question_type: "short_answer" });
   });
 
+  it("bỏ câu không dùng thì hỏi lại rồi mới bỏ", async () => {
+    const { state } = await open("/sets/set", {
+      set: questionSetDetail(0, { import_job_id: "job" }),
+      drafts: [draft(1), draft(2)],
+    });
+    const drop = vi.spyOn(questionApi, "discardDraft").mockImplementation(async () => {
+      state.drafts[0]!.status = "DISCARDED";
+      return state.drafts[0]!;
+    });
+    await press("Bỏ câu này");
+    expect(drop).not.toHaveBeenCalled();
+    await press("Bỏ câu", screen.getByRole("alertdialog"));
+    await settle();
+    expect(drop).toHaveBeenCalledWith("d1");
+    expect(screen.getByRole("heading", { name: "Còn 1 câu chờ thầy/cô xem" })).toBeInTheDocument();
+  });
+
   it("sửa chữ không làm mất công thức hay đổi thứ tự các đoạn", async () => {
     const blocks = [
       { type: "text", text: "Tính " },

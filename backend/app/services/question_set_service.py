@@ -122,7 +122,7 @@ def list_question_sets(
         job_id: count
         for job_id, count in db.execute(
             select(QuestionDraft.import_job_id, func.count())
-            .where(QuestionDraft.status != "APPROVED")
+            .where(QuestionDraft.status.not_in(("APPROVED", "DISCARDED")))
             .group_by(QuestionDraft.import_job_id)
         )
     }

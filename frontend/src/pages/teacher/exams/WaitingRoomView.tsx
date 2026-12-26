@@ -181,7 +181,7 @@ export function WaitingRoomView({ exam, snapshot, heading, networkIp, onWifiSwit
                 <Wifi aria-hidden="true" />
                 Wi-Fi của máy này
               </h2>
-              <ClassroomWifi wifi={wifi} classSize={roster.length} />
+              <ClassroomWifi wifi={wifi} classSize={roster.length} joined={chosen.length} />
             </section>
           ) : null}
           <section className={CARD}>

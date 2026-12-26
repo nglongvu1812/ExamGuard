@@ -78,6 +78,8 @@ export function AppRoutes() {
 
   const handleSelectIp = (ip: string) => {
     setSelectedIp(ip || undefined);
+    // Works for this session even when it could not be remembered.
+    if (ip) void systemApi.rememberNetwork(ip).catch(() => undefined);
   };
 
   // The teacher did this, so the new address is no surprise, and an earlier choice of network no longer fits.
