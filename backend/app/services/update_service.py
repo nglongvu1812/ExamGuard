@@ -114,6 +114,8 @@ def says_its_version(program: Path) -> str | None:
     try:
         done = subprocess.run(
             [str(_server_inside(program)), "--version"],
+            # The server waits for the app on its own stdin. On Windows a program given the same one never starts.
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             timeout=180,
             env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"},

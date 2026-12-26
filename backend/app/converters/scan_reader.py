@@ -7,6 +7,7 @@ not show wrong accents either ("thể" read as "thẻ", 96%): a teacher has to c
 
 from __future__ import annotations
 
+import contextlib
 import io
 import logging
 import math
@@ -33,6 +34,7 @@ _DPI = 200  # sharper scans are not read better, only slower
 _SURE_WORD = 60
 _SURE_SYMBOLS = 85  # numbers and signs: no dictionary helps there
 _SURE_ANSWER = 80
+_opening = threading.Lock()  # the working folder belongs to the whole program
 _one_at_a_time = threading.Lock()  # a second import waits instead of taking the CPU from a running exam
 
 _OPTION_RE = re.compile(r"[*(\[]?[A-Ha-h]\s?[.):/\]]")
@@ -109,15 +111,23 @@ def _data_dir() -> Path:
     return root / "app" / "assets" / "models"
 
 
+def _open_engine(folder: Path) -> Any:
+    """Tesseract on Windows cannot open a path with Vietnamese letters: there it reads from the working folder."""
+    import tesserocr
+
+    if sys.platform != "win32" or str(folder).isascii():
+        return tesserocr.PyTessBaseAPI(path=str(folder), lang="vie")
+    with _opening, contextlib.chdir(folder):  # the data is in memory once the engine is open
+        return tesserocr.PyTessBaseAPI(path=".", lang="vie")
+
+
 @contextmanager
 def scan_engine() -> Iterator[Any]:
     """Tesseract with Vietnamese, or None where it cannot run (macOS before 15, a missing data file)."""
     engine = None
     try:
         os.environ.setdefault("OMP_THREAD_LIMIT", "1")
-        import tesserocr
-
-        engine = tesserocr.PyTessBaseAPI(path=str(_data_dir()), lang="vie")
+        engine = _open_engine(_data_dir())
     except Exception:
         log.exception("Scanned pages cannot be read on this computer")
     if engine is None:

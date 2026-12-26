@@ -1,5 +1,13 @@
 # Progress Log — không được tự bịa trạng thái
 
+2026-12-26 — v1.0.0 trên máy Windows 11 thật (V10-109, V10-110): REVIEW
+- Máy bàn, mạng dây, không có card Wi-Fi. 485 pytest qua, 20 bỏ qua (chỉ dành cho macOS/Linux); 295 vitest, ruff, mypy, eslint, tsc, build qua.
+- Dựng được `ExamGuard.exe` 1.0.0. Cập nhật thật lên bản giả 9.9.9: qua `check_update.py` 8,7 giây, qua cửa sổ đen như giáo viên dùng 12,8 giây; dữ liệu còn nguyên, không để lại tệp thừa.
+- Chạy từ thư mục có dấu tiếng Việt: nhập ba đề mẫu và một trang quét tự tạo, 45 máy ảo qua địa chỉ LAN, tắt ngang chương trình: 270/270 đáp án còn đủ, mở lại đúng cổng cũ. Lưu đáp án p95 51 ms (nghỉ trung bình 1 giây giữa các câu).
+- Hai lỗi tìm thấy và đã sửa, mỗi lỗi có test hỏng trước: (1) bản mới được gọi với stdin của máy chủ nên treo khi chạy dưới `--app` trên Windows, làm hỏng bước cập nhật của workflow; (2) Tesseract không mở được đường dẫn có dấu nên đề quét ra 0 câu.
+- `wifi_probe.py` báo `refused` sau 0,4 giây vì máy không có card Wi-Fi. V7-701, V7-706 vẫn `BLOCKED`.
+- Chưa thử: điện thoại thật, tường lửa từ máy khác, bốn đề thật trên Windows.
+
 2026-12-26 — v1.0.0 (V10-101..110): REVIEW
 - Bốn đề thật (Toán bản quét, Lý, Hóa, Anh) đọc đủ câu. Thi thử với 40 máy ảo, giữa giờ `kill -9` máy chủ: 0 đáp án mất, 0 điểm lệch, xem điểm sớm bị chặn 403. Đề thật không đưa vào kho mã.
 - Tự cập nhật thử bằng app Mac thật: 1.0.0 lên bản giả 9.9.9 mất 37,5 giây, dữ liệu còn nguyên.

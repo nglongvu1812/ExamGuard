@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import random
+import shutil
 import threading
 import time
 from collections.abc import Iterator
@@ -174,6 +175,17 @@ def test_without_the_reader_the_page_is_reported_as_before(
         monkeypatch.setattr(scan_reader, "_data_dir", lambda: tmp_path)
     _, info = read(scan_of(page(*QUESTIONS)))
     assert info["low_text_pages"] == [1] and info["scanned_pages"] == []
+
+
+def test_a_scan_is_read_from_a_folder_with_vietnamese_letters(
+    stored: list[bytes], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder, before = tmp_path / "Thầy Nguyễn Đức", Path.cwd()
+    shutil.copytree(scan_reader._data_dir(), folder)
+    monkeypatch.setattr(scan_reader, "_data_dir", lambda: folder)
+    drafts, _ = read(scan_of(page(*QUESTIONS)))
+    assert_three_questions(drafts)
+    assert Path.cwd() == before
 
 
 def test_import_shows_the_teacher_where_each_question_stands(tmp_path: Path) -> None:

@@ -19,7 +19,7 @@ Tổ chức kiểm tra một lớp bằng laptop của thầy/cô và điện th
    > Không giải nén vào `C:\Program Files\` để tránh thiếu quyền ghi dữ liệu.
 2. Chạy tệp **`ExamGuard.exe`**.
    - Nếu Windows SmartScreen hiện cảnh báo ứng dụng chưa ký số, bấm **More info -> Run anyway**.
-   - Nếu Windows Firewall hỏi quyền mở mạng nội bộ, tick **Private networks -> Allow access**.
+   - Nếu Windows Firewall hỏi quyền mở mạng nội bộ, tick **Private networks**, tick cả **Public networks** nếu Windows đang xếp mạng của lớp là Public, rồi bấm **Allow access**.
 3. Trình duyệt tự mở giao diện quản trị tại `http://127.0.0.1:8000/` (cửa sổ đen nhỏ là máy chủ nền — **không tắt cửa sổ này khi đang coi thi**, chỉ đóng khi đã kết thúc hoặc nhấn `Ctrl+C` để dừng an toàn).
 4. Toàn bộ CSDL SQLite, ảnh đề, phiếu OMR, biên nhận và bản sao lưu nằm gọn trong thư mục **`ExamGuardData`** cạnh `ExamGuard.exe`.
 

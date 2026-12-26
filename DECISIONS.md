@@ -224,7 +224,7 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Consequences: bản v0.1 phải cập nhật tay một lần. Tải dở thì tải lại từ đầu.
 - Security/privacy/fairness impact: chỉ gửi tên chương trình "ExamGuard", không gửi thông tin máy hay học sinh. **Chưa có khóa ký riêng: ai chiếm được tài khoản GitHub thì phát hành được bản giả.** Chủ kho mã phải bật xác thực hai lớp. Nâng cấp khi có chứng thư ký số.
 - Migration and test plan: không đổi cấu trúc cơ sở dữ liệu. `test_v10_update.py`; `tools/check_update.py` chạy một lần cập nhật thật giữa hai bản dựng, cả trên Windows và macOS, trước mỗi lần phát hành.
-- Approval/evidence: trên Mac, từ 1.0.0 lên bản giả 9.9.9 mất 37,5 giây, dữ liệu còn nguyên.
+- Approval/evidence: từ 1.0.0 lên bản giả 9.9.9 mất 37,5 giây trên Mac, 12,8 giây trên Windows 11 thật; dữ liệu còn nguyên.
 
 ## New ADR template
 

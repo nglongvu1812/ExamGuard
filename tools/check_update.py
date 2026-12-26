@@ -94,6 +94,19 @@ def main() -> int:
     assert before["state"] == "available", before
     started = time.monotonic()
     call(admin, "/system/update/install", token, "POST")
+
+    def stop_when_it_fails() -> None:
+        while old.poll() is None:
+            try:
+                now = call(admin, "/system/update", token)
+            except OSError:
+                return
+            if now["state"] == "failed":
+                print("the update failed:", now["message"])
+                old.kill()
+            time.sleep(1)
+
+    threading.Thread(target=stop_when_it_fails, daemon=True).start()
     for event in events:
         if event["event"] == "quit_for_update":
             break

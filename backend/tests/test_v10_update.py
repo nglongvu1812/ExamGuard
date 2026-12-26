@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import re
+import subprocess
 import sys
 import threading
 import zipfile
@@ -324,3 +325,32 @@ def test_every_file_names_the_same_version() -> None:
     }
     found = {p: re.search(rx, (root / p).read_text(encoding="utf-8")) for p, rx in places.items()}
     assert len({m[1] for m in found.values() if m}) == 1 and all(found.values()), found
+
+
+def test_the_new_program_starts_while_the_server_waits_on_its_input() -> None:
+    """On Windows a program given the pipe the server is reading from hangs before its first line."""
+    server = f"""
+import os, subprocess, sys, threading, time
+from pathlib import Path
+from app.services.update_service import says_its_version
+
+run = subprocess.run
+new_program = [sys.executable, "-c", "print('ExamGuard {NEW}')"]
+subprocess.run = lambda _command, **how: run(new_program, **how)
+threading.Thread(target=sys.stdin.read, daemon=True).start()
+time.sleep(0.5)
+print(says_its_version(Path("ExamGuard.exe")), flush=True)
+os._exit(0)
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", server],
+        cwd=Path(__file__).resolve().parents[1],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as running:
+        try:
+            assert running.wait(timeout=20) == 0
+            assert running.stdout is not None and running.stdout.read().strip() == NEW
+        finally:
+            running.kill()

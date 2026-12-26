@@ -2,7 +2,8 @@
 
 ## v1.0 (2026-12-26)
 
-- Chưa thử: iPhone và Android thật, laptop Windows thật, rút nguồn thật, phát Wi-Fi thật. Bản Windows chỉ được kiểm tra trên máy chủ Windows của GitHub.
+- Chưa thử: iPhone và Android thật, rút nguồn thật, phát Wi-Fi thật. Bản Windows đã chạy thử trên một máy bàn Windows 11 thật (không có card Wi-Fi); máy học sinh là máy ảo chạy ngay trên máy đó, nên tường lửa chưa được thử từ máy khác.
+- Windows có thể xếp mạng của lớp là Public. Khi đó phải cho phép ExamGuard trên Public networks thì điện thoại mới vào được.
 - App chưa ký số nên Windows SmartScreen và macOS cảnh báo ở lần mở đầu. Bản Mac chỉ cho máy Intel.
 - Tự cập nhật: chỉ kiểm tra SHA-256 do GitHub công bố, chưa có khóa ký riêng (ADR-027). Tải dở phải tải lại từ đầu. Chỉ kiểm tra một lần mỗi khi mở app.
 - Tự cập nhật: mất điện đúng lúc đang đổi tên tệp (dưới một giây) thì app có thể thiếu tệp. Dữ liệu không bị đụng tới; bản cũ còn trong thư mục `.examguard-old` cạnh app, hoặc tải lại app.
@@ -52,7 +53,7 @@
 - Đợt 6, bản quét: đáp án đánh dấu bằng gạch chân, in đậm hoặc khoanh tay không đọc được; câu đó báo chưa có đáp án.
 - Đợt 6, bản quét: một ít đoạn lời giải (3/109 với bản quét rõ) vẫn có thể dính vào câu. Giáo viên phải xem trước khi duyệt.
 - Đợt 6, bản quét: cần macOS 15 trở lên. Máy cũ hơn thì app vẫn chạy nhưng báo không đọc được trang quét như trước.
-- Đợt 6, bản quét: chưa thử trên Windows. Rủi ro cần thử: thư mục cài đặt có dấu tiếng Việt (tên người dùng Windows) có thể làm Tesseract không mở được dữ liệu; khi đó app báo như máy không đọc được.
+- Đợt 6, bản quét: trên Windows đã đọc đúng một trang quét tự tạo, cả khi thư mục có dấu tiếng Việt (lỗi Tesseract không mở được dữ liệu đã sửa ngày 26/12). Chưa thử đề quét thật trên Windows.
 - Đợt 6, bản quét: mỗi tệp đọc tối đa 60 trang quét. Trang nén JBIG2 hoặc ghép từ nhiều dải ảnh chưa được thử.
 
 ## Giới hạn kỹ thuật & Ràng buộc hiện tại (Cập nhật sau P6)

@@ -11,8 +11,9 @@ Gồm mọi thay đổi của v0.2 (đợt 1 đến 7) và những việc dướ
 - Bỏ được câu nháp không dùng. App nhớ mạng đã chọn cho mã QR. Bật Wi-Fi khi đã có em vào phòng thì app hỏi trước.
 - Cả lớp vào phòng cùng lúc qua một địa chỉ mạng không còn bị báo "Thử sai quá nhiều lần".
 - Mỗi bản dựng kèm nguyên văn giấy phép của các thư viện.
+- Sửa lỗi trên Windows: đề quét không đọc được khi app nằm trong thư mục có dấu tiếng Việt; bước cập nhật có thể treo khi chạy thử bản mới.
 
-Chưa thử được: điện thoại thật, laptop Windows thật, rút nguồn thật. App chưa ký số. Bản Mac chỉ cho máy Intel.
+Chưa thử được: điện thoại thật, phát Wi-Fi từ laptop Windows thật, rút nguồn thật. App chưa ký số. Bản Mac chỉ cho máy Intel.
 
 ## v0.2, đợt 7: Phát Wi-Fi từ laptop (phát hành trong 1.0.0, chưa thử trên Windows thật)
 

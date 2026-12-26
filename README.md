@@ -146,7 +146,7 @@ Tải bản mới nhất ở trang [**Releases**](https://github.com/nglongvu181
 1. Tải `ExamGuard-v1.0.0-win64-portable.zip` và giải nén vào một thư mục riêng, ví dụ `D:\ExamGuard\`.
 2. Nhấp đúp **`ExamGuard.exe`**.
    - *App chưa ký chứng thư nên Windows SmartScreen có thể cảnh báo: bấm **More info → Run anyway**.*
-   - *Windows Firewall hỏi quyền mạng thì chọn **Private networks → Allow access**, nếu không điện thoại sẽ không vào được.*
+   - *Windows Firewall hỏi quyền mạng thì bấm **Allow access**. Nếu có ô chọn, tick **Private networks**, và tick cả **Public networks** khi Windows đang xếp mạng của lớp là Public; nếu không điện thoại sẽ không vào được.*
 3. Trang giáo viên tự mở trong trình duyệt. Đừng tắt cửa sổ đen khi đang thi.
 
 **Mac chip Intel**
@@ -214,7 +214,7 @@ powershell -ExecutionPolicy Bypass -File tools\verify.ps1
 
 ## 5. Kết quả đo kiểm & Benchmark thực tế
 
-Số đo lấy tháng 12/2026 trên máy Intel Core i3-12100F, 16 GB RAM, SSD SATA, macOS 15.8.3. Dòng ghi *v0.1* đo trên Windows 11 Pro ở bản cũ và chưa đo lại. Học sinh trong các phép đo là máy ảo; **chưa thử với điện thoại thật và laptop Windows thật ở bản này**.
+Số đo lấy tháng 12/2026 trên máy Intel Core i3-12100F, 16 GB RAM, SSD SATA, macOS 15.8.3. Dòng ghi *v0.1* đo trên Windows 11 Pro ở bản cũ và chưa đo lại. Học sinh trong các phép đo là máy ảo; **chưa thử với điện thoại thật ở bản này**. Bản Windows đã dựng và chạy thử trên một máy bàn Windows 11 thật.
 
 | Hạng mục kiểm thử | Công cụ / Kịch bản | Kết quả thực tế đạt được |
 | :--- | :--- | :--- |
