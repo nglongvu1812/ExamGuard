@@ -198,6 +198,19 @@ Plan: `docs/superpowers/plans/2026-12-26-cong-thuc.md`. Nhánh `feat/v05-cong-th
 | V5-506 | REVIEW | Đề giấy có chỉ số trên/dưới, không lộ mã LaTeX |
 | V5-507 | REVIEW | Kiểm tra toàn bộ, tài liệu |
 
+## v0.2, đợt 6 — AI đọc đề
+
+Plan: `docs/superpowers/plans/2026-12-26-ai-doc-de.md`. Nhánh `feat/v06-ai-doc-de`. ADR-022.
+
+| ID | Status | Definition of Done |
+| --- | --- | --- |
+| V6-601 | IN_PROGRESS | Bộ đề giả nhiều kiểu và công cụ đo; có số của luật cũ |
+| V6-602 | TODO | Đọc được đánh số tự động của Word |
+| V6-603 | TODO | Model gán nhãn, huấn luyện lại được, dưới 1 MB |
+| V6-604 | TODO | Tự chạy khi nhập Word, PDF; đọc bảng đáp án; không chắc thì cảnh báo |
+| V6-605 | TODO | Đọc chữ tiếng Việt từ bản quét (cần người dùng cho phép tải) |
+| V6-606 | TODO | Đo độ đúng, RAM, tốc độ; kiểm tra toàn bộ; tài liệu |
+
 ## Quy tắc cập nhật
 
 Agent bắt đầu một task -> `IN_PROGRESS` + ghi `activeContext`; hoàn tất test và báo cáo -> `REVIEW`; người dùng chấp thuận/gate pass -> `DONE`. Nếu không chạy được test (thiếu Windows/AP/điện thoại), ghi `BLOCKED`, không tự đánh dấu DONE.

@@ -53,7 +53,7 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Choice: FastAPI/Pydantic/SQLAlchemy/SQLite, React/TS/Vite, onedir PyInstaller, pywebview hoặc browser-based teacher UI.
 - Before accept: prototype app startup, package size, Windows compatibility, dependency licensing. Keep alternatives in P0 report.
 
-## ADR-011 — AI Converter deployment — Pending user choice
+## ADR-011 — AI Converter deployment — Superseded by ADR-022
 
 - Default safe: **không cần model AI lớn ở runtime; parser deterministic + media fallback offline**. Optional local AI module P2; external AI opt-in future outside exam process.
 - Must get confirmation before uploading question files to third parties or introducing paid remote dependency.
@@ -158,6 +158,16 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Consequences: nhiều câu có cảnh báo hơn nên giáo viên phải xem từng câu đó. Câu đã duyệt trước đây không tự đổi; muốn sửa phải nhập lại tệp. MathType kiểu cũ vẫn chưa đọc được.
 - Migration: không đổi cơ sở dữ liệu.
 - Test: `backend/tests/test_v05_formulas.py`, `frontend/src/components/RichContentBlocks.test.tsx`.
+
+## ADR-022 — Model nhỏ tự huấn luyện để đọc bố cục đề — Accepted
+
+- Date / owner: 2026-12-26, người dùng duyệt thiết kế và yêu cầu làm phần AI. Thay ADR-011.
+- Context: luật cũ chỉ hiểu vài kiểu trình bày. Bảng đáp án có tiêu đề "BẢNG ĐÁP ÁN" không được đọc, chân trang PDF dính vào câu, lời giải lọt vào câu hỏi, đánh số tự động của Word bị mất.
+- Decision: model gán nhãn từng mẩu chữ (mạng một lớp ẩn + CRF), huấn luyện bằng đề giả, chạy bằng numpy đã có trong app. Không thêm thư viện, không cần card đồ họa, không gọi mạng. Mã thường ghép câu, đọc bảng đáp án và kiểm tra cấu trúc. Model không chọn đáp án.
+- Alternatives considered: thêm luật mãi (các luật giẫm lên nhau); model ngôn ngữ lớn chạy trên máy (nhiều GB, chậm trên máy yếu); API trên mạng (trái LAN offline).
+- Consequences: có thêm công cụ huấn luyện trong `tools/layout_model/`. Độ đúng đo trên đề giả, có thể cao hơn thực tế; câu xác suất thấp hoặc cấu trúc lạ phải có cảnh báo.
+- Fallback: model thiếu, hỏng, hoặc cho ít câu trọn vẹn hơn thì dùng luật cũ.
+- Migration: không đổi cơ sở dữ liệu.
 
 ## New ADR template
 
