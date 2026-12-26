@@ -5,6 +5,7 @@
 - Chưa thử: iPhone và Android thật, laptop Windows thật, rút nguồn thật, phát Wi-Fi thật. Bản Windows chỉ được kiểm tra trên máy chủ Windows của GitHub.
 - App chưa ký số nên Windows SmartScreen và macOS cảnh báo ở lần mở đầu. Bản Mac chỉ cho máy Intel.
 - Tự cập nhật: chỉ kiểm tra SHA-256 do GitHub công bố, chưa có khóa ký riêng (ADR-027). Tải dở phải tải lại từ đầu. Chỉ kiểm tra một lần mỗi khi mở app.
+- Tự cập nhật: mất điện đúng lúc đang đổi tên tệp (dưới một giây) thì app có thể thiếu tệp. Dữ liệu không bị đụng tới; bản cũ còn trong thư mục `.examguard-old` cạnh app, hoặc tải lại app.
 - Thang điểm đúng/sai và trả lời ngắn chưa đối chiếu với văn bản gốc của Bộ (ADR-026).
 - Đề giấy và phiếu tô chưa có câu đúng/sai và trả lời ngắn.
 - MathType trước bản 4 chưa đọc được, chỉ báo cho giáo viên.
