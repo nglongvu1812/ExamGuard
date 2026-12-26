@@ -229,7 +229,7 @@ def test_omml_all_supported_constructs() -> None:
         (
             f"<m:oMath {omml_ns}><m:limLow><m:e><m:r><m:t>lim</m:t></m:r></m:e>"
             "<m:lim><m:r><m:t>x→2</m:t></m:r></m:lim></m:limLow></m:oMath>",
-            r"\lim_{x\to 2}",
+            r"\lim\limits_{x\to 2}",
         ),
         (
             f'<m:oMath {omml_ns}><m:nary><m:naryPr><m:chr m:val="∑"/></m:naryPr>'
@@ -240,7 +240,7 @@ def test_omml_all_supported_constructs() -> None:
         (
             f"<m:oMath {omml_ns}><m:m><m:mr><m:e><m:r><m:t>1</m:t></m:r></m:e>"
             "<m:e><m:r><m:t>0</m:t></m:r></m:e></m:mr></m:m></m:oMath>",
-            r"\begin{pmatrix}1 & 0\end{pmatrix}",
+            r"\begin{matrix}1 & 0\end{matrix}",
         ),
     ]
     for xml_str, expected_sub in samples:
