@@ -42,14 +42,17 @@ def score(exam: Exam, drafts: list, tally: collections.Counter) -> None:
     """Truths are matched to drafts by stem; a stem read wrongly counts as a miss."""
     by_stem = collections.defaultdict(list)
     for d in drafts:
-        by_stem[words(d.blocks)].append(d)
+        statements = [f"{o.label})" + words(o.blocks) for o in d.options] if d.kind == "true_false" else []
+        by_stem[words(d.blocks) + "".join(statements)].append(d)
     everything = " ".join(words(d.blocks) + " ".join(words(o.blocks) for o in d.options) for d in drafts)
     tally["leaks"] += sum(plain(s) in everything for s in exam.secrets)
     tally["secrets"] += len(exam.secrets)
     matched = 0
     for truth in exam.truths:
         tally["questions"] += 1
-        found = by_stem.get(plain(truth.stem))
+        # "a. ..." and "a) ..." are the same statement.
+        stem = re.sub(r"(?<= )([a-d])\. ", r"\1) ", truth.stem) if truth.kind == "tf" else truth.stem
+        found = by_stem.get(plain(stem))
         if not found:
             continue
         want = [plain(o) for o in truth.options]
@@ -58,7 +61,8 @@ def score(exam: Exam, drafts: list, tally: collections.Counter) -> None:
         found.remove(d)
         matched += 1
         if truth.kind != "single":
-            tally["right"] += not d.options
+            # Without a heading over the part, statements left in the stem with a warning are fine.
+            tally["right"] += d.kind != "single_choice" or not d.options
             tally["flagged"] += bool(d.warnings)
             continue
         same = [words(o.blocks) for o in d.options] == want

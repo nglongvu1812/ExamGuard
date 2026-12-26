@@ -193,7 +193,7 @@ def test_numbers_that_start_again_do_not_borrow_answers() -> None:
     assert "QUESTION_NUMBER_REPEATED" in drafts[3].warnings
 
 
-def test_true_false_parts_are_not_options() -> None:
+def test_true_false_parts_are_statements() -> None:
     drafts = read(
         *exam_of(4),
         "PHẦN II. Câu trắc nghiệm đúng sai. Trong mỗi ý a), b), c), d) ở mỗi câu, thí sinh chọn đúng hoặc sai.",
@@ -201,9 +201,10 @@ def test_true_false_parts_are_not_options() -> None:
         "a) Con lắc quyết định vật nặng.", "b) Sóng cơ phụ thuộc vào ánh sáng.", "c) Dòng điện hạn chế từ trường.",
         "d) Vật nặng phản ánh nguyên tử.",
     )  # fmt: skip
-    assert drafts[-1].options == []
-    assert "d) Vật nặng" in text_of(drafts[-1].blocks)
-    assert "INSUFFICIENT_OPTIONS" in drafts[-1].warnings
+    assert [d.kind for d in drafts] == ["single_choice"] * 4 + ["true_false"]
+    assert text_of(drafts[-1].blocks) == "Cho con lắc đơn chậm lại. Mỗi phát biểu sau đúng hay sai?"
+    assert text_of(drafts[-1].options[3].blocks) == "Vật nặng phản ánh nguyên tử."
+    assert drafts[-1].correct_option_ids == [] and "ANSWER_NOT_FOUND" in drafts[-1].warnings
 
 
 def test_a_text_for_several_questions_goes_with_each_of_them() -> None:

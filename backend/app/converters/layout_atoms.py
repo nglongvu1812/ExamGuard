@@ -66,6 +66,8 @@ SOLUTION_START_RE = re.compile(rf"\s*(?:{_WORDS['solution']}|{_ANSWER})", re.IGN
 _NOT_OPTION_RE = re.compile(
     r"(?:^|\s)(?:đáp\s*án(?:\s+đúng)?(?:\s+là)?|chọn|answer|key|section|part|phần|điểm)\s*[:.]?\s*$", re.IGNORECASE
 )
+# "Dùng thông tin sau cho Câu 2 và Câu 3: ..." speaks about questions and starts none.
+_ABOUT_QUESTION_RE = re.compile(r"(?:^|\s)(?:cho|và|từ|đến|tới|của|trong|and|for|from|to)\s*$", re.IGNORECASE)
 _ANSWER_BEGUN_RE = re.compile(r"(?:=>|⇒|→|vậy|chọn|\s)*", re.IGNORECASE)  # "Chọn đáp án B" is one piece
 _PAIR_RE = re.compile(r"(?<![\w,.])\d{1,3}\s*[.:)\-–]?\s*[A-H](?![\w])")
 
@@ -124,15 +126,24 @@ def read_mark(text: str) -> Mark:
     return Mark("")
 
 
+# Russian letters that look like А, В, С and Е, typed as the letter of an option.
+_LOOKALIKE_RE = re.compile(r"(?<![\u0400-\u04ff\w])[\u0410\u0412\u0421\u0415](?=\s?[.)])")
+_LOOKALIKES = str.maketrans("\u0410\u0412\u0421\u0415", "ABCE")
+
+
+def _plain(text: str) -> str:
+    """The same letters always written the same way, so that "Câu" is always the same four letters."""
+    return _LOOKALIKE_RE.sub(lambda m: m[0].translate(_LOOKALIKES), unicodedata.normalize("NFC", text))
+
+
 def _clean(paragraph: ExtractedParagraph) -> ExtractedParagraph:
-    """Accents typed apart from their letters are put together, so that "Câu" is always the same four letters."""
-    if all(unicodedata.is_normalized("NFC", str(b.data.get("text", ""))) for b in paragraph.blocks):
+    if all(_plain(t) == t for t in (str(b.data.get("text", "")) for b in paragraph.blocks)):
         return paragraph
     blocks = [
-        b if b.type != "text" else replace(b, data={"text": unicodedata.normalize("NFC", b.data["text"])})
+        b if b.type != "text" else replace(b, data={"text": _plain(b.data["text"])})
         for b in paragraph.blocks
     ]
-    clues = [(unicodedata.normalize("NFC", text), clue) for text, clue in paragraph.style_clues]
+    clues = [(_plain(text), clue) for text, clue in paragraph.style_clues]
     return replace(paragraph, blocks=blocks, style_clues=clues)
 
 
@@ -145,6 +156,7 @@ def _cuts(text: str) -> list[tuple[int, bool]]:
     for m in _INSIDE_RE.finditer(text):
         line = text[text.rfind("\n", 0, m.start()) + 1 : m.start()]
         inside = (m["opt"] and _NOT_OPTION_RE.search(line)) or (m["ans"] and _ANSWER_BEGUN_RE.fullmatch(line))
+        inside = inside or (m["q"] and _ABOUT_QUESTION_RE.search(line))
         if line.strip() and not inside:
             found[m.start()] = False
     return sorted(found.items())

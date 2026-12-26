@@ -46,6 +46,8 @@ class SegmentedQuestionDraft:
     raw_preview: str
     warnings: list[str] = field(default_factory=list)
     confidence: dict[str, float] = field(default_factory=dict)
+    # single_choice, true_false or short_answer. What correct_option_ids holds for each: services/answer_format.py
+    kind: str = "single_choice"
 
 
 def _blocks_to_dicts(blocks: list[ContentBlock]) -> list[dict[str, Any]]:

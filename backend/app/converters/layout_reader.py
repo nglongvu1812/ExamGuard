@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 from app.converters.answer_key import AnswerKey, read_answer_key
 from app.converters.docx_adapter import ContentBlock, ExtractedElement, ExtractedParagraph
+from app.converters.exam_parts import CHOICE, SHORT, TRUE_FALSE, PartKey, read_back, split_exams
 from app.converters.layout_atoms import LABELS, Atom, cut_into_atoms, describe, is_page_furniture
 from app.converters.layout_model import label_pieces
 from app.converters.segmenter import (
@@ -41,12 +42,17 @@ _RANGE_RE = re.compile(
 )
 _INSTRUCTION_RE = re.compile(r"\b(?:mark|choose|read|circle|complete|rewrite|fill)\s+(?:the|in)\b", re.IGNORECASE)
 _LEAD_RE = re.compile(
-    r"\s*(?:đọc|sử\s+dụng|dựa\s+vào|dữ\s+kiện|cho\s+(?:đoạn|thông\s+tin|bảng|biểu))\b", re.IGNORECASE
+    r"\s*(?:đọc|sử\s+dụng|dùng|dựa\s+vào|dữ\s+kiện|cho\s+(?:đoạn|thông\s+tin|bảng|biểu))\b", re.IGNORECASE
 )
 _SECTION_RE = re.compile(
     r"\s*(?:phần|part|section)\s+(?-i:[IVX\dA-E]+)\b|\s*(?-i:[IVX]{1,4})\s*[.:]|.*(?:trắc\s+nghiệm|tự\s+luận|trả\s+lời\s+ngắn)",
     re.IGNORECASE,
 )
+
+
+# Lines that look like the edge of a page but say something about the question.
+_THE_END_RE = re.compile(r"\W*(?:hết|the\s+end)\W*", re.IGNORECASE)
+_KEEP_RE = re.compile(r"\?|=")
 
 
 @dataclass
@@ -253,7 +259,7 @@ class _Reader:
                 if self.q.options:
                     self.q.warnings.append("LAYOUT_UNSURE")
                 self.target = self.q.stem
-            in_table = atom.cell is not None or (atom.pdf and "   " in atom.text.strip())
+            in_table = (atom.cell is not None and atom.cell[3] > 1) or (atom.pdf and "   " in atom.text.strip())
             if in_table and self.target is self.q.stem:
                 self.q.warnings.append("TABLE_FLATTENED")
             if self.q.options and self.target is self.q.options[-1][1] and _is_marked(atom):
@@ -372,6 +378,8 @@ def _to_drafts(reader: _Reader, key: AnswerKey) -> list[SegmentedQuestionDraft]:
                 listed = set()
                 warnings.append("QUESTION_NUMBER_REPEATED")
         letter, status, provenance, more = _find_answer(q, listed)
+        if q.number in key.clashes and q.options:
+            letter, status, provenance, more = None, "ambiguous", "clashing_answers", ["ANSWERS_CLASH"]
         warnings += more
         if letter and reader.key_scanned:
             warnings.append("SCANNED_PAGE")
@@ -400,6 +408,139 @@ def _to_drafts(reader: _Reader, key: AnswerKey) -> list[SegmentedQuestionDraft]:
     return drafts
 
 
+def _begins_question(atom: Atom, last: int | None) -> bool:
+    """ "Câu 5." at the start of a line, and in its turn. "Câu 4 và câu 5 dùng ..." is about two questions."""
+    if atom.mark.kind != "word" or not atom.first_of_line or _RANGE_RE.match(atom.text.strip()):
+        return False
+    return last is None or atom.mark.number == 1 or last < atom.mark.number <= last + 3
+
+
+def _settle(atoms: list[Atom], labels: list[str]) -> list[str]:
+    """What the model said, put right where the numbering of the exam leaves no doubt."""
+    labels = list(labels)
+    asked = [i for i, a in enumerate(atoms) if labels[i] == "Q"]
+    by_word = [i for i in asked if atoms[i].mark.kind == "word"]
+    if len(by_word) < 2 or 2 * len(by_word) < len(asked):
+        return labels
+    last: int | None = None
+    for i, atom in enumerate(atoms):
+        if labels[i] in "QHSI" and _begins_question(atom, last):
+            labels[i] = "Q"
+        elif labels[i] == "Q" and atom.mark.kind != "word":
+            labels[i] = "S"  # "(1)" and "1." are lines of a question here
+        if labels[i] == "Q":
+            last = atom.mark.number
+    starts = [i for i, label in enumerate(labels) if label == "Q"]
+    for start, end in zip(starts, [*starts[1:], len(atoms)], strict=True):
+        uppers = [i for i in range(start, end) if labels[i] == "O" and atoms[i].mark.kind == "upper"]
+        order = [atoms[i].mark.number for i in uppers]
+        # The last A, B, C in a row are the options. Letters before them are speakers or sentences to arrange.
+        first = next((k for k in reversed(range(len(order))) if order[k : k + 3] == [1, 2, 3]), None)
+        if first is None and order[:2] != [1, 2]:
+            continue
+        options = uppers[first or 0 :]
+        for i in range(start + 1, options[0]):
+            if labels[i] in "HOI":
+                labels[i] = "S"
+        over = next((i for i in range(options[0], end) if labels[i] == "H"), end)
+        for i in range(options[0], end):
+            if labels[i] == "O" and (i > over or atoms[i].mark.kind == "lower"):
+                labels[i] = "H" if i > over else "I"
+    return labels
+
+
+def _part_labels(atoms: list[Atom], kind: str) -> list[str]:
+    """Labels for true or false and for short answers, where numbers and a), b), c), d) say everything."""
+    labels: list[str] = []
+    words = any(_begins_question(a, None) for a in atoms)
+    last: int | None = None
+    statements = 0
+    shared = True  # the heading of the part comes first
+    over = False
+    for atom in atoms:
+        mark, text = atom.mark, atom.text.strip()
+        numbered = mark.kind == "num" and atom.first_of_line and mark.number == (last or 0) + 1
+        begins = _begins_question(atom, last) if words else numbered
+        if begins:
+            labels.append("Q")
+            last, statements, shared = mark.number, 0, False
+        elif over or (len(text) < 100 and is_page_furniture(text) and not _KEEP_RE.search(text)):
+            labels.append("N")
+            over = over or bool(_THE_END_RE.fullmatch(text))
+        elif atom.first_of_line and _LEAD_RE.match(text) and _RANGE_RE.search(text):
+            labels.append("H")
+            shared = True
+        elif shared:
+            labels.append("H")
+        elif (
+            kind == TRUE_FALSE
+            and mark.kind in {"lower", "upper"}
+            and (")" in mark.punct or (atom.first_of_line and mark.kind == "lower"))
+            # A scan reads "c)" as "e)".
+            and (mark.number == statements + 1 or (statements == 2 and mark.number == 5))
+        ):
+            labels.append("O")
+            statements += 1
+        else:
+            labels.append("I" if statements else "S")
+    return labels
+
+
+def _read_part(elements: list[ExtractedElement], kind: str, key: PartKey) -> list[SegmentedQuestionDraft]:
+    """The questions of a part with statements that are true or false, or with short answers."""
+    atoms = cut_into_atoms(elements)
+    reader = _Reader()
+    for atom, label in zip(atoms, _part_labels(atoms, kind), strict=True):
+        reader.take(atom, label, 1.0)
+    times = Counter(q.number for q in reader.questions)
+    drafts: list[SegmentedQuestionDraft] = []
+    before = 0
+    for q in reader.questions:
+        warnings = list(q.warnings)
+        stem = _tidy(q.stem)
+        options = [
+            SegmentedOption(str(uuid.uuid4()), chr(97 + i), _blocks_to_dicts(_tidy(blocks)))
+            for i, (_, blocks, _, _) in enumerate(q.options)
+        ]
+        if not stem or any(not o.blocks for o in options):
+            warnings.append("EMPTY_QUESTION_BODY")
+        if kind == TRUE_FALSE and len(options) != 4:
+            warnings.append("STATEMENT_COUNT_UNUSUAL")
+        if q.number is not None and q.number != before + 1:
+            warnings.append("QUESTION_NUMBER_GAP")
+        before = q.number or before + 1
+        answers: list[str] = []
+        if q.number is None or times[q.number] > 1:
+            warnings.append("QUESTION_NUMBER_REPEATED")
+        elif q.number in key.clashes:
+            warnings.append("ANSWERS_CLASH")
+        elif kind == SHORT:
+            answers = [key.values[q.number]] if q.number in key.values else []
+        else:
+            truths = key.truths.get(q.number, {})
+            if options and set(truths) == set(range(len(options))):
+                answers = [f"{o.option_id}:{str(truths[i]).lower()}" for i, o in enumerate(options)]
+        if not answers:
+            warnings.append("ANSWER_NOT_FOUND")
+        drafts.append(
+            SegmentedQuestionDraft(
+                position=len(drafts) + 1,
+                source_number=q.number,
+                blocks=_blocks_to_dicts(stem),
+                options=options,
+                correct_option_ids=answers,
+                answer_status="confirmed" if answers else "unknown",
+                answer_provenance="end_answer_table" if answers else None,
+                source_anchors=q.anchors,
+                raw_preview="\n".join(q.raw),
+                warnings=list(dict.fromkeys(warnings)),
+                confidence={"segmentation": 1.0, "answer_detection": 0.9 if answers else 0.0},
+                kind=kind,
+            )
+        )
+    return drafts
+
+
 def _complete(drafts: list[SegmentedQuestionDraft]) -> int:
     labels = [[o.label for o in d.options] for d in drafts if d.blocks]
     return sum(len(own) > 1 and own == list("ABCDEFGH"[: len(own)]) for own in labels)
@@ -411,24 +552,63 @@ def _rules_do_better(rules: list[SegmentedQuestionDraft], model: list[SegmentedQ
     return gain > 0 and len(rules) - len(model) < 2 * gain
 
 
-def _read_with_model(elements: list[ExtractedElement]) -> list[SegmentedQuestionDraft]:
+def _read_with_model(elements: list[ExtractedElement], given: PartKey | None) -> list[SegmentedQuestionDraft]:
     atoms = cut_into_atoms(elements)
     if not atoms:
         return []
-    labels, sure = label_pieces(*describe(atoms))
+    numbers, sure = label_pieces(*describe(atoms))
+    labels = _settle(
+        atoms,
+        ["K" if _ONLY_PAIRS_RE.fullmatch(a.text) else LABELS[n] for a, n in zip(atoms, numbers, strict=True)],
+    )
     reader = _Reader()
     for atom, label, chance in zip(atoms, labels, sure, strict=True):
-        reader.take(atom, "K" if _ONLY_PAIRS_RE.fullmatch(atom.text) else LABELS[label], float(chance))
-    return _to_drafts(reader, read_answer_key(reader.key_rows, reader.exam_code))
+        reader.take(atom, label, float(chance))
+    return _to_drafts(reader, given.letters if given else read_answer_key(reader.key_rows, reader.exam_code))
 
 
-def read_exam(elements: list[ExtractedElement]) -> list[SegmentedQuestionDraft]:
-    """Questions, options and answers of an exam in many layouts; the old rules where they do better."""
+def _read_choices(elements: list[ExtractedElement], given: PartKey | None) -> list[SegmentedQuestionDraft]:
+    """Questions with options in many layouts; the old rules where they do better."""
     by_rules = segment_elements(elements)
     try:
-        by_model = _read_with_model(elements)
+        by_model = _read_with_model(elements, given)
     except Exception:
         # A missing or broken model file must not stop a teacher from importing an exam.
         log.exception("Layout model failed; the rules are used instead")
         return by_rules
-    return by_rules if _rules_do_better(by_rules, by_model) else by_model
+    return by_rules if given is None and _rules_do_better(by_rules, by_model) else by_model
+
+
+@dataclass
+class ReadExam:
+    name: str | None  # "Đề 2" in a file of several
+    drafts: list[SegmentedQuestionDraft]
+
+
+def read_exams(elements: list[ExtractedElement]) -> list[ReadExam]:
+    """Every exam of a file with its questions, options and answers."""
+    out: list[ReadExam] = []
+    for exam in split_exams(elements):
+        kinds = [part.kind for part in exam.parts]
+        code = next(
+            (m[1] for e in elements if e.paragraph and (m := _EXAM_CODE_RE.search(e.paragraph.plain_text))), None
+        )
+        # Without a separate section of answers the model finds them between the questions.
+        apart = bool(exam.back) or kinds != [CHOICE]
+        keys: list[PartKey | None] = [*read_back(exam.back, kinds, code)] if apart else [None]
+        drafts: list[SegmentedQuestionDraft] = []
+        for part, key in zip(exam.parts, keys, strict=True):
+            if part.kind == CHOICE:
+                drafts += _read_choices(part.elements, key)
+            else:
+                drafts += _read_part(part.elements, part.kind, key or PartKey())
+        for position, draft in enumerate(drafts, start=1):
+            draft.position = position
+        if drafts:
+            out.append(ReadExam(exam.name, drafts))
+    return out
+
+
+def read_exam(elements: list[ExtractedElement]) -> list[SegmentedQuestionDraft]:
+    """The questions of a file that holds one exam."""
+    return [draft for exam in read_exams(elements) for draft in exam.drafts]
