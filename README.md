@@ -208,7 +208,7 @@ powershell -ExecutionPolicy Bypass -File tools\verify.ps1
 
 #### Phát hành một bản mới
 
-Đổi số phiên bản ở mọi nơi (test `test_every_file_names_the_same_version` báo chỗ còn sót), viết `docs/releases/vX.Y.Z.md`, gộp vào `master`, rồi đẩy thẻ `vX.Y.Z`. GitHub Actions chạy mọi kiểm tra trên Windows và macOS, dựng hai bản, thử một lần cập nhật thật với mỗi bản, và chỉ phát hành khi tất cả đều đạt.
+Đổi số phiên bản ở mọi nơi (test `test_every_file_names_the_same_version` báo chỗ còn sót), viết `docs/releases/vX.Y.Z.md`, rồi đẩy lên `master`. GitHub Actions chạy mọi kiểm tra, dựng hai bản và thử một lần cập nhật thật với mỗi bản. Tất cả đều đạt và phiên bản đó chưa có bản phát hành thì nó được phát hành luôn.
 
 ---
 
