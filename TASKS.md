@@ -211,6 +211,19 @@ Plan: `docs/superpowers/plans/2026-12-26-ai-doc-de.md`. Nhánh `feat/v06-ai-doc-
 | V6-605 | REVIEW | Đọc chữ tiếng Việt từ bản quét; mọi câu có cảnh báo và ảnh gốc để so |
 | V6-606 | REVIEW | Đo độ đúng, RAM, tốc độ; kiểm tra toàn bộ; tài liệu |
 
+## v0.2, đợt 7 — Phát Wi-Fi từ laptop
+
+Plan: `docs/superpowers/plans/2026-12-26-phat-wifi.md`, chờ người dùng duyệt. Nhánh `feat/v07-phat-wifi`.
+
+| ID | Status | Definition of Done |
+| --- | --- | --- |
+| V7-701 | TODO | Cửa chặn: laptop Windows thật phát được Wi-Fi không Internet, iPhone và Android mở được trang; ADR-024 |
+| V7-702 | TODO | Bật, tắt, báo khi Windows tự tắt; giữ tên và mật khẩu khi đang có buổi thi |
+| V7-703 | TODO | Chỉ giáo viên bật được; QR vào phòng dùng đúng địa chỉ của Wi-Fi vừa phát |
+| V7-704 | TODO | Nút bật/tắt, QR Wi-Fi, số máy, lời báo khi lớp đông hơn 8 em |
+| V7-705 | TODO | Các bước bật tay trên Mac, đúng như đã thử |
+| V7-706 | TODO | Bản Windows; thử cả buổi thi trên máy thật; tài liệu |
+
 ## Quy tắc cập nhật
 
 Agent bắt đầu một task -> `IN_PROGRESS` + ghi `activeContext`; hoàn tất test và báo cáo -> `REVIEW`; người dùng chấp thuận/gate pass -> `DONE`. Nếu không chạy được test (thiếu Windows/AP/điện thoại), ghi `BLOCKED`, không tự đánh dấu DONE.

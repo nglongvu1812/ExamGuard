@@ -5,7 +5,7 @@
 - Đợt 6 "AI đọc đề" (nhánh `feat/v06-ai-doc-de`, dựng trên nhánh đợt 5, chưa gộp, chưa push): V6-601..606 trạng thái `REVIEW` (ADR-022, ADR-023). Chờ người dùng thử với đề thật và bản quét thật. Bản Windows cần tải thêm wheel `tesserocr` cho Windows (hỏi trước) và thử trên laptop Windows.
 
 - Đợt 5 "Công thức chuẩn" (nhánh `feat/v05-cong-thuc`, chưa gộp, chưa push): V5-501..507 trạng thái `REVIEW` (ADR-021). Chờ người dùng thử với đề Word thật.
-- Thiết kế ba phần người dùng đã duyệt 2026-12-26: `docs/superpowers/specs/2026-12-26-cong-thuc-ai-wifi-design.md`. Phần 1 công thức xong. Phần 2 xong ở mức `REVIEW` (đợt 6). Phần 3 (phát Wi-Fi trên Windows) chưa có plan. Phần 2 phải hỏi trước mỗi lần tải; phần 3 cần laptop Windows để thử.
+- Thiết kế ba phần người dùng đã duyệt 2026-12-26: `docs/superpowers/specs/2026-12-26-cong-thuc-ai-wifi-design.md`. Phần 1 công thức xong. Phần 2 xong ở mức `REVIEW` (đợt 6). Phần 3 (phát Wi-Fi, đợt 7, nhánh `feat/v07-phat-wifi`) có plan `docs/superpowers/plans/2026-12-26-phat-wifi.md`, chờ duyệt, chưa code. Phần 2 phải hỏi trước mỗi lần tải; phần 3 cần laptop Windows để thử.
 
 ## Trước đó (2026-12-22)
 
