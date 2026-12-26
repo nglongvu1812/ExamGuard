@@ -16,6 +16,7 @@ from app.db.models import (
     QuestionSetItem,
     QuestionVersion,
 )
+from app.services.answer_format import PART_OF_KIND
 from app.services.audit_service import record_audit_event
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -57,10 +58,11 @@ def set_for_import(db: Session, job: ImportJob) -> QuestionSet:
         select(QuestionSet).where(QuestionSet.import_job_id == job.id)
     ).scalar_one_or_none()
     if found is None:
-        filename = str(json.loads(job.summary_json or "{}").get("filename", ""))
+        summary = json.loads(job.summary_json or "{}")
+        title = str(summary.get("set_title") or Path(str(summary.get("filename", ""))).stem)
         found = QuestionSet(
             id=str(uuid.uuid4()),
-            title=Path(filename).stem.strip()[:200] or "Đề chưa đặt tên",
+            title=title.strip()[:200] or "Đề chưa đặt tên",
             import_job_id=job.id,
         )
         db.add(found)
@@ -91,7 +93,11 @@ def add_approved_draft(db: Session, *, draft: QuestionDraft, version_id: str, ti
         len(items),
     )
     new = QuestionSetItem(
-        id=str(uuid.uuid4()), question_set_id=question_set.id, question_version_id=version_id, position=0
+        id=str(uuid.uuid4()),
+        question_set_id=question_set.id,
+        question_version_id=version_id,
+        position=0,
+        part=PART_OF_KIND[draft.question_type],
     )
     db.add(new)
     items.insert(index, new)
@@ -194,6 +200,12 @@ def _replace_questions(db: Session, set_id: str, version_ids: list[str]) -> None
     )
     if approved != set(version_ids):
         raise HTTPException(status_code=400, detail="Có câu hỏi không tồn tại hoặc chưa được duyệt.")
+    kinds = {
+        qvid: kind
+        for qvid, kind in db.execute(
+            select(QuestionVersion.id, QuestionVersion.question_type).where(QuestionVersion.id.in_(version_ids))
+        )
+    }
     old = {item.question_version_id: item for item in _items(db, set_id)}
     for version_id, item in old.items():
         if version_id not in approved:
@@ -208,6 +220,7 @@ def _replace_questions(db: Session, set_id: str, version_ids: list[str]) -> None
                     question_set_id=set_id,
                     question_version_id=version_id,
                     position=position,
+                    part=PART_OF_KIND[kinds[version_id]],
                 )
             )
 

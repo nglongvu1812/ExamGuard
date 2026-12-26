@@ -118,6 +118,12 @@ def generate_paper_versions(
         .scalars()
         .all()
     }
+    if any(qv.question_type != "single_choice" for qv in qv_map.values()):
+        # shortcut: the answer sheet only has bubbles A-D, extend it when schools ask for three-part papers
+        raise HTTPException(
+            status_code=400,
+            detail="Đề có câu đúng/sai hoặc trả lời ngắn. Phiếu tô chỉ có ô A, B, C, D nên chưa thi giấy được.",
+        )
     key_map = {qvid: set(_latest_key_ids(db, qvid)) for qvid in qids}
 
     existing_by_code = {

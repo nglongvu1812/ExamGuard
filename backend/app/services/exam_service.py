@@ -34,6 +34,7 @@ from app.db.models import (
     TeacherProfile,
 )
 from app.security.auth import INVITE_ALPHABET
+from app.services.answer_format import KINDS, points_for
 from app.services.audit_service import record_audit_event
 from app.services.question_set_service import questions_for_exam
 from fastapi import HTTPException, status
@@ -243,14 +244,15 @@ def create_configured_exam(
     db.add(exam)
     db.flush()
 
-    for idx, qvid in enumerate(clean_qids, start=1):
+    points = points_for([version_map[qvid].question_type for qvid in clean_qids])
+    for idx, (qvid, weight) in enumerate(zip(clean_qids, points, strict=True), start=1):
         db.add(
             ExamQuestion(
                 id=str(uuid.uuid4()),
                 exam_id=exam.id,
                 question_version_id=qvid,
                 position=idx,
-                weight=1.0,
+                weight=weight,
             )
         )
 
@@ -329,17 +331,20 @@ def attach_questions_to_exam(
         db.delete(row)
     db.flush()
 
-    for idx, qvid in enumerate(clean_qids, start=1):
+    kinds = []
+    for qvid in clean_qids:
         qv = db.get(QuestionVersion, qvid)
         if qv is None:
             raise HTTPException(status_code=400, detail=f"Không tìm thấy câu hỏi {qvid}.")
+        kinds.append(qv.question_type)
+    for idx, (qvid, weight) in enumerate(zip(clean_qids, points_for(kinds), strict=True), start=1):
         db.add(
             ExamQuestion(
                 id=str(uuid.uuid4()),
                 exam_id=exam.id,
                 question_version_id=qvid,
                 position=idx,
-                weight=1.0,
+                weight=weight,
             )
         )
 
@@ -439,14 +444,19 @@ def ensure_student_permutation(db: Session, *, exam: Exam, student_id: str) -> E
 
     q_order = list(qids)
     if exam.shuffle_questions and len(q_order) > 1:
-        rng.shuffle(q_order)
+        # Each part is shuffled by itself, as in the national exam.
+        parts = [[q for q in qids if versions[q].question_type == kind] for kind in KINDS]
+        for part in parts:
+            rng.shuffle(part)
+        q_order = [q for part in parts for q in part]
 
     option_order: dict[str, list[str]] = {}
     for qvid in q_order:
         qv = versions[qvid]
         opts = json.loads(qv.options_json)
         opt_ids = [str(opt["option_id"]) for opt in opts]
-        if exam.shuffle_options and len(opt_ids) > 1:
+        # Statements a), b), c), d) often build on each other, so they stay in order.
+        if exam.shuffle_options and len(opt_ids) > 1 and qv.question_type == "single_choice":
             rng.shuffle(opt_ids)
         option_order[qvid] = opt_ids
 

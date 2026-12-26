@@ -128,7 +128,7 @@ def test_old_audit_chain_still_verifies(tmp_path: Path) -> None:
     _v011_database(s)
     upgrade_to_head(s)
     with sqlite3.connect(s.db_path) as conn:
-        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0011_question_sets"
+        assert conn.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0012_question_types"
     _assert_evidence_intact(s)
 
 

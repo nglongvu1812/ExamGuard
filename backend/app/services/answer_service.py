@@ -22,6 +22,7 @@ from app.db.models import (
     Submission,
 )
 from app.security.auth import StudentPrincipal
+from app.services.answer_format import checked_answer, display_label
 from app.services.audit_service import record_audit_event
 from app.services.exam_service import (
     compute_remaining_seconds,
@@ -35,7 +36,6 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-OPTION_LETTERS = "ABCDEFGHIJ"
 IN_FLIGHT_TOLERANCE = timedelta(seconds=5)
 # The student did not choose to hand these in, so answers still on the phone may follow as late answers.
 AUTO_SUBMISSION_MODES = {"teacher_close_auto", "deadline_auto"}
@@ -173,11 +173,10 @@ def get_student_paper_payload(db: Session, *, student: StudentPrincipal) -> dict
         for o_idx, oid in enumerate(ordered_opt_ids):
             if oid not in opt_by_id:
                 continue
-            label = OPTION_LETTERS[o_idx] if o_idx < len(OPTION_LETTERS) else str(o_idx + 1)
             display_options.append(
                 {
                     "option_id": oid,
-                    "display_label": label,
+                    "display_label": display_label(qv.question_type, o_idx),
                     "blocks": opt_by_id[oid]["blocks"],
                 }
             )
@@ -186,6 +185,7 @@ def get_student_paper_payload(db: Session, *, student: StudentPrincipal) -> dict
             {
                 "position": display_idx,
                 "question_version_id": qvid,
+                "question_type": qv.question_type,
                 "blocks": blocks,
                 "options": display_options,
             }
@@ -297,11 +297,10 @@ def _validate_selection(
     qv = db.get(QuestionVersion, question_version_id)
     if qv is None:
         raise HTTPException(status_code=400, detail="Không tìm thấy phiên bản câu hỏi.")
-    valid_option_ids = {str(o["option_id"]) for o in json.loads(qv.options_json)}
-    clean_selected = list(dict.fromkeys(str(oid) for oid in selected_option_ids))
-    if any(oid not in valid_option_ids for oid in clean_selected):
-        raise HTTPException(status_code=400, detail="Phương án lựa chọn không hợp lệ cho câu hỏi này.")
-    return clean_selected
+    try:
+        return checked_answer(qv.question_type, json.loads(qv.options_json), selected_option_ids)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def save_answer_revision(

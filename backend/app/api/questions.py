@@ -8,6 +8,7 @@ from typing import Any
 from app.api.deps import get_db
 from app.db.models import AnswerKeyVersion, ImportJob, Question, QuestionDraft, QuestionVersion
 from app.security.auth import TeacherPrincipal, require_teacher
+from app.services.answer_format import QuestionType
 from app.services.question_service import (
     approve_question_draft,
     import_exam_file,
@@ -52,6 +53,7 @@ class DraftUpdateRequest(BaseModel):
     blocks: list[dict[str, Any]] | None = None
     options: list[dict[str, Any]] | None = None
     correct_option_ids: list[str] | None = None
+    question_type: QuestionType | None = None
 
 
 class ApproveRequest(BaseModel):
@@ -64,6 +66,7 @@ class ApprovedQuestionDTO(BaseModel):
     version_id: str
     bank_name: str
     version_number: int
+    question_type: str
     blocks: list[dict[str, Any]]
     options: list[dict[str, Any]]
     correct_option_ids: list[str]
@@ -76,6 +79,7 @@ def approved_question_dto(q: Question, qv: QuestionVersion, kv: AnswerKeyVersion
         version_id=qv.id,
         bank_name=q.bank_name,
         version_number=qv.version_number,
+        question_type=qv.question_type,
         blocks=json.loads(qv.content_blocks_json),
         options=json.loads(qv.options_json),
         correct_option_ids=json.loads(kv.correct_option_ids_json),
@@ -172,6 +176,7 @@ def patch_draft(
         blocks=payload.blocks,
         options=payload.options,
         correct_option_ids=payload.correct_option_ids,
+        question_type=payload.question_type,
         teacher_id=teacher.teacher_id,
     )
     return _draft_to_dto(draft)

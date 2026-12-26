@@ -10,9 +10,8 @@ from typing import Any
 
 from app.converters.docx_adapter import extract_docx_elements
 from app.converters.ingest import store_source_file, validate_pdf_bytes
-from app.converters.layout_reader import read_exam
+from app.converters.layout_reader import ReadExam, read_exams
 from app.converters.pdf_adapter import extract_pdf_elements
-from app.converters.segmenter import SegmentedQuestionDraft
 from app.converters.typed_tex import split_typed_tex
 from app.converters.xlsx_converter import parse_xlsx_questions
 from app.db.models import (
@@ -21,7 +20,9 @@ from app.db.models import (
     Question,
     QuestionDraft,
     QuestionVersion,
+    SourceDocument,
 )
+from app.services.answer_format import checked_key
 from app.services.audit_service import record_audit_event
 from app.services.question_set_service import add_approved_draft, set_for_import
 from fastapi import HTTPException, status
@@ -58,12 +59,13 @@ def _persist_import_job_drafts(
     content: bytes,
     kind: str,
     parser_version: str,
-    segmented: list[SegmentedQuestionDraft],
+    exams: list[ReadExam],
     diagnostics: dict[str, Any] | None,
     sources_dir: Path,
     teacher_id: int,
     audit_action: str,
 ) -> tuple[ImportJob, list[QuestionDraft]]:
+    """One import for every exam of the file, kept or lost together. Returns the first."""
     doc = store_source_file(
         db,
         sources_dir=sources_dir,
@@ -71,6 +73,36 @@ def _persist_import_job_drafts(
         content=content,
         kind=kind,
     )
+    saved = [
+        _add_import_job(
+            db,
+            doc=doc,
+            kind=kind,
+            parser_version=parser_version,
+            exam=exam,
+            exams_in_file=len(exams),
+            diagnostics=diagnostics,
+            teacher_id=teacher_id,
+            audit_action=audit_action,
+        )
+        for exam in exams or [ReadExam(None, [])]
+    ]
+    db.commit()
+    return saved[0]
+
+
+def _add_import_job(
+    db: Session,
+    *,
+    doc: SourceDocument,
+    kind: str,
+    parser_version: str,
+    exam: ReadExam,
+    exams_in_file: int,
+    diagnostics: dict[str, Any] | None,
+    teacher_id: int,
+    audit_action: str,
+) -> tuple[ImportJob, list[QuestionDraft]]:
     job = ImportJob(
         id=str(uuid.uuid4()),
         document_id=doc.id,
@@ -86,7 +118,7 @@ def _persist_import_job_drafts(
     warnings_count = 0
     unknown_key_count = 0
 
-    for item in segmented:
+    for item in exam.drafts:
         if item.warnings:
             warnings_count += 1
         if not item.correct_option_ids:
@@ -112,7 +144,7 @@ def _persist_import_job_drafts(
             id=str(uuid.uuid4()),
             import_job_id=job.id,
             position=item.position,
-            question_type="single_choice",
+            question_type=item.kind,
             blocks_json=json.dumps(split_typed_tex(item.blocks), ensure_ascii=False),
             options_json=json.dumps(options_payload, ensure_ascii=False),
             answer_json=json.dumps(answer_payload, ensure_ascii=False),
@@ -131,7 +163,10 @@ def _persist_import_job_drafts(
         "filename": doc.original_filename,
         "sha256": doc.sha256,
         "format": kind,
+        "exams_in_file": exams_in_file,
     }
+    if exam.name:
+        summary["set_title"] = f"{Path(doc.original_filename).stem.strip()[:180]} – {exam.name}"
     if diagnostics:
         summary["diagnostics"] = diagnostics
     job.summary_json = json.dumps(summary, ensure_ascii=False)
@@ -146,7 +181,6 @@ def _persist_import_job_drafts(
         target_id=job.id,
         details=summary,
     )
-    db.commit()
     return job, drafts
 
 
@@ -170,14 +204,14 @@ def import_exam_file(
             db, sources_dir=sources_dir, filename=filename, content=content, kind="docx"
         )
         elements = extract_docx_elements(content, db=db, assets_dir=assets_dir)
-        segmented = read_exam(elements)
+        exams = read_exams(elements)
         return _persist_import_job_drafts(
             db,
             filename=filename,
             content=content,
             kind="docx",
             parser_version="docx-v2.0",
-            segmented=segmented,
+            exams=exams,
             diagnostics=None,
             sources_dir=sources_dir,
             teacher_id=teacher_id,
@@ -187,14 +221,14 @@ def import_exam_file(
         # The file itself is stored afterwards: reading scans takes long and must not hold the database.
         validate_pdf_bytes(content)
         elements, diag = extract_pdf_elements(content, db=db, assets_dir=assets_dir)
-        segmented = read_exam(elements)
+        exams = read_exams(elements)
         return _persist_import_job_drafts(
             db,
             filename=filename,
             content=content,
             kind="pdf",
             parser_version="pdf-v2.0",
-            segmented=segmented,
+            exams=exams,
             diagnostics=diag,
             sources_dir=sources_dir,
             teacher_id=teacher_id,
@@ -202,13 +236,14 @@ def import_exam_file(
         )
     if ext == "xlsx":
         segmented, diag = parse_xlsx_questions(content, profile=profile)
+        exams = [ReadExam(None, segmented)]
         return _persist_import_job_drafts(
             db,
             filename=filename,
             content=content,
             kind="xlsx",
             parser_version="xlsx-v1.0",
-            segmented=segmented,
+            exams=exams,
             diagnostics=diag,
             sources_dir=sources_dir,
             teacher_id=teacher_id,
@@ -249,18 +284,15 @@ def _validate_draft_for_approval(draft: QuestionDraft) -> tuple[list[Any], list[
             status_code=400,
             detail=f"Câu {draft.position} chưa có nội dung câu hỏi.",
         )
-    if len(options) < 2:
+    if draft.question_type != "short_answer" and len(options) < 2:
         raise HTTPException(
             status_code=400,
             detail=f"Câu {draft.position} cần ít nhất 2 phương án trả lời.",
         )
-    correct_ids = list(answer.get("correct_option_ids", []))
-    option_ids = {opt["option_id"] for opt in options}
-    if not correct_ids or any(cid not in option_ids for cid in correct_ids):
-        raise HTTPException(
-            status_code=400,
-            detail=f"Câu {draft.position} chưa có đáp án đúng được giáo viên xác nhận.",
-        )
+    try:
+        correct_ids = checked_key(draft.question_type, options, list(answer.get("correct_option_ids", [])))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Câu {draft.position}: {exc}") from exc
     return blocks, options, correct_ids
 
 
@@ -272,6 +304,7 @@ def update_question_draft(
     options: list[dict[str, Any]] | None,
     correct_option_ids: list[str] | None,
     teacher_id: int,
+    question_type: str | None = None,
 ) -> QuestionDraft:
     draft = db.get(QuestionDraft, draft_id)
     if draft is None:
@@ -282,6 +315,12 @@ def update_question_draft(
             detail="Câu hỏi đã duyệt vào ngân hàng đề (phiên bản bất biến).",
         )
 
+    if question_type is not None and question_type != draft.question_type:
+        draft.question_type = question_type
+        # An answer of one kind says nothing for another.
+        correct_option_ids = correct_option_ids or []
+        if question_type == "short_answer":
+            options = []
     if blocks is not None:
         draft.blocks_json = json.dumps(split_typed_tex(blocks), ensure_ascii=False)
     if options is not None:
@@ -305,7 +344,7 @@ def update_question_draft(
     ]
     if not cur_blocks:
         warnings.append("EMPTY_QUESTION_BODY")
-    if len(cur_opts) < 2:
+    if len(cur_opts) < 2 and draft.question_type != "short_answer":
         warnings.append("INSUFFICIENT_OPTIONS")
     if not cur_ans.get("correct_option_ids"):
         warnings.append("ANSWER_NOT_FOUND")
@@ -322,7 +361,7 @@ def update_question_draft(
         action="EDIT_QUESTION_DRAFT",
         target_type="question_draft",
         target_id=draft.id,
-        details={"position": draft.position},
+        details={"position": draft.position, "question_type": draft.question_type},
     )
     db.commit()
     db.refresh(draft)
@@ -360,6 +399,7 @@ def approve_question_draft(
         id=str(uuid.uuid4()),
         question_id=question.id,
         version_number=1,
+        question_type=draft.question_type,
         content_blocks_json=json.dumps(blocks, ensure_ascii=False),
         options_json=json.dumps(options, ensure_ascii=False),
         provenance_json=draft.source_json,
@@ -374,7 +414,7 @@ def approve_question_draft(
     key_ver = AnswerKeyVersion(
         id=str(uuid.uuid4()),
         question_version_id=version.id,
-        correct_option_ids_json=json.dumps(correct_ids),
+        correct_option_ids_json=json.dumps(correct_ids, ensure_ascii=False),
         approved_by=teacher_id,
         approved_at=now,
     )

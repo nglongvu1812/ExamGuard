@@ -336,6 +336,9 @@ class QuestionVersion(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     question_id: Mapped[str] = mapped_column(ForeignKey("questions.id"), nullable=False, index=True)
     version_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    question_type: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="single_choice", server_default="single_choice"
+    )
     content_blocks_json: Mapped[str] = mapped_column(Text, nullable=False)
     options_json: Mapped[str] = mapped_column(Text, nullable=False)
     provenance_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
@@ -388,7 +391,7 @@ class QuestionSet(Base):
 
 
 class QuestionSetItem(Base):
-    """One question of a set. part and points are for the three-part papers of a later release."""
+    """One question of a set. part is I, II or III by the kind of the question; points are not used yet."""
 
     __tablename__ = "question_set_items"
     __table_args__ = (UniqueConstraint("question_set_id", "question_version_id", name="uq_set_question"),)

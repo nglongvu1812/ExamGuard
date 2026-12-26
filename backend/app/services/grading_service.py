@@ -34,6 +34,7 @@ from app.db.models import (
     Submission,
 )
 from app.security.auth import StudentPrincipal
+from app.services.answer_format import FOUR_STATEMENTS, answer_share, checked_key, display_label
 from app.services.audit_service import record_audit_event
 from app.services.export_service import (
     compute_exam_statistics,
@@ -50,8 +51,6 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-OPTION_LETTERS = "ABCDEFGHIJ"
-
 
 @dataclass(frozen=True)
 class QuestionScoringSpec:
@@ -59,6 +58,7 @@ class QuestionScoringSpec:
     position: int
     weight: float
     correct_option_ids: tuple[str, ...]
+    question_type: str = "single_choice"
     key_version_id: str = ""
     key_version_number: int = 1
 
@@ -100,8 +100,9 @@ def score_submission_answers(
         clean_selected = list(dict.fromkeys(str(oid) for oid in raw_selected if str(oid)))
         clean_correct = list(dict.fromkeys(str(oid) for oid in spec.correct_option_ids if str(oid)))
 
-        is_correct = bool(clean_correct) and set(clean_selected) == set(clean_correct)
-        item_earned = round(spec.weight, 4) if is_correct else 0.0
+        share = answer_share(spec.question_type, clean_selected, clean_correct)
+        is_correct = share == 1.0
+        item_earned = round(spec.weight * share, 4)
         max_points += spec.weight
         earned_points += item_earned
         if is_correct:
@@ -162,6 +163,15 @@ def _exam_key_versions(db: Session, exam_id: str) -> dict[str, AnswerKeyVersion]
     return keys
 
 
+def _question_types(db: Session, exam_id: str) -> dict[str, str]:
+    rows = db.execute(
+        select(QuestionVersion.id, QuestionVersion.question_type)
+        .join(ExamQuestion, ExamQuestion.question_version_id == QuestionVersion.id)
+        .where(ExamQuestion.exam_id == exam_id)
+    )
+    return {qvid: kind for qvid, kind in rows}
+
+
 def _build_scoring_specs_for_exam(
     db: Session, exam_id: str, keys: dict[str, AnswerKeyVersion]
 ) -> list[QuestionScoringSpec]:
@@ -177,6 +187,7 @@ def _build_scoring_specs_for_exam(
     if not exam_qs:
         raise HTTPException(status_code=400, detail="Kỳ thi chưa có câu hỏi nào để chấm điểm.")
 
+    kinds = _question_types(db, exam_id)
     specs: list[QuestionScoringSpec] = []
     for eq in exam_qs:
         kv = keys.get(eq.question_version_id)
@@ -192,6 +203,7 @@ def _build_scoring_specs_for_exam(
                 position=eq.position,
                 weight=float(eq.weight),
                 correct_option_ids=correct_ids,
+                question_type=kinds[eq.question_version_id],
                 key_version_id=kv.id,
                 key_version_number=kv.version_number,
             )
@@ -243,13 +255,13 @@ def _execute_grade_run_locked(
             qv = db.get(QuestionVersion, qvid)
             if qv is None:
                 raise HTTPException(status_code=404, detail="Không tìm thấy phiên bản câu hỏi.")
-            valid_opt_ids = {str(o["option_id"]) for o in json.loads(qv.options_json)}
-            clean_opts = list(dict.fromkeys(str(oid) for oid in raw_opts if str(oid)))
-            if not clean_opts or any(oid not in valid_opt_ids for oid in clean_opts):
+            try:
+                clean_opts = checked_key(qv.question_type, json.loads(qv.options_json), raw_opts)
+            except ValueError as exc:
                 raise HTTPException(
                     status_code=400,
                     detail="Danh sách đáp án đúng mới không hợp lệ hoặc đang để trống.",
-                )
+                ) from exc
 
             prev_kv = keys.get(qvid)
             prev_ids = list(json.loads(prev_kv.correct_option_ids_json)) if prev_kv else []
@@ -260,7 +272,7 @@ def _execute_grade_run_locked(
                     id=str(uuid.uuid4()),
                     question_version_id=qvid,
                     version_number=new_ver_num,
-                    correct_option_ids_json=json.dumps(clean_opts),
+                    correct_option_ids_json=json.dumps(clean_opts, ensure_ascii=False),
                     reason=clean_reason[:300],
                     approved_by=teacher_id,
                     approved_at=now,
@@ -304,6 +316,7 @@ def _execute_grade_run_locked(
     rubric_snapshot = {
         "scale": 10.0,
         "mode": "exact_match",
+        "true_false_of_four": FOUR_STATEMENTS,
         "weights": {s.question_version_id: s.weight for s in specs},
     }
 
@@ -311,7 +324,7 @@ def _execute_grade_run_locked(
         id=str(uuid.uuid4()),
         exam_id=exam.id,
         run_number=next_run_number,
-        code_version="scoring-v1.0",
+        code_version="scoring-v1.1",
         rubric_version_json=json.dumps(rubric_snapshot, ensure_ascii=False),
         key_snapshot_json=json.dumps(key_snapshot, ensure_ascii=False),
         reason=clean_reason[:300],
@@ -884,6 +897,7 @@ def get_teacher_exam_results_overview(db: Session, *, exam_id: str) -> dict[str,
             {
                 "position": eq.position,
                 "question_version_id": qv.id,
+                "question_type": qv.question_type,
                 "weight": eq.weight,
                 "blocks": json.loads(qv.content_blocks_json),
                 "options": json.loads(qv.options_json),
@@ -1074,7 +1088,7 @@ def get_student_phuc_khao_trace(
         for o_idx, oid in enumerate(seen_opt_ids):
             if oid not in opt_by_id:
                 continue
-            label = OPTION_LETTERS[o_idx] if o_idx < len(OPTION_LETTERS) else str(o_idx + 1)
+            label = display_label(qv.question_type, o_idx)
             seen_options.append(
                 {
                     "option_id": oid,
@@ -1090,6 +1104,7 @@ def get_student_phuc_khao_trace(
             {
                 "seen_position": seen_pos,
                 "question_version_id": qvid,
+                "question_type": qv.question_type,
                 "blocks": json.loads(qv.content_blocks_json),
                 "options": seen_options,
                 "selected_option_ids": selected_ids,
@@ -1097,7 +1112,9 @@ def get_student_phuc_khao_trace(
                 "key_version_number": kv.version_number if kv else 1,
                 "is_correct": bool(b_item["is_correct"])
                 if b_item
-                else (bool(correct_ids) and set(selected_ids) == set(correct_ids)),
+                else answer_share(qv.question_type, selected_ids, correct_ids) == 1.0,
+                "earned_points": float(b_item["earned_points"]) if b_item else None,
+                "weight": float(b_item["weight"]) if b_item else None,
             }
         )
 
@@ -1360,7 +1377,7 @@ def get_student_published_result(
         for o_idx, oid in enumerate(ordered_opt_ids):
             if oid not in opt_by_id:
                 continue
-            label = OPTION_LETTERS[o_idx] if o_idx < len(OPTION_LETTERS) else str(o_idx + 1)
+            label = display_label(qv.question_type, o_idx)
             display_options.append(
                 {
                     "option_id": oid,
@@ -1373,6 +1390,7 @@ def get_student_published_result(
             {
                 "position": pos,
                 "question_version_id": qvid,
+                "question_type": qv.question_type,
                 "blocks": json.loads(qv.content_blocks_json),
                 "options": display_options,
                 "selected_option_ids": selected_ids,
