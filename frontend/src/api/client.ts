@@ -84,6 +84,8 @@ export interface JoinLinkResponse {
   url: string;
   short_url: string;
   qr_svg: string;
+  /** While this laptop gives out the Wi-Fi: its address is not there yet, or the link is on another network. */
+  own_wifi: "waiting" | "missing" | null;
 }
 
 export interface RoomRosterEntryDTO {

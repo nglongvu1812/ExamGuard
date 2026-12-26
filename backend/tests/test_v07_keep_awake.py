@@ -7,7 +7,10 @@ import time
 
 import pytest
 from app.services import keep_awake
-from app.services.keep_awake import ES_CONTINUOUS, ES_SYSTEM_REQUIRED, KeepAwake
+from app.services.keep_awake import ES_CONTINUOUS, KeepAwake
+
+# On battery, newer laptops drop the system request after a few minutes; the screen must be kept on too.
+AWAKE = ES_CONTINUOUS | 0x1 | 0x2
 
 
 def test_windows_stays_awake_only_while_busy(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -27,14 +30,14 @@ def test_windows_stays_awake_only_while_busy(monkeypatch: pytest.MonkeyPatch) ->
     awake.set(False)
     awake.set(True)
     awake.set(True)
-    assert flags_after(1) == [ES_CONTINUOUS | ES_SYSTEM_REQUIRED]
+    assert flags_after(1) == [AWAKE]
     # Windows forgets the request when the thread that made it ends.
     holder = asked[0][1]
     assert holder.is_alive()
     assert holder is not threading.current_thread()
 
     awake.set(False)
-    assert flags_after(2) == [ES_CONTINUOUS | ES_SYSTEM_REQUIRED, ES_CONTINUOUS]
+    assert flags_after(2) == [AWAKE, ES_CONTINUOUS]
     assert asked[1][1] is holder
 
     awake.set(True)

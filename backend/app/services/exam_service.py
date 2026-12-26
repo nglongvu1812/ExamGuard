@@ -83,10 +83,14 @@ def checked_policy(policy: dict[str, int]) -> dict[str, int]:
 BUSY_STATUSES = ("WAITING", "RUNNING")
 
 
+def open_exam_ids(db: Session) -> list[str]:
+    query = select(Exam.id).where(Exam.status.in_(BUSY_STATUSES), Exam.archived_at.is_(None))
+    return list(db.scalars(query.order_by(Exam.id)))
+
+
 def has_open_exam(db: Session) -> bool:
     """A room is waiting or an exam is running: the app keeps the laptop awake and asks before closing."""
-    query = select(Exam.id).where(Exam.status.in_(BUSY_STATUSES), Exam.archived_at.is_(None)).limit(1)
-    return db.execute(query).first() is not None
+    return bool(open_exam_ids(db))
 
 
 def _teacher_settings(db: Session, teacher_id: int) -> tuple[TeacherProfile, dict[str, Any]]:

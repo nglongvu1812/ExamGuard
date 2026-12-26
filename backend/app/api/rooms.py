@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from app.api.deps import get_db
-from app.api.health import student_base_url
+from app.api.health import OwnWifi, student_address
 from app.db.models import (
     AnswerRevision,
     Attempt,
@@ -331,6 +331,7 @@ class JoinLinkResponse(BaseModel):
     url: str
     short_url: str
     qr_svg: str
+    own_wifi: OwnWifi
 
 
 @router.get("/rooms/{exam_id}/join-link", response_model=JoinLinkResponse)
@@ -344,9 +345,11 @@ def get_join_link(
     exam = db.get(Exam, exam_id)
     if exam is None or find_open_exam(db, exam.room_code) is None:
         raise HTTPException(status_code=404, detail="Phòng này không còn mở.")
-    short_url = student_base_url(request.app.state, selected_ip)
+    short_url, own_wifi = student_address(request.app.state, selected_ip)
     url = f"{short_url}/join?room={exam.room_code}"
-    return JoinLinkResponse(room_code=exam.room_code, url=url, short_url=short_url, qr_svg=generate_qr_svg(url))
+    return JoinLinkResponse(
+        room_code=exam.room_code, url=url, short_url=short_url, qr_svg=generate_qr_svg(url), own_wifi=own_wifi
+    )
 
 
 @router.post("/rooms/{exam_id}/attempts/{attempt_id}/reset-device")

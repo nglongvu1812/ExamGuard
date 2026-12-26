@@ -84,6 +84,7 @@ export function AppRoutes() {
   const handleWifiSwitched = useCallback(() => {
     wifiSwitchedAt.current = Date.now();
     setSelectedIp(undefined);
+    setAddressChanged(false);
     void loadSystemState(undefined);
   }, [loadSystemState]);
 

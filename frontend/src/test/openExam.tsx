@@ -18,6 +18,7 @@ export async function openExam(status: string, snap: RoomMonitoringSnapshotDTO, 
     room_code: "PHONG1",
     url: "http://192.168.1.5:8000/join?room=PHONG1",
     short_url: "http://192.168.1.5:8000",
+    own_wifi: null,
     qr_svg: "<svg></svg>",
   });
   // A new object every time, as the real API returns

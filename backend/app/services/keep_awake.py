@@ -11,6 +11,8 @@ import threading
 
 ES_CONTINUOUS = 0x80000000
 ES_SYSTEM_REQUIRED = 0x00000001
+# On battery, newer laptops drop the system request after a few minutes unless the screen stays on too.
+ES_DISPLAY_REQUIRED = 0x00000002
 
 
 def _tell_windows(flags: int) -> None:
@@ -20,7 +22,7 @@ def _tell_windows(flags: int) -> None:
 
 def _hold_windows_awake(done: threading.Event) -> None:
     """Windows ties the request to the thread that made it, so that thread waits here until ``done``."""
-    _tell_windows(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
+    _tell_windows(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)
     done.wait()
     _tell_windows(ES_CONTINUOUS)
 

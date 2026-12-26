@@ -9,17 +9,20 @@ import json
 import secrets
 import sys
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from app.db.models import SystemMetadata
 from app.launcher.network import generate_qr_svg
-from app.launcher.windows_wifi import WifiProblem, WindowsRadio
-from app.services.exam_service import has_open_exam
+from app.launcher.windows_wifi import WifiError, WifiProblem, WindowsRadio
+from app.services.exam_service import open_exam_ids
 from sqlalchemy.orm import Session, sessionmaker
 
 SAVED_KEY = "classroom_wifi"
+# Windows needs a few seconds to give the new network its address.
+ADDRESS_WAIT_S = 30
 # Without 0/O, 1/l/I, so a student who cannot scan can type them.
 NAME_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 PASSWORD_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -70,6 +73,7 @@ class _Network:
     name: str
     password: str
     lost: WifiProblem | None = None
+    since: float = 0.0
 
 
 class ClassroomWifi:
@@ -88,19 +92,33 @@ class ClassroomWifi:
         network = self._network
         return network is not None and network.lost is None
 
+    @property
+    def waiting_for_address(self) -> bool:
+        """Just turned on, so Windows may still be giving the new network its address."""
+        network = self._network
+        return network is not None and time.monotonic() - network.since < ADDRESS_WAIT_S
+
     def start(self) -> WifiStatus:
         """Turn the Wi-Fi on; does nothing when it is on. Raises WifiError when the laptop cannot."""
         with self._switching:
             if self._radio is not None and not self.on:
-                network = self._choose_network()
+                with self._session_factory() as db:
+                    exams = open_exam_ids(db)
+                    network = self._choose_network(self._saved(db), exams)
 
                 def lost(problem: WifiProblem) -> None:
                     network.lost = problem
 
-                self._network = None
-                self._radio.start(network.name, network.password, lost)
+                before = self._network
+                try:
+                    self._radio.start(network.name, network.password, lost)
+                except WifiError as exc:
+                    if before:
+                        before.lost = exc.problem
+                    raise
+                network.since = time.monotonic()
                 self._network = network
-                self._save(network, on=True)
+                self._save({"name": network.name, "password": network.password, "on": True, "exams": exams})
         return self.status()
 
     def stop(self) -> WifiStatus:
@@ -109,7 +127,7 @@ class ClassroomWifi:
             with self._session_factory() as db:
                 saved = self._saved(db)
             if saved:
-                self._save(_Network(saved["name"], saved["password"]), on=False)
+                self._save({**saved, "on": False})
             self._turn_off()
         return self.status()
 
@@ -125,15 +143,24 @@ class ClassroomWifi:
 
     def status(self) -> WifiStatus:
         with self._session_factory() as db:
-            exam_open = has_open_exam(db)
+            exams = open_exam_ids(db)
             saved = self._saved(db)
+        if self.on and saved and saved["exams"] != exams and self._switching.acquire(blocking=False):
+            # A room opened or closed while the Wi-Fi stays on: it now belongs to the class using it.
+            try:
+                if self.on:
+                    saved["exams"] = exams
+                    self._save(saved)
+            finally:
+                self._switching.release()
         network = self._network
         lost = network.lost if network else None
         shown = network if network and lost is None else None
         problem = None
-        if lost:
+        same_class = saved is not None and self._still_open(saved, exams)
+        if lost and (same_class or not (saved and saved["exams"])):
             problem = f"Wi-Fi của máy này đã tắt. {PROBLEM_TEXT[lost]}"
-        elif self.can_host and network is None and exam_open and saved and saved["on"]:
+        elif self.can_host and network is None and saved and saved["on"] and same_class:
             problem = "Wi-Fi của máy này đã tắt vì ExamGuard vừa mở lại. Hãy phát lại."
         return WifiStatus(
             can_host=self.can_host,
@@ -144,17 +171,20 @@ class ClassroomWifi:
             qr_svg=generate_qr_svg(f"WIFI:T:WPA;S:{shown.name};P:{shown.password};;") if shown else "",
             connected=self._radio.connected() if shown and self._radio else 0,
             problem=problem,
-            exam_open=exam_open,
+            exam_open=bool(exams),
             manual_steps=[] if self.can_host else MAC_STEPS,
         )
 
-    def _choose_network(self) -> _Network:
-        """The last network while an exam is open, so phones come back by themselves; otherwise a new
+    @staticmethod
+    def _still_open(saved: dict[str, Any], exams: list[str]) -> bool:
+        """One of the exams this network was used for is still open."""
+        return not set(exams).isdisjoint(saved["exams"])
+
+    def _choose_network(self, saved: dict[str, Any] | None, exams: list[str]) -> _Network:
+        """The last network while its exam is open, so phones come back by themselves; otherwise a new
         one, so phones of an earlier class do not take the few places."""
-        with self._session_factory() as db:
-            saved = self._saved(db)
-            if saved and has_open_exam(db):
-                return _Network(saved["name"], saved["password"])
+        if saved and self._still_open(saved, exams):
+            return _Network(saved["name"], saved["password"])
         return _Network(
             "ExamGuard-" + "".join(secrets.choice(NAME_LETTERS) for _ in range(4)),
             "".join(secrets.choice(PASSWORD_LETTERS) for _ in range(10)),
@@ -164,10 +194,9 @@ class ClassroomWifi:
         row = db.get(SystemMetadata, SAVED_KEY)
         return json.loads(row.value) if row else None
 
-    def _save(self, network: _Network, *, on: bool) -> None:
-        value = json.dumps({"name": network.name, "password": network.password, "on": on})
+    def _save(self, saved: dict[str, Any]) -> None:
         with self._session_factory() as db:
-            db.merge(SystemMetadata(key=SAVED_KEY, value=value))
+            db.merge(SystemMetadata(key=SAVED_KEY, value=json.dumps(saved)))
             db.commit()
 
 

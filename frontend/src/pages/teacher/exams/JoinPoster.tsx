@@ -5,11 +5,14 @@ import { QrImage } from "../../../components/QrImage";
 import { WifiNameAndPassword } from "../ClassroomWifi";
 
 const REFRESH_MS = 10_000;
+const WAITING_MS = 2_000;
 
 /** The room's address and QR; asked for again now and then, because the laptop's Wi-Fi address can change.
- * `hosting`: this laptop's own Wi-Fi is on, which also moves the address. */
+ * `hosting`: this laptop's own Wi-Fi is on, which also moves the address.
+ * Null while there is no address to give: phones on the new Wi-Fi could not open the old one. */
 export function useJoinLink(examId: string, networkIp?: string, hosting = false): JoinLinkResponse | null {
   const [link, setLink] = useState<JoinLinkResponse | null>(null);
+  const waiting = link?.own_wifi === "waiting";
   useEffect(() => {
     let live = true;
     const load = () =>
@@ -20,13 +23,22 @@ export function useJoinLink(examId: string, networkIp?: string, hosting = false)
         })
         .catch(() => undefined); // Keep the last one; the page already says when the server is away.
     void load();
-    const timer = window.setInterval(() => void load(), REFRESH_MS);
+    const timer = window.setInterval(() => void load(), waiting ? WAITING_MS : REFRESH_MS);
     return () => {
       live = false;
       window.clearInterval(timer);
     };
-  }, [examId, networkIp, hosting]);
-  return link;
+  }, [examId, networkIp, hosting, waiting]);
+  return waiting ? null : link;
+}
+
+export function OtherNetworkNote({ link }: { link: JoinLinkResponse }) {
+  if (link.own_wifi !== "missing") return null;
+  return (
+    <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+      Mã phòng này không đi qua Wi-Fi của máy. Hãy vào Cài đặt chọn mạng tự phát, hoặc tắt Wi-Fi rồi phát lại.
+    </p>
+  );
 }
 
 const SIDE_BY_SIDE = "aspect-square w-[min(48vh,34vw)]";
@@ -80,6 +92,7 @@ export function JoinPoster({ link, joined, total, wifi, onClose }: JoinPosterPro
             <section className="space-y-[2vh]">
               <h2 className="text-center text-[clamp(1.25rem,2.6vw,2.5rem)] font-semibold">2. Vào phòng thi</h2>
               <QrImage {...roomQr} className={SIDE_BY_SIDE} />
+              <OtherNetworkNote link={link} />
               <p className="text-center text-slate-600">
                 Quét mã rồi chạm tên mình. Không quét được: mở{" "}
                 <span className="font-mono-data inline-block font-semibold break-all text-slate-900">{link.short_url}</span> rồi gõ mã <span className="font-mono-data font-semibold text-slate-900">{link.room_code}</span>

@@ -15,7 +15,7 @@ from app.launcher.classroom_wifi import ClassroomWifi
 from app.launcher.network import discover_lan_interfaces
 from app.launcher.windows_wifi import WifiError, WifiProblem
 
-from conftest import Room
+from conftest import Room, seed_questions
 
 
 class FakeRadio:
@@ -51,6 +51,27 @@ def host(room: Room) -> tuple[ClassroomWifi, FakeRadio]:
 
 def end_exam(room: Room) -> None:
     assert room.teacher("POST", f"/exams/{room.exam_id}/cancel", json={"reason": "Thử"}).status_code == 200
+
+
+def open_room(room: Room) -> None:
+    created = room.teacher(
+        "POST",
+        "/exams",
+        json={
+            "classroom_id": room.class_id,
+            "title": "Buổi sau",
+            "duration_s": 900,
+            "question_version_ids": seed_questions(room.client, room.headers),
+            "open_waiting": True,
+        },
+    )
+    room.exam_id = created.json()["exam"]["exam_id"]
+
+
+def next_exam(room: Room) -> None:
+    """The class goes home; another room opens."""
+    end_exam(room)
+    open_room(room)
 
 
 def test_qr_lets_a_phone_join(room: Room, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -172,6 +193,65 @@ def test_a_mac_cannot_host(room: Room) -> None:
     assert (now.can_host, now.on) == (False, False)
 
 
+@pytest.mark.parametrize("restarted", [False, True])
+def test_the_next_class_gets_its_own_network(room: Room, restarted: bool) -> None:
+    wifi, _ = host(room)
+    first = wifi.start()
+    wifi.stop()
+    if restarted:
+        wifi, _ = host(room)
+    next_exam(room)
+    second = wifi.start()
+    assert second.exam_open
+    assert second.name != first.name
+    assert second.password != first.password
+
+
+def test_wifi_turned_on_before_the_room_opens_belongs_to_that_room(room: Room) -> None:
+    end_exam(room)
+    wifi, _ = host(room)
+    first = wifi.start()
+    open_room(room)
+    assert wifi.status().on  # the waiting room asks every few seconds
+    after_crash, _ = host(room)
+    assert after_crash.status().problem is not None
+    assert after_crash.start().name == first.name
+
+
+@pytest.mark.parametrize("lost_first", [False, True])
+def test_a_later_exam_hears_nothing_about_the_old_wifi(room: Room, lost_first: bool) -> None:
+    wifi, radio = host(room)
+    wifi.start()
+    if lost_first:
+        radio.turn_off(WifiProblem.BUSY)
+    else:
+        wifi, _ = host(room)  # app closed with the Wi-Fi on, opened again next day
+    assert wifi.status().problem is not None
+    next_exam(room)
+    assert wifi.status().problem is None
+
+
+def test_a_failed_retry_keeps_the_real_reason(room: Room) -> None:
+    wifi, radio = host(room)
+    wifi.start()
+    radio.turn_off(WifiProblem.RADIO_OFF)
+    radio.fail = WifiProblem.BUSY
+    radio.slow_s = 0.3
+
+    def retry() -> None:
+        with pytest.raises(WifiError):
+            wifi.start()
+
+    retrying = threading.Thread(target=retry)
+    retrying.start()
+    time.sleep(0.1)
+    during = wifi.status().problem
+    retrying.join()
+    after = wifi.status().problem
+    assert during is not None
+    assert "bật Wi-Fi trong phần cài đặt" in during
+    assert after is not None
+    assert "Điểm truy cập di động" in after
 
 
 SCHOOL_AND_OURS = """
@@ -213,6 +293,27 @@ def test_join_address_follows_the_wifi_we_host(room: Room, windows_network: None
     assert addresses() == {"192.168.137.1"}
     wifi.stop()
     assert addresses() == {"10.20.0.7"}
+
+
+def test_room_code_waits_for_the_address_of_our_wifi(room: Room, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.launcher.network.platform.system", lambda: "Windows")
+    ipconfig = SCHOOL_AND_OURS.replace("192.168.137.1", "169.254.9.9")
+    monkeypatch.setattr("app.launcher.network.subprocess.check_output", lambda *_, **__: ipconfig)
+    wifi, _ = host(room)
+
+    def own_wifi(selected: str = "") -> str | None:
+        link = room.teacher("GET", f"/rooms/{room.exam_id}/join-link{selected}").json()
+        value: str | None = link["own_wifi"]
+        return value
+
+    assert own_wifi() is None
+    wifi.start()
+    assert own_wifi() == "waiting"
+    monkeypatch.setattr(classroom_wifi, "ADDRESS_WAIT_S", 0)
+    assert own_wifi() == "missing"
+    ipconfig = SCHOOL_AND_OURS
+    assert own_wifi() is None
+    assert own_wifi("?selected_ip=10.20.0.7") == "missing"  # the teacher's own choice is not reachable either
 
 
 def test_firewall_advice_covers_the_wifi_we_host(room: Room, windows_network: None) -> None:

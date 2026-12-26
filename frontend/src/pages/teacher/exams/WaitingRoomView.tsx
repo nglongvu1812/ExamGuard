@@ -12,7 +12,7 @@ import { ExamStatusBadge } from "../../../components/ExamStatusBadge";
 import { QrImage } from "../../../components/QrImage";
 import { ClassroomWifi, useClassroomWifi } from "../ClassroomWifi";
 import { JOIN_FLAG_TEXT } from "./joinFlags";
-import { JoinPoster, useJoinLink } from "./JoinPoster";
+import { JoinPoster, OtherNetworkNote, useJoinLink } from "./JoinPoster";
 import type { Room } from "./useRoom";
 import { useStudentActions } from "./useStudentActions";
 
@@ -152,6 +152,7 @@ export function WaitingRoomView({ exam, snapshot, heading, networkIp, onWifiSwit
             ) : (
               <p className="py-10 text-sm text-slate-600">Đang tạo mã QR…</p>
             )}
+            {link ? <OtherNetworkNote link={link} /> : null}
           </div>
           <div className="bg-navy px-5 py-4 text-sm text-blue-100">
             {link ? (

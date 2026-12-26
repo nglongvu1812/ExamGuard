@@ -6,6 +6,7 @@ import {
   auditApi,
   backupApi,
   monitoringApi,
+  roomApi,
   systemApi,
   wifiApi,
   type NetworkStatusResponse,
@@ -96,6 +97,43 @@ describe("phòng chờ", () => {
     expect(poster.getAllByRole("img")).toHaveLength(1);
   });
 
+  it("Wi-Fi chưa có địa chỉ thì chưa đưa mã phòng ra, có thì đưa ngay", async () => {
+    vi.spyOn(wifiApi, "get").mockResolvedValue(wifiOn());
+    await openExam("WAITING", snapshot());
+    const link = await roomApi.joinLink("ex");
+    vi.mocked(roomApi.joinLink).mockResolvedValue({ ...link, own_wifi: "waiting" });
+    await tick(10_000);
+    expect(screen.queryByLabelText("Mã QR vào phòng PHONG1")).toBeNull();
+    expect(screen.queryByText(link.short_url)).toBeNull();
+    vi.mocked(roomApi.joinLink).mockResolvedValue(link);
+    await tick(2_000);
+    expect(screen.getByLabelText("Mã QR vào phòng PHONG1")).toBeInTheDocument();
+  });
+
+  it("chờ mãi không có địa chỉ thì cảnh báo cạnh mã phòng, cả ở màn phóng to", async () => {
+    vi.spyOn(wifiApi, "get").mockResolvedValue(wifiOn());
+    await openExam("WAITING", snapshot());
+    const link = await roomApi.joinLink("ex");
+    expect(screen.queryByText(/Mã phòng này không đi qua Wi-Fi của máy/)).toBeNull();
+    vi.mocked(roomApi.joinLink).mockResolvedValue({ ...link, own_wifi: "missing" });
+    await tick(10_000);
+    expect(screen.getByLabelText("Mã QR vào phòng PHONG1")).toBeInTheDocument();
+    expect(screen.getByText(/Mã phòng này không đi qua Wi-Fi của máy/)).toBeInTheDocument();
+    await press("Phóng to cho cả lớp xem");
+    const poster = within(screen.getByRole("dialog", { name: "Mã vào phòng" }));
+    expect(poster.getByText(/Mã phòng này không đi qua Wi-Fi của máy/)).toBeInTheDocument();
+  });
+
+  it("Wi-Fi tự tắt lúc chờ thì chọn để tắt được", async () => {
+    vi.spyOn(wifiApi, "get").mockResolvedValue(wifiOff({ exam_open: true, problem: "Wi-Fi của máy này đã tắt." }));
+    const stop = vi.spyOn(wifiApi, "stop").mockResolvedValue(wifiOff({ exam_open: true }));
+    await openExam("WAITING", snapshot());
+    await press("Để tắt");
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Wi-Fi của máy này đã tắt.")).toBeNull();
+    expect(button("Để tắt")).toBeNull();
+  });
+
   it("Mac hiện các bước bật tay, không có nút", async () => {
     vi.spyOn(wifiApi, "get").mockResolvedValue(wifiOff({ can_host: false, manual_steps: ["Bước một.", "Bước hai."] }));
     await openExam("WAITING", snapshot());
@@ -181,6 +219,24 @@ describe("Cài đặt", () => {
     hosting = true; // Windows gives the address a moment later
     await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
     expect(screen.getByRole("radio", { name: /192\.168\.137\.1/ })).toBeChecked();
+    expect(screen.queryByText(/Địa chỉ Wi-Fi của máy vừa đổi/)).toBeNull();
+  });
+
+  it("phát lại thì gỡ lời báo địa chỉ đổi, vì địa chỉ cũ dùng lại", async () => {
+    let ip = "192.168.137.1";
+    vi.spyOn(systemApi, "getNetworkStatus").mockImplementation(async () => net(ip));
+    vi.spyOn(wifiApi, "get").mockResolvedValue(wifiOff({ problem: "Wi-Fi của máy này đã tắt." }));
+    vi.spyOn(wifiApi, "start").mockResolvedValue(wifiOn());
+    render(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <AppRoutes />
+      </MemoryRouter>
+    );
+    await tick(50);
+    ip = "192.168.1.10";
+    await tick(10_000);
+    expect(screen.getByText(/Địa chỉ Wi-Fi của máy vừa đổi/)).toBeInTheDocument();
+    await press("Phát Wi-Fi từ máy này");
     expect(screen.queryByText(/Địa chỉ Wi-Fi của máy vừa đổi/)).toBeNull();
   });
 });

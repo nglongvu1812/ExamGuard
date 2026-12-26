@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from app.db.session import check_db_integrity
-from app.launcher.network import discover_lan_interfaces, generate_qr_svg, get_firewall_guide
+from app.launcher.network import (
+    NetworkInterfaceInfo,
+    discover_lan_interfaces,
+    generate_qr_svg,
+    get_firewall_guide,
+)
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/api/v1", tags=["system"])
+
+# None: nothing wrong. "waiting": our Wi-Fi has no address yet. "missing": the address is on another network.
+OwnWifi = Literal["waiting", "missing"] | None
 
 
 class HealthResponse(BaseModel):
@@ -65,18 +73,25 @@ def _hosting(state: Any) -> bool:
     return bool(state.classroom_wifi.on)
 
 
-def _pick_url(interfaces: list[Any], selected_ip: str | None, port: int) -> str:
-    """The /join address on the chosen Wi-Fi interface (or the recommended one)."""
-    if not interfaces:
-        return f"http://127.0.0.1:{port}/join"
+def _pick(interfaces: list[NetworkInterfaceInfo], selected_ip: str | None) -> NetworkInterfaceInfo | None:
+    """The chosen network, or the recommended one."""
     matched = next((iface for iface in interfaces if iface.ip == selected_ip), None)
-    return str(matched.url if matched else interfaces[0].url)
+    return matched or next(iter(interfaces), None)
 
 
-def student_base_url(state: Any, selected_ip: str | None = None) -> str:
-    """http://<ip>:<student port> that phones in the classroom can reach."""
+def _join_url(picked: NetworkInterfaceInfo | None, port: int) -> str:
+    return picked.url if picked else f"http://127.0.0.1:{port}/join"
+
+
+def student_address(state: Any, selected_ip: str | None = None) -> tuple[str, OwnWifi]:
+    """http://<ip>:<student port> for the phones, and whether it is on the Wi-Fi this laptop gives out."""
     port = student_port(state)
-    return _pick_url(discover_lan_interfaces(port, _hosting(state)), selected_ip, port).removesuffix("/join")
+    hosting = _hosting(state)
+    picked = _pick(discover_lan_interfaces(port, hosting), selected_ip)
+    own_wifi: OwnWifi = None
+    if hosting and (picked is None or picked.kind != "hotspot"):
+        own_wifi = "waiting" if state.classroom_wifi.waiting_for_address else "missing"
+    return _join_url(picked, port).removesuffix("/join"), own_wifi
 
 
 @router.get("/system/network", response_model=NetworkStatusResponse)
@@ -87,7 +102,7 @@ def get_network_status(
     port = student_port(request.app.state)
     hosting = _hosting(request.app.state)
     interfaces = discover_lan_interfaces(port, hosting)
-    selected_url = _pick_url(interfaces, selected_ip, port)
+    selected_url = _join_url(_pick(interfaces, selected_ip), port)
 
     return NetworkStatusResponse(
         port=port,

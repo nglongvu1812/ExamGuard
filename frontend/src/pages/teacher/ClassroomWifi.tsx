@@ -135,6 +135,7 @@ export function ClassroomWifi({ wifi, classSize }: { wifi: ClassroomWifiState; c
           <div className="min-w-48 flex-1 space-y-3">
             <WifiNameAndPassword wifi={status} />
             <p role="status">{`${status.connected} máy đang nối`}</p>
+            <p className="text-slate-600">Cắm sạc và để mở máy: máy ngủ thì cả lớp mất Wi-Fi.</p>
             <button type="button" disabled={busy} onClick={() => void turnOff()} className="btn btn-plain">
               <WifiOff aria-hidden="true" />
               Tắt Wi-Fi
@@ -146,10 +147,17 @@ export function ClassroomWifi({ wifi, classSize }: { wifi: ClassroomWifiState; c
           <p className="text-slate-600">
             Học sinh vào Wi-Fi này để làm bài, không cần Internet. Wi-Fi máy đang dùng có thể bị ngắt.
           </p>
-          <button type="button" disabled={busy} onClick={() => void start()} className="btn btn-line">
-            <Wifi aria-hidden="true" />
-            {busy ? "Đang bật Wi-Fi…" : "Phát Wi-Fi từ máy này"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={busy} onClick={() => void start()} className="btn btn-line">
+              <Wifi aria-hidden="true" />
+              {busy ? "Đang bật Wi-Fi…" : "Phát Wi-Fi từ máy này"}
+            </button>
+            {status.problem ? (
+              <button type="button" disabled={busy} onClick={() => void stop()} className="btn btn-plain">
+                Để tắt
+              </button>
+            ) : null}
+          </div>
         </>
       )}
     </div>

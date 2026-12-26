@@ -46,6 +46,7 @@ function serve(exams: ExamDetailDTO[], { classes = 1, sets = 1 } = {}) {
     room_code: "PHONG1",
     url: "http://192.168.1.10:8000/join?room=PHONG1",
     short_url: "http://192.168.1.10:8000",
+    own_wifi: null,
     qr_svg: "<svg></svg>",
   });
 }
