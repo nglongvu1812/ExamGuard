@@ -11,6 +11,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PYTEST_ADDOPTS: --junitxml=${{ github.workspace }}/pytest.xml
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -32,6 +35,8 @@ jobs:
           npm --prefix frontend ci
       - name: Check (ruff, mypy, pytest, eslint, tsc, vitest, build)
         run: powershell -ExecutionPolicy Bypass -File tools\verify.ps1
+      - if: failure()
+        run: python tools\ci_failures.py pytest.xml
       - name: Build the program
         run: powershell -ExecutionPolicy Bypass -File tools\build_portable.ps1
       - name: Try a real update to a pretend 9.9.9
@@ -67,6 +72,8 @@ jobs:
           rustup target add x86_64-apple-darwin
       - name: Check
         run: tools/verify.sh
+      - if: failure()
+        run: python tools/ci_failures.py pytest.xml
       - name: Build the program
         run: tools/build_mac_app.sh all
       - name: Try a real update to a pretend 9.9.9
