@@ -430,7 +430,7 @@ def test_pdf_two_column_vector_low_text_and_xlsx_profiles_benchmark(tmp_path: Pa
         assert res_pdf.status_code == 201
         assert pdf_elapsed < 2.0
         job_pdf = res_pdf.json()
-        assert job_pdf["parser_version"] == "pdf-v1.0"
+        assert job_pdf["parser_version"] == "pdf-v2.0"
         assert job_pdf["summary"]["diagnostics"]["two_column_pages"] == [1]
         assert job_pdf["summary"]["diagnostics"]["vector_diagram_pages"] == [1]
         drafts = job_pdf["drafts"]

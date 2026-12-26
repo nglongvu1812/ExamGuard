@@ -22,6 +22,17 @@ const WARNING_TEXT: Record<string, string> = {
   MISSING_IMAGE_RELATION: "Thiếu ảnh trong tệp Word.",
   PDF_VECTOR_OR_COMPLEX_LAYOUT: "Trang này có hình vẽ hoặc bảng. Hãy so với tệp gốc.",
   PDF_LOW_TEXT_DENSITY_OCR_NEEDED: "Trang này có vẻ là ảnh chụp nên máy đọc được ít chữ. Hãy so với tệp gốc.",
+  LAYOUT_UNSURE: "Máy chưa chắc đã tách đúng câu này. Hãy so với tệp gốc.",
+  OPTION_COUNT_UNUSUAL: "Số phương án khác với các câu còn lại. Hãy so với tệp gốc.",
+  OPTIONS_OUT_OF_ORDER: "Các phương án trong tệp không theo thứ tự A, B, C, D. Hãy so với tệp gốc.",
+  QUESTION_NUMBER_GAP: "Số câu nhảy cóc. Có thể máy đã bỏ sót một câu ngay trước câu này.",
+  QUESTION_NUMBER_REPEATED: "Có hai câu cùng số nên chưa biết đáp án trong bảng là của câu nào. Thầy/cô chọn đáp án.",
+  ANSWERS_CLASH: "Trong tệp có hai chỗ ghi đáp án khác nhau. Thầy/cô chọn đáp án.",
+  KEY_SEVERAL_CODES: "Bảng đáp án có nhiều mã đề, chưa rõ đề này là mã nào. Thầy/cô chọn đáp án.",
+  SHARED_TEXT_UNSURE: "Đã chép đoạn đọc chung vào câu này. Hãy xem câu này có dùng đoạn đó không.",
+  HEADING_LEFT_OUT: "Có dòng tiêu đề ngay trước câu này chưa đưa vào câu. Hãy so với tệp gốc.",
+  TEXT_LEFT_OUT: "Có chữ gần câu này chưa đưa vào câu. Hãy so với tệp gốc.",
+  TABLE_FLATTENED: "Bảng trong câu này được ghi lại thành từng dòng chữ. Hãy so với tệp gốc.",
   DUPLICATE_OPTION_TEXT: "Có hai phương án giống nhau.",
 };
 

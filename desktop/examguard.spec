@@ -42,6 +42,7 @@ datas = [
     (str(BACKEND / "alembic.ini"), "."),
     (str(BACKEND / "alembic"), "alembic"),
     (str(BACKEND / "app" / "assets" / "fonts"), "app/assets/fonts"),
+    (str(BACKEND / "app" / "assets" / "models"), "app/assets/models"),
 ]
 
 excludes = [

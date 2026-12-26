@@ -10,8 +10,9 @@ from typing import Any
 
 from app.converters.docx_adapter import extract_docx_elements
 from app.converters.ingest import store_source_file
+from app.converters.layout_reader import read_exam
 from app.converters.pdf_adapter import extract_pdf_elements
-from app.converters.segmenter import SegmentedQuestionDraft, segment_elements
+from app.converters.segmenter import SegmentedQuestionDraft
 from app.converters.typed_tex import split_typed_tex
 from app.converters.xlsx_converter import parse_xlsx_questions
 from app.db.models import (
@@ -147,13 +148,13 @@ def import_exam_file(
             db, sources_dir=sources_dir, filename=filename, content=content, kind="docx"
         )
         elements = extract_docx_elements(content, db=db, assets_dir=assets_dir)
-        segmented = segment_elements(elements)
+        segmented = read_exam(elements)
         return _persist_import_job_drafts(
             db,
             filename=filename,
             content=content,
             kind="docx",
-            parser_version="docx-v1.0",
+            parser_version="docx-v2.0",
             segmented=segmented,
             diagnostics=None,
             sources_dir=sources_dir,
@@ -165,13 +166,13 @@ def import_exam_file(
             db, sources_dir=sources_dir, filename=filename, content=content, kind="pdf"
         )
         elements, diag = extract_pdf_elements(content, db=db, assets_dir=assets_dir)
-        segmented = segment_elements(elements)
+        segmented = read_exam(elements)
         return _persist_import_job_drafts(
             db,
             filename=filename,
             content=content,
             kind="pdf",
-            parser_version="pdf-v1.0",
+            parser_version="pdf-v2.0",
             segmented=segmented,
             diagnostics=diag,
             sources_dir=sources_dir,
@@ -287,6 +288,10 @@ def update_question_draft(
         warnings.append("INSUFFICIENT_OPTIONS")
     if not cur_ans.get("correct_option_ids"):
         warnings.append("ANSWER_NOT_FOUND")
+    else:
+        # The teacher has said which answer is right.
+        settled = {"ANSWERS_CLASH", "KEY_SEVERAL_CODES", "QUESTION_NUMBER_REPEATED"}
+        warnings = [w for w in warnings if w not in settled]
     draft.warnings_json = json.dumps(warnings, ensure_ascii=False)
 
     record_audit_event(

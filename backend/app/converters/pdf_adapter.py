@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import re
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -20,7 +21,17 @@ from sqlalchemy.orm import Session
 
 # Regex matching PDF vector drawing operators in uncompressed page content streams
 _VECTOR_DRAW_RE = re.compile(rb"(?:^|[\s\r\n])(?:-?\d+(?:\.\d+)?\s+){2,}(?:re|m|l|c)(?:$|[\s\r\n])")
-_INLINE_QUESTION_START_RE = re.compile(r"^\s*(?:Câu|Question|Bài)\s*\d+\b", re.IGNORECASE)
+# A new question, option or heading: never the rest of the line above.
+_NEW_PART_RE = re.compile(
+    r"\s*(?:(?:câu(?:\s+hỏi)?(?:\s+số)?|question|bài|phần|part)\s*[\dIVX]|[(\[]?(?:[A-Ha-h]|\d{1,3})\s?[.):/\]])",
+    re.IGNORECASE,
+)
+_OPTION_START_RE = re.compile(r"\s*[*(\[]?[A-Ha-h]\s?[.):/\]]")
+# What only a real second column has at its left edge: options side by side put B, C or D there.
+_COLUMN_START_RE = re.compile(
+    r"\s*(?:(?:câu(?:\s+hỏi)?(?:\s+số)?|question|bài)\s*\d|[(\[]?[Aa]\s?[.):/\]]|\d{1,3}\s?[.):/](?!\s*[A-H]\b))",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -28,13 +39,18 @@ class _TextSpan:
     x: float
     y: float
     text: str
+    size: float = 10.0
+
+    @property
+    def end(self) -> float:
+        # Real widths are not at hand; half the letter height per letter is close for the usual exam fonts.
+        return self.x + len(self.text) * self.size * 0.5
 
 
 @dataclass
-class _GroupedLine:
-    x_min: float
+class _Row:
     y: float
-    text: str
+    spans: list[_TextSpan]
 
 
 def _matrix_transform(cm: list[float], tm: list[float]) -> tuple[float, float]:
@@ -46,87 +62,107 @@ def _matrix_transform(cm: list[float], tm: list[float]) -> tuple[float, float]:
     return x, y
 
 
-def _group_spans_to_lines(spans: list[_TextSpan], y_tol: float = 3.5) -> list[_GroupedLine]:
-    if not spans:
-        return []
-    ordered = sorted(spans, key=lambda s: (-round(s.y, 1), s.x))
-    rows: list[list[_TextSpan]] = []
-    for sp in ordered:
-        clean = sp.text.replace("\r", "").replace("\n", " ")
-        if not clean.strip():
+def _group_rows(spans: list[_TextSpan], y_tol: float = 3.5) -> list[_Row]:
+    rows: list[_Row] = []
+    for sp in sorted(spans, key=lambda s: (-round(s.y, 1), s.x)):
+        text = sp.text.replace("\r", "").replace("\n", " ").strip()
+        if not text:
             continue
-        if not rows or abs(rows[-1][0].y - sp.y) > y_tol:
-            rows.append([_TextSpan(x=sp.x, y=sp.y, text=clean)])
-        else:
-            rows[-1].append(_TextSpan(x=sp.x, y=sp.y, text=clean))
-
-    lines: list[_GroupedLine] = []
+        if not rows or abs(rows[-1].y - sp.y) > y_tol:
+            rows.append(_Row(sp.y, []))
+        rows[-1].spans.append(_TextSpan(sp.x, sp.y, text, sp.size))
     for row in rows:
-        row.sort(key=lambda s: s.x)
-        joined = ""
-        prev_x_end: float | None = None
-        for item in row:
-            piece = item.text.strip()
-            if not piece:
-                continue
-            if prev_x_end is not None:
-                gap = item.x - prev_x_end
-                joined += "   " if gap > 22.0 else " "
-            joined += piece
-            # Approximate span width (~5.2pt per glyph) for inline option gap detection
-            prev_x_end = item.x + len(piece) * 5.2
-        if joined.strip():
-            lines.append(_GroupedLine(x_min=row[0].x, y=row[0].y, text=joined.strip()))
-    return lines
+        row.spans.sort(key=lambda s: s.x)
+    return rows
+
+
+def _join_near(row: _Row, above: list[_TextSpan]) -> list[_TextSpan]:
+    """The cells of a row: text with wide gaps between, or starting where an option or a cell above starts."""
+    cells: list[_TextSpan] = []
+    edges = [cell.x for cell in above[1:]]
+    for sp in row.spans:
+        new = _OPTION_START_RE.match(sp.text) or any(abs(sp.x - x) < 2 for x in edges)
+        if cells and not new and sp.x - cells[-1].end <= 2.2 * sp.size:
+            cells[-1].text += " " + sp.text
+        else:
+            cells.append(_TextSpan(sp.x, sp.y, sp.text, sp.size))
+    return cells
+
+
+def _lines_of(spans: list[_TextSpan]) -> list[str]:
+    """Lines from top to bottom. Text that wraps inside a table cell stays with its own cell."""
+    lines: list[list[_TextSpan]] = []
+    last_y = 0.0
+    for row in _group_rows(spans):
+        above = lines[-1] if lines else []
+        cells = _join_near(row, above)
+        homes: list[_TextSpan] = []
+        # Under options side by side, text in line with a later option can only belong to it.
+        side_by_side = len(above) > 1 and all(_OPTION_START_RE.match(c.text) for c in above)
+        side_by_side = side_by_side and cells[-1].x > above[0].x + 3
+        if len(above) > 1 and last_y - row.y < 1.8 * cells[0].size:
+            for cell in cells:
+                for i, home in enumerate(above):
+                    room = above[i + 1].x - home.x if i + 1 < len(above) else home.x - above[i - 1].x
+                    wrapped = side_by_side or home.end - home.x >= 0.6 * room
+                    new = _OPTION_START_RE if side_by_side and i else _NEW_PART_RE
+                    if abs(home.x - cell.x) < 3 and wrapped and not new.match(cell.text):
+                        homes.append(home)
+        if len(homes) == len(cells):
+            for cell, home in zip(cells, homes, strict=True):
+                home.text += " " + cell.text
+        else:
+            lines.append(cells)
+        last_y = row.y
+    return ["   ".join(cell.text for cell in cells) for cells in lines]
 
 
 def _order_page_lines_reading_order(spans: list[_TextSpan], page_width: float) -> tuple[list[str], bool]:
-    """Order text spans into reading lines, handling 2-column layouts cleanly."""
-    if not spans:
-        return [], False
+    """Lines in reading order: the left column before the right one when the page has two."""
+    rows = _group_rows(spans)
+    starts = Counter(round(sp.x) for row in rows for sp in row.spans if 0.4 < sp.x / page_width < 0.65)
+    if starts:
+        common = max(starts, key=lambda x: (starts[x - 1] + starts[x] + starts[x + 1], -x))
+        # Table cells sit a little further in than the paragraphs of the same column.
+        gutter = min(x for x in starts if common - 15 <= x <= common and (x == common or starts[x] >= 3))
+        # A line running well past the start of the right column belongs to a page (or a title) of one column.
+        crossing = [
+            any(sp.x < gutter - 5 and sp.end > gutter + 0.15 * page_width for sp in row.spans) for row in rows
+        ]
+        right_rows = [[sp for sp in row.spans if sp.x >= gutter - 5] for row in rows]
+        own_lines = sum(bool(r) and r[0].x - gutter < 16 for r in right_rows)
+        starts_parts = any(_COLUMN_START_RE.match(r[0].text) for r in right_rows if r)
+        if own_lines >= 5 and sum(crossing) <= 0.2 * len(rows) and starts_parts:
+            lines: list[str] = []
+            band: list[_Row] = []
+            for row, crosses in [*zip(rows, crossing, strict=True), (None, True)]:
+                if row is not None and not crosses:
+                    band.append(row)
+                    continue
+                every = [sp for r in band for sp in r.spans]
+                lines += _lines_of([sp for sp in every if sp.x < gutter - 5])
+                lines += _lines_of([sp for sp in every if sp.x >= gutter - 5])
+                band = []
+                if row is not None:
+                    lines += _lines_of(row.spans)
+            return lines, True
+    return _lines_of(spans), False
 
-    # First check raw span positions to see if left/right columns coexist vertically
-    mid_x = page_width * 0.48
-    left_spans = [s for s in spans if s.x < mid_x and s.text.strip()]
-    right_spans = [s for s in spans if s.x >= mid_x and s.text.strip()]
 
-    if len(left_spans) >= 3 and len(right_spans) >= 3:
-        # Cluster x_starts of right spans to verify a consistent column margin (e.g. Câu N in col 2)
-        right_lines = _group_spans_to_lines(right_spans)
-        left_lines = _group_spans_to_lines(left_spans)
-        # Verify vertical overlap between left and right columns
-        left_ys = [ln.y for ln in left_lines]
-        right_ys = [ln.y for ln in right_lines]
-        vertical_overlap = (
-            min(max(left_ys), max(right_ys)) - max(min(left_ys), min(right_ys))
-        ) > 40.0
-        # Ensure right column contains independent lines/questions rather than single inline option text
-        right_has_question_or_multiline_margin = sum(
-            1 for ln in right_lines if _INLINE_QUESTION_START_RE.match(ln.text)
-        ) >= 1 or (
-            len(right_lines) >= 4
-            and max(ln.x_min for ln in left_lines) < mid_x
-        )
-        # Ensure inline options ("A. x  B. y  C. z  D. w") on same y aren't misread as 2 columns
-        if (
-            vertical_overlap
-            and right_has_question_or_multiline_margin
-            and len(left_lines) >= 3
-            and len(right_lines) >= 3
-        ):
-            # Verify left & right columns share vertical bands independently
-            single_col_inline_count = sum(
-                1
-                for ly in left_ys
-                if any(abs(ly - ry) <= 3.5 for ry in right_ys)
-            )
-            if single_col_inline_count >= 1:
-                ordered_left = sorted(left_lines, key=lambda ln: -ln.y)
-                ordered_right = sorted(right_lines, key=lambda ln: -ln.y)
-                return [ln.text for ln in ordered_left] + [ln.text for ln in ordered_right], True
-
-    single_lines = _group_spans_to_lines(spans)
-    return [ln.text for ln in sorted(single_lines, key=lambda ln: -ln.y)], False
+def _drop_running_lines(pages: list[list[_TextSpan]]) -> list[str]:
+    """Take out page numbers and titles repeated at the top or bottom of the pages; return what was taken."""
+    dropped: list[str] = []
+    for edge in (0, -1):
+        rows = [_group_rows(spans) for spans in pages]
+        texts = [" ".join(sp.text for sp in r[edge].spans) if len(r) > 3 else "" for r in rows]
+        shapes = Counter(re.sub(r"\d+", "0", t) for t in texts if t and not _NEW_PART_RE.match(t))
+        for spans, own, text in zip(pages, rows, texts, strict=True):
+            count = shapes[re.sub(r"\d+", "0", text)] if text else 0
+            if count >= 2 and count >= 0.6 * len(pages):
+                y = own[edge].y
+                spans[:] = [sp for sp in spans if abs(sp.y - y) > 3.5]
+                dropped.append(text)
+    return dropped
 
 
 def _has_vector_diagrams(page: pypdf.PageObject) -> bool:
@@ -179,19 +215,18 @@ def extract_pdf_elements(
     low_text_pages: list[int] = []
     extracted_image_count = 0
 
-    for page_num, page in enumerate(reader.pages, start=1):
-        box = page.mediabox
-        page_width = float(box.width) if box and float(box.width) > 0 else 595.0
-
+    page_spans: list[list[_TextSpan]] = []
+    for page in reader.pages:
         spans: list[_TextSpan] = []
 
         def _make_visitor(target_spans: list[_TextSpan]) -> Any:
-            def _visitor(text: Any, cm: Any, tm: Any, _fd: Any, _fs: Any) -> None:
+            def _visitor(text: Any, cm: Any, tm: Any, _fd: Any, size: Any) -> None:
                 txt = str(text or "")
                 if not txt.strip():
                     return
                 x, y = _matrix_transform(list(cm), list(tm))
-                target_spans.append(_TextSpan(x=x, y=y, text=txt))
+                height = abs(float(size or 0) * float(tm[3] or 1) * float(cm[3] or 1))
+                target_spans.append(_TextSpan(x, y, txt, height if 4 <= height <= 40 else 10.0))
 
             return _visitor
 
@@ -202,7 +237,12 @@ def extract_pdf_elements(
             for line_i, ln in enumerate(fallback_txt.splitlines()):
                 if ln.strip():
                     spans.append(_TextSpan(x=50.0, y=800.0 - line_i * 14.0, text=ln))
+        page_spans.append(spans)
+    running_lines = _drop_running_lines(page_spans)
 
+    for page_num, (page, spans) in enumerate(zip(reader.pages, page_spans, strict=True), start=1):
+        box = page.mediabox
+        page_width = float(box.width) if box and float(box.width) > 0 else 595.0
         ordered_lines, is_two_col = _order_page_lines_reading_order(spans, page_width)
         if is_two_col:
             two_col_pages.append(page_num)
@@ -283,5 +323,6 @@ def extract_pdf_elements(
         "vector_diagram_pages": vector_pages,
         "low_text_pages": low_text_pages,
         "extracted_images": extracted_image_count,
+        "running_lines": list(dict.fromkeys(running_lines)),
     }
     return elements, diagnostics

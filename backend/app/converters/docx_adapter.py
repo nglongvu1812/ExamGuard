@@ -13,6 +13,7 @@ from app.converters.chart_image import render_chart_png
 from app.converters.ingest import store_media_asset
 from app.converters.omml import ACCENTED_LETTERS, convert_omml_to_latex, escape_math
 from app.converters.symbol_font import read_symbol
+from app.converters.word_numbering import WordNumbering, read_word_numbering
 from lxml import etree
 from sqlalchemy.orm import Session
 
@@ -284,6 +285,7 @@ def _extract_paragraph(
     rels: dict[str, tuple[str, str]],
     db: Session,
     assets_dir: Path,
+    numbering: WordNumbering,
 ) -> ExtractedParagraph:
     items: list[ContentBlock | _Letters] = []
     style_clues: list[tuple[str, RunStyleClue]] = []
@@ -399,7 +401,13 @@ def _extract_paragraph(
             elif tag in {"hyperlink", "ins", "moveTo", "smartTag", "sdt", "sdtContent", "fldSimple"}:
                 walk(child)
 
+    number = numbering.label(p_el)
+    if number:
+        add_text(f"{number} ", RunStyleClue())
     walk(p_el)
+    if number and len(items) == 1 and isinstance(items[0], _Letters) and items[0].text == f"{number} ":
+        items.clear()  # an empty line of a list
+        style_clues.clear()
     blocks, guessed = _join_letters(items)
     if guessed:
         warnings.append("MATH_PARSE_WARNING")
@@ -425,13 +433,17 @@ def extract_docx_elements(
         rels = _read_relationships(zf)
         doc_xml = zf.read("word/document.xml")
         root = etree.fromstring(doc_xml, parser=SAFE_XML_PARSER)
+        numbering = read_word_numbering(zf, SAFE_XML_PARSER)
         body = root.find(f"{{{W_NS}}}body")
         if body is None:
             return elements
 
         p_counter = 0
         t_counter = 0
-        for child in body:
+        # A content control (cover page, form field) only wraps ordinary paragraphs and tables.
+        wrapped = f"{{{W_NS}}}sdtContent"
+        parts = [(child, child.find(wrapped)) for child in body]
+        for child in [el for part, inner in parts for el in ([part] if inner is None else inner)]:
             tag = _local(child.tag)
             if tag == "p":
                 para = _extract_paragraph(
@@ -442,6 +454,7 @@ def extract_docx_elements(
                     rels=rels,
                     db=db,
                     assets_dir=assets_dir,
+                    numbering=numbering,
                 )
                 elements.append(ExtractedElement(kind="paragraph", paragraph=para))
                 p_counter += 1
@@ -459,6 +472,7 @@ def extract_docx_elements(
                                 rels=rels,
                                 db=db,
                                 assets_dir=assets_dir,
+                                numbering=numbering,
                             )
                             for p_el in tc.findall(f"{{{W_NS}}}p")
                         ]
