@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import io
+import re
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from app.converters.ingest import store_media_asset
-from app.converters.omml import convert_omml_to_latex
+from app.converters.omml import ACCENTED_LETTERS, convert_omml_to_latex, escape_math
+from app.converters.symbol_font import read_symbol
 from lxml import etree
 from sqlalchemy.orm import Session
 
@@ -33,12 +35,26 @@ class RunStyleClue:
     underline: bool = False
     highlight: bool = False
     colored: bool = False
+    italic: bool = False
+    script: str = ""  # "sub" | "sup" | ""
 
 
 @dataclass
 class ContentBlock:
     type: str  # "text" | "math" | "image" | "table"
     data: dict[str, Any]
+    # For letters turned into a formula: what was typed, and how it reads as plain text.
+    typed: str = ""
+    plain: str = ""
+
+
+@dataclass
+class _Letters:
+    """Neighbouring letters with the same position and slant."""
+
+    text: str
+    script: str
+    italic: bool
 
 
 @dataclass
@@ -105,7 +121,18 @@ def _extract_run_style(r_el: etree._Element) -> RunStyleClue:
         cval = (color_el.get(f"{{{W_NS}}}val") or "").lower()
         if cval and cval not in {"auto", "000000", "000"}:
             colored = True
-    return RunStyleClue(bold=bold, underline=underline, highlight=highlight, colored=colored)
+    vert = rpr.find(f"{{{W_NS}}}vertAlign")
+    script = {"subscript": "sub", "superscript": "sup"}.get(
+        "" if vert is None else (vert.get(f"{{{W_NS}}}val") or ""), ""
+    )
+    return RunStyleClue(
+        bold=bold,
+        underline=underline,
+        highlight=highlight,
+        colored=colored,
+        italic=_is_on("i"),
+        script=script,
+    )
 
 
 def _extract_image_from_rid(
@@ -141,6 +168,109 @@ def _extract_image_from_rid(
     ), warn
 
 
+_LETTER = f"[A-Za-z0-9{ACCENTED_LETTERS}]"
+# What a raised or lowered letter hangs on: the end of the word before it, brackets included.
+_BASE_RE = re.compile(rf"(?:{_LETTER}|[(\[]|\([^()\s]*\)|\[[^\[\]\s]*\])+$|[)\]]$")
+_REST_RE = re.compile(rf"(?:{_LETTER}|[()\[\]])+")
+_BRACKET_LABEL_RE = re.compile(r"\([A-E]\)(?=.)")
+_LABEL_END_RE = re.compile(r"(?:^|\s)\(?[A-E][.)]$")
+_SUP = str.maketrans("0123456789+-−=()n", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾ⁿ")
+_SUB = str.maketrans("0123456789+-−=()n", "₀₁₂₃₄₅₆₇₈₉₊₋₋₌₍₎ₙ")
+
+
+def _script_block(letters: list[_Letters]) -> tuple[ContentBlock, bool]:
+    """'H', lowered '2', 'O' as one formula."""
+    latex = "{}" if letters[0].script else ""
+    plain = ""
+    used: set[str] = set()
+    guessed = False
+    for part in letters:
+        tex, guess = escape_math(part.text)
+        guessed = guessed or guess
+        upright = not part.italic and any(ch.isalpha() for ch in part.text)
+        tex = rf"\mathrm{{{tex}}}" if upright else tex
+        if not part.script:
+            latex += tex if upright else f"{{{tex}}}"
+            plain += part.text
+            used.clear()
+            continue
+        if part.script in used:
+            latex += "{}"
+            used.clear()
+        used.add(part.script)
+        mark, table = ("_", _SUB) if part.script == "sub" else ("^", _SUP)
+        latex += f"{mark}{{{tex}}}"
+        small = part.text.translate(table)
+        plain += small if all(a != b for a, b in zip(small, part.text, strict=True)) else f"{mark}({part.text})"
+    typed = "".join(part.text for part in letters)
+    return ContentBlock(type="math", data={"latex": latex, "tight": True}, typed=typed, plain=plain), guessed
+
+
+def _join_letters(items: list[ContentBlock | _Letters]) -> tuple[list[ContentBlock], bool]:
+    """Plain letters become text blocks; words with raised or lowered letters become formulas."""
+    blocks: list[ContentBlock] = []
+    guessed = False
+    i = 0
+    while i < len(items):
+        item = items[i]
+        if isinstance(item, ContentBlock):
+            blocks.append(item)
+            i += 1
+            continue
+        if not item.script:
+            if blocks and blocks[-1].type == "text":
+                blocks[-1].data["text"] += item.text
+            else:
+                blocks.append(ContentBlock(type="text", data={"text": item.text}))
+            i += 1
+            continue
+
+        word: list[_Letters] = []
+        before = items[i - 1] if i else None
+        if isinstance(before, _Letters) and not before.script and blocks and blocks[-1].type == "text":
+            m = _BASE_RE.search(before.text)
+            if m:
+                base = m.group()
+                if _BRACKET_LABEL_RE.match(base) and before.text[: m.start()].strip() == "":
+                    base = base[3:]
+                word.append(_Letters(base, "", before.italic))
+                blocks[-1].data["text"] = blocks[-1].data["text"][: -len(base)]
+                if not blocks[-1].data["text"]:
+                    blocks.pop()
+        while i < len(items):
+            part = items[i]
+            if not isinstance(part, _Letters):
+                break
+            if not part.script:
+                rest = _REST_RE.match(part.text)
+                if rest is None:
+                    break
+                word.append(_Letters(rest.group(), "", part.italic))
+                if rest.end() < len(part.text):
+                    items[i] = _Letters(part.text[rest.end() :], "", part.italic)
+                    break
+            else:
+                word.append(part)
+            i += 1
+        block, guess = _script_block(word)
+        blocks.append(block)
+        guessed = guessed or guess
+    return blocks, guessed
+
+
+def _plain_text(blocks: list[ContentBlock]) -> str:
+    out = ""
+    for block in blocks:
+        if block.type == "text":
+            out += block.data["text"]
+        elif block.plain:
+            # Keep "A." readable as a label when a formula touches it.
+            out += (" " if _LABEL_END_RE.search(out) else "") + block.plain
+        elif block.data.get("latex"):
+            out += f" {block.data['latex']} "
+    return out.strip()
+
+
 def _extract_paragraph(
     p_el: etree._Element,
     *,
@@ -151,90 +281,101 @@ def _extract_paragraph(
     db: Session,
     assets_dir: Path,
 ) -> ExtractedParagraph:
-    blocks: list[ContentBlock] = []
+    items: list[ContentBlock | _Letters] = []
     style_clues: list[tuple[str, RunStyleClue]] = []
     warnings: list[str] = []
-    text_fragments: list[str] = []
 
-    def _append_text(txt: str, clue: RunStyleClue) -> None:
+    def add_text(txt: str, clue: RunStyleClue) -> None:
         if not txt:
             return
-        text_fragments.append(txt)
         style_clues.append((txt, clue))
-        if blocks and blocks[-1].type == "text":
-            blocks[-1].data["text"] += txt
-        else:
-            blocks.append(ContentBlock(type="text", data={"text": txt}))
+        core = txt.strip()
+        lead = len(txt) - len(txt.lstrip())
+        parts = [(txt, "")]
+        if clue.script and core:
+            # A raised space is only a space.
+            parts = [(txt[:lead], ""), (core, clue.script), (txt[lead + len(core) :], "")]
+        for part, script in parts:
+            if not part:
+                continue
+            last = items[-1] if items else None
+            if isinstance(last, _Letters) and (last.script, last.italic) == (script, clue.italic):
+                last.text += part
+            else:
+                items.append(_Letters(part, script, clue.italic))
 
-    for child in p_el:
-        tag = _local(child.tag)
-        if tag == "r":
-            clue = _extract_run_style(child)
-            for sub in child:
-                sub_tag = _local(sub.tag)
-                if sub_tag == "t":
-                    _append_text(sub.text or "", clue)
-                elif sub_tag == "tab":
-                    _append_text(" ", clue)
-                elif sub_tag == "br":
-                    _append_text("\n", clue)
-                elif sub_tag in {"drawing", "pict"}:
-                    # Handle both inline & anchored drawing blips + VML imagedata
-                    blips = list(sub.iter(f"{{{A_NS}}}blip"))
-                    vml_imgs = list(sub.iter(f"{{{V_NS}}}imagedata"))
-                    for blip in blips:
-                        rid = blip.get(f"{{{R_NS}}}embed") or blip.get(f"{{{R_NS}}}link")
-                        if rid:
-                            img_block, warn = _extract_image_from_rid(zf, rels, rid, db, assets_dir)
-                            if img_block:
-                                blocks.append(img_block)
-                            if warn:
-                                warnings.append(warn)
-                    for vimg in vml_imgs:
-                        rid = vimg.get(f"{{{R_NS}}}id")
-                        if rid:
-                            img_block, warn = _extract_image_from_rid(zf, rels, rid, db, assets_dir)
-                            if img_block:
-                                blocks.append(img_block)
-                            if warn:
-                                warnings.append(warn)
-                elif sub_tag == "object":
-                    # Legacy MathType / OLE object: try preserving fallback VML image
-                    vml_imgs = list(sub.iter(f"{{{V_NS}}}imagedata"))
-                    for vimg in vml_imgs:
-                        rid = vimg.get(f"{{{R_NS}}}id")
-                        if rid:
-                            img_block, _warn = _extract_image_from_rid(zf, rels, rid, db, assets_dir)
-                            if img_block:
-                                blocks.append(img_block)
-                    warnings.append("MATH_FALLBACK_IMAGE")
-        elif tag in {"oMath", "oMathPara"}:
-            res = convert_omml_to_latex(child)
-            if res.parse_warning:
-                warnings.append("MATH_PARSE_WARNING")
-            blocks.append(
-                ContentBlock(
-                    type="math",
-                    data={
-                        "latex": res.latex,
-                        "omml_xml": res.omml_xml,
-                        "parse_warning": res.parse_warning,
-                    },
-                )
-            )
-            if res.latex:
-                text_fragments.append(f" {res.latex} ")
-        elif tag == "hyperlink":
-            for r_sub in child.findall(f"{{{W_NS}}}r"):
-                clue = _extract_run_style(r_sub)
-                for t_sub in r_sub.findall(f"{{{W_NS}}}t"):
-                    _append_text(t_sub.text or "", clue)
+    def add_picture(rid: str | None) -> None:
+        if not rid:
+            return
+        img_block, warn = _extract_image_from_rid(zf, rels, rid, db, assets_dir)
+        if img_block:
+            items.append(img_block)
+        if warn:
+            warnings.append(warn)
 
+    def add_drawing(node: etree._Element) -> None:
+        # Handle both inline & anchored drawing blips + VML imagedata
+        for blip in node.iter(f"{{{A_NS}}}blip"):
+            add_picture(blip.get(f"{{{R_NS}}}embed") or blip.get(f"{{{R_NS}}}link"))
+        for vimg in node.iter(f"{{{V_NS}}}imagedata"):
+            add_picture(vimg.get(f"{{{R_NS}}}id"))
+
+    def add_run(run: etree._Element) -> None:
+        clue = _extract_run_style(run)
+        fonts = run.find(f"{{{W_NS}}}rPr/{{{W_NS}}}rFonts")
+        font = "" if fonts is None else (fonts.get(f"{{{W_NS}}}ascii") or "")
+        for sub in run:
+            sub_tag = _local(sub.tag)
+            if sub_tag == "t":
+                text, known = read_symbol(sub.text or "", font)
+                add_text(text, clue)
+                if not known:
+                    warnings.append("SYMBOL_NOT_READ")
+            elif sub_tag == "sym":
+                code = sub.get(f"{{{W_NS}}}char") or ""
+                char = chr(int(code, 16)) if re.fullmatch(r"[0-9A-Fa-f]{1,5}", code) else ""
+                text, known = read_symbol(char, sub.get(f"{{{W_NS}}}font") or font)
+                add_text(text if known else "", clue)
+                if not known or not char:
+                    warnings.append("SYMBOL_NOT_READ")
+            elif sub_tag == "tab":
+                add_text(" ", clue)
+            elif sub_tag == "br":
+                add_text("\n", clue)
+            elif sub_tag == "noBreakHyphen":
+                add_text("-", clue)
+            elif sub_tag in {"drawing", "pict"}:
+                add_drawing(sub)
+            elif sub_tag == "object":
+                # Legacy MathType / OLE object: try preserving fallback VML image
+                add_drawing(sub)
+                warnings.append("MATH_FALLBACK_IMAGE")
+
+    def walk(node: etree._Element) -> None:
+        for child in node:
+            tag = _local(child.tag)
+            if tag == "r":
+                add_run(child)
+            elif tag in {"oMath", "oMathPara"}:
+                res = convert_omml_to_latex(child)
+                if res.parse_warning:
+                    warnings.append("MATH_PARSE_WARNING")
+                data = {"latex": res.latex, "omml_xml": res.omml_xml, "parse_warning": res.parse_warning}
+                if tag == "oMathPara":
+                    data["display"] = True
+                items.append(ContentBlock(type="math", data=data))
+            elif tag in {"hyperlink", "ins", "moveTo", "smartTag", "sdt", "sdtContent", "fldSimple"}:
+                walk(child)
+
+    walk(p_el)
+    blocks, guessed = _join_letters(items)
+    if guessed:
+        warnings.append("MATH_PARSE_WARNING")
     return ExtractedParagraph(
         index=index,
         source_anchor=anchor,
         blocks=blocks,
-        plain_text="".join(text_fragments).strip(),
+        plain_text=_plain_text(blocks),
         style_clues=style_clues,
         warnings=list(dict.fromkeys(warnings)),
     )
@@ -297,6 +438,7 @@ def extract_docx_elements(
                         for cp in cell_paras:
                             if merged_blocks and cp.blocks:
                                 merged_blocks.append(ContentBlock(type="text", data={"text": "\n"}))
+                                merged_clues.append(("\n", RunStyleClue()))
                             merged_blocks.extend(cp.blocks)
                             merged_clues.extend(cp.style_clues)
                             merged_warnings.extend(cp.warnings)

@@ -2,9 +2,19 @@
 
 from __future__ import annotations
 
+import io
+import re
+from pathlib import Path
+from typing import Any
+
 import pytest
+from app.converters.docx_adapter import extract_docx_elements
 from app.converters.omml import OmmlConvertResult, convert_omml_to_latex
+from app.converters.segmenter import SegmentedQuestionDraft, segment_elements
+from docx import Document
+from docx.document import Document as DocxDocument
 from docx.oxml import parse_xml
+from docx.text.paragraph import Paragraph
 
 M = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
 
@@ -113,3 +123,115 @@ def test_formula_read_by_guessing_is_flagged(inner: str, latex: str) -> None:
     result = omml(inner)
     assert result.latex == latex
     assert result.parse_warning
+
+
+def segmented(doc: DocxDocument) -> list[SegmentedQuestionDraft]:
+    buf = io.BytesIO()
+    doc.save(buf)
+    # No pictures in these files, so nothing reaches the database.
+    return segment_elements(extract_docx_elements(buf.getvalue(), db=None, assets_dir=Path("/nonexistent")))  # type: ignore[arg-type]
+
+
+def write(paragraph: Paragraph, text: str, *, underline: bool = False, italic: bool = False) -> None:
+    """'H_2_O' puts 2 below the line, 'x^2^' above it, the way teachers format plain text in Word."""
+    for i, part in enumerate(re.split(r"([_^][^_^]*[_^])", text)):
+        run = paragraph.add_run(part.strip("_^") if i % 2 else part)
+        run.underline = underline or None
+        run.italic = italic or None
+        if i % 2:
+            setattr(run.font, "subscript" if part[0] == "_" else "superscript", True)
+
+
+def shown(blocks: list[dict[str, Any]]) -> list[str]:
+    return [b["text"] if b["type"] == "text" else f"<{b['latex']}>" for b in blocks]
+
+
+@pytest.mark.parametrize(
+    ("typed", "blocks"),
+    [
+        ("Dung dịch H_2_SO_4_ loãng", ["Dung dịch ", r"<\mathrm{H}_{2}\mathrm{SO}_{4}>", " loãng"]),
+        ("ion SO_4_^2-^.", ["ion ", r"<\mathrm{SO}_{4}^{2-}>", "."]),
+        ("Ca(OH)_2_ dư", [r"<\mathrm{Ca(OH)}_{2}>", " dư"]),
+        ("[Cu(NH_3_)_4_]^2+^", [r"<\mathrm{[Cu(NH}_{3}{)}_{4}{]}^{2+}>"]),
+        ("Hạt nhân ^238^_92_U bền", ["Hạt nhân ", r"<{}^{238}_{92}\mathrm{U}>", " bền"]),
+        ("6,02.10^23^ hạt", ["6,02.", "<{10}^{23}>", " hạt"]),
+        ("y=(x+1)^2^+3", ["y=", r"<\mathrm{(x+1)}^{2}>", "+3"]),
+        ("x_1_^2^_3_", [r"<\mathrm{x}_{1}^{2}{}_{3}>"]),
+    ],
+)
+def test_raised_and_lowered_letters_survive(typed: str, blocks: list[str]) -> None:
+    doc = Document()
+    write(doc.add_paragraph("Câu 1: "), typed)
+    [question] = segmented(doc)
+    assert shown(question.blocks) == blocks
+    assert all(b.get("tight") for b in question.blocks if b["type"] == "math")
+
+
+def test_italic_letters_stay_italic() -> None:
+    doc = Document()
+    write(doc.add_paragraph("Câu 1: "), "x^2^", italic=True)
+    assert shown(segmented(doc)[0].blocks) == ["<{x}^{2}>"]
+
+
+def test_options_on_one_line_keep_formulas_spaces_and_the_underlined_answer() -> None:
+    doc = Document()
+    doc.add_paragraph("Câu 1: Chất nào là oxit axit?")
+    p = doc.add_paragraph()
+    write(p, "A. H_2_O và nước\t")
+    write(p, "B. CO_2_", underline=True)
+    write(p, "\tC. Na_2_O\tD. 12")
+    [question] = segmented(doc)
+    assert [o.label for o in question.options] == ["A", "B", "C", "D"]
+    assert shown(question.options[0].blocks) == [r"<\mathrm{H}_{2}\mathrm{O}>", " và nước"]
+    assert shown(question.options[3].blocks) == ["12"]
+    assert question.correct_option_ids == [question.options[1].option_id]
+
+
+def test_a_label_touching_its_formula_is_still_a_label() -> None:
+    doc = Document()
+    doc.add_paragraph("Câu 1: Nước là")
+    p = doc.add_paragraph()
+    write(p, "A.H_2_O\tB.CO_2_")
+    p = doc.add_paragraph("C.")
+    p._p.append(parse_xml(f"<m:oMath {M}>{r('x')}</m:oMath>"))
+    write(p, "\tD.O_2_")
+    [question] = segmented(doc)
+    assert [(o.label, shown(o.blocks)) for o in question.options] == [
+        ("A", [r"<\mathrm{H}_{2}\mathrm{O}>"]),
+        ("B", [r"<\mathrm{CO}_{2}>"]),
+        ("C", ["<x>"]),
+        ("D", [r"<\mathrm{O}_{2}>"]),
+    ]
+
+
+def test_the_original_text_shows_raised_letters_too() -> None:
+    doc = Document()
+    write(doc.add_paragraph("Câu 1: "), "H_2_O và x^ab^")
+    assert segmented(doc)[0].raw_preview == "Câu 1: H₂O và x^(ab)"
+
+
+def test_formula_alone_on_its_line_is_marked_and_tracked_insertions_are_read() -> None:
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    doc = Document()
+    p = doc.add_paragraph("Câu 1: Cho ")
+    p._p.append(parse_xml(f'<w:ins {w} w:id="1" w:author="gv"><w:r><w:t>hàm số</w:t></w:r></w:ins>'))
+    doc.add_paragraph()._p.append(parse_xml(f"<m:oMathPara {M}><m:oMath>{r('y=x')}</m:oMath></m:oMathPara>"))
+    [question] = segmented(doc)
+    assert question.blocks[0]["text"] == "Cho hàm số"
+    assert question.blocks[1]["display"] is True
+
+
+def test_symbol_font_letters_are_read_and_unknown_ones_are_flagged() -> None:
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    doc = Document()
+    p = doc.add_paragraph("Câu 1: góc ")
+    p._p.append(parse_xml(f'<w:r {w}><w:sym w:font="Symbol" w:char="F061"/></w:r>'))
+    p.add_run(" ")
+    p._p.append(parse_xml(f'<w:r {w}><w:rPr><w:rFonts w:ascii="Symbol"/></w:rPr><w:t>\uf0a3\uf070</w:t></w:r>'))
+    q = doc.add_paragraph("Câu 2: ")
+    q._p.append(parse_xml(f'<w:r {w}><w:sym w:font="Wingdings" w:char="F04A"/><w:t>x</w:t></w:r>'))
+    first, second = segmented(doc)
+    assert shown(first.blocks) == ["góc α ≤π"]
+    assert "SYMBOL_NOT_READ" not in first.warnings
+    assert shown(second.blocks) == ["x"]
+    assert "SYMBOL_NOT_READ" in second.warnings

@@ -154,13 +154,13 @@ RUN_PARTS = frozenset({
 ALPHABETS = {"double-struck": r"\mathbb", "script": r"\mathcal", "fraktur": r"\mathfrak"}
 STYLES = {"p": r"\mathrm", "b": r"\mathbf", "bi": r"\boldsymbol"}
 
-_ACCENTED = "\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u1ea0-\u1ef9"
-_WORD = rf"(?:[A-Za-z{_ACCENTED}]{{2,}}|[{_ACCENTED}])"
+ACCENTED_LETTERS = "\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u1ea0-\u1ef9"
+_WORD = rf"(?:[A-Za-z{ACCENTED_LETTERS}]{{2,}}|[{ACCENTED_LETTERS}])"
 # Vietnamese words, or a one-line ^ and _ that Word never built up, or any single character.
 _MATH_TOKEN_RE = re.compile(
     rf"(?P<words>\s*{_WORD}(?:\s+{_WORD})*\s*)|(?P<script>[\^_](?:\d+|[A-Za-z]))|.", re.DOTALL
 )
-_HAS_ACCENTED_RE = re.compile(f"[{_ACCENTED}]")
+_HAS_ACCENTED_RE = re.compile(f"[{ACCENTED_LETTERS}]")
 # LaTeX spaces operators itself, so only a space between words or symbols is worth keeping.
 _IDLE_SPACE_RE = re.compile(r"(?<=[^\w)\]}°%])\s+|\s+(?=[^\w(\[{\s])")
 _INVISIBLE_RE = re.compile("[\u200b\u2060-\u2064\ufeff]")

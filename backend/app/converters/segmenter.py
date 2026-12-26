@@ -15,6 +15,8 @@ QUESTION_START_RE = re.compile(
 )
 OPTION_LINE_RE = re.compile(r"^\s*(?:\(?([A-E])\)?[\.\)])\s*(.*)$", re.DOTALL)
 INLINE_OPTION_SPLIT_RE = re.compile(r"(?:(?<=^)|(?<=\s))\(?([A-E])\)?[\.\)]\s+")
+# The same mark at the end of a text block, where a formula follows it.
+LABEL_BEFORE_FORMULA_RE = re.compile(INLINE_OPTION_SPLIT_RE.pattern.removesuffix(r"\s+") + r"(?:\s+|$)")
 ANSWER_KEY_HEADER_RE = re.compile(r"^\s*(?:ĐÁP\s*ÁN|BANG\s*DAP\s*AN|KEY)\b", re.IGNORECASE)
 ANSWER_PAIR_RE = re.compile(r"(\d+)\s*[:.\-]?\s*([A-E])\b", re.IGNORECASE)
 INLINE_CORRECT_RE = re.compile(
@@ -89,53 +91,51 @@ def _split_inline_options(para: ExtractedParagraph) -> list[tuple[str, list[Cont
             return [(label, stripped, _has_answer_style_clue(para))]
         return []
 
-    # Check if paragraph has math/image blocks interleaved; if pure text, slice accurately
-    has_non_text = any(b.type != "text" for b in para.blocks)
-    if not has_non_text:
-        results: list[tuple[str, list[ContentBlock], bool]] = []
-        for idx, m in enumerate(matches):
-            label = m.group(1).upper()
-            start = m.end()
-            end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
-            opt_text = text[start:end].strip()
-            # Check if this option label/text carries underline/highlight/color clue
-            clue_hit = False
-            for clue_txt, clue in para.style_clues:
-                if (clue.underline or clue.highlight or clue.colored) and (
-                    f"{label}." in clue_txt or f"{label})" in clue_txt or (opt_text and opt_text in clue_txt)
-                ):
-                    clue_hit = True
-                    break
-            results.append((label, [ContentBlock(type="text", data={"text": opt_text})], clue_hit))
-        return results
-
-    # Mixed text + math/images in a single paragraph: split blocks around option markers
-    # Fallback cleanly by splitting text blocks at option marker positions
-    results_mixed: list[tuple[str, list[ContentBlock], bool]] = []
-    current_label: str | None = None
-    current_blocks: list[ContentBlock] = []
-    for b in para.blocks:
+    options: list[tuple[str, list[ContentBlock], int]] = []
+    offset = 0
+    for i, b in enumerate(para.blocks):
         if b.type != "text":
-            if current_label is not None:
-                current_blocks.append(b)
+            if options:
+                options[-1][1].append(b)
+            offset += len(b.typed)
             continue
         txt = str(b.data.get("text", ""))
         pos = 0
-        for m in INLINE_OPTION_SPLIT_RE.finditer(txt):
-            before = txt[pos : m.start()].strip()
-            if before and current_label is not None:
-                current_blocks.append(ContentBlock(type="text", data={"text": before}))
-            if current_label is not None:
-                results_mixed.append((current_label, current_blocks, False))
-            current_label = m.group(1).upper()
-            current_blocks = []
+        mark = INLINE_OPTION_SPLIT_RE if i == len(para.blocks) - 1 else LABEL_BEFORE_FORMULA_RE
+        for m in mark.finditer(txt):
+            if options:
+                options[-1][1].append(ContentBlock(type="text", data={"text": txt[pos : m.start()]}))
+            options.append((m.group(1).upper(), [], offset + m.start()))
             pos = m.end()
-        tail = txt[pos:].strip()
-        if tail and current_label is not None:
-            current_blocks.append(ContentBlock(type="text", data={"text": tail}))
-    if current_label is not None:
-        results_mixed.append((current_label, current_blocks, False))
-    return results_mixed
+        if options:
+            options[-1][1].append(ContentBlock(type="text", data={"text": txt[pos:]}))
+        offset += len(txt)
+
+    ends = [start for _, _, start in options[1:]] + [offset]
+    return [
+        (label, _trim(blocks), _is_styled(para, start, end))
+        for (label, blocks, start), end in zip(options, ends, strict=True)
+    ]
+
+
+def _trim(blocks: list[ContentBlock]) -> list[ContentBlock]:
+    """Drop the space around an option but keep it between words and formulas."""
+    if blocks and blocks[0].type == "text":
+        blocks[0].data["text"] = blocks[0].data["text"].lstrip()
+    if blocks and blocks[-1].type == "text":
+        blocks[-1].data["text"] = blocks[-1].data["text"].rstrip()
+    return [b for b in blocks if b.type != "text" or b.data["text"]]
+
+
+def _is_styled(para: ExtractedParagraph, start: int, end: int) -> bool:
+    """Whether the author marked any letter typed between two positions of the paragraph."""
+    at = 0
+    for text, clue in para.style_clues:
+        inside = text[max(0, start - at) : max(0, end - at)]
+        if inside.strip() and (clue.underline or clue.highlight or clue.colored):
+            return True
+        at += len(text)
+    return False
 
 
 def segment_elements(elements: list[ExtractedElement]) -> list[SegmentedQuestionDraft]:
