@@ -213,16 +213,16 @@ Plan: `docs/superpowers/plans/2026-12-26-ai-doc-de.md`. Nhánh `feat/v06-ai-doc-
 
 ## v0.2, đợt 7 — Phát Wi-Fi từ laptop
 
-Plan: `docs/superpowers/plans/2026-12-26-phat-wifi.md`, chờ người dùng duyệt. Nhánh `feat/v07-phat-wifi`.
+Plan: `docs/superpowers/plans/2026-12-26-phat-wifi.md`, người dùng bảo làm cả Mac và Windows, thử Windows sau. Nhánh `feat/v07-phat-wifi`. ADR-024.
 
 | ID | Status | Definition of Done |
 | --- | --- | --- |
-| V7-701 | TODO | Cửa chặn: laptop Windows thật phát được Wi-Fi không Internet, iPhone và Android mở được trang; ADR-024 |
-| V7-702 | TODO | Bật, tắt, báo khi Windows tự tắt; giữ tên và mật khẩu khi đang có buổi thi |
-| V7-703 | TODO | Chỉ giáo viên bật được; QR vào phòng dùng đúng địa chỉ của Wi-Fi vừa phát |
-| V7-704 | TODO | Nút bật/tắt, QR Wi-Fi, số máy, lời báo khi lớp đông hơn 8 em |
-| V7-705 | TODO | Các bước bật tay trên Mac, đúng như đã thử |
-| V7-706 | TODO | Bản Windows; thử cả buổi thi trên máy thật; tài liệu |
+| V7-701 | BLOCKED | Cửa chặn: laptop Windows thật phát được Wi-Fi không Internet, iPhone và Android mở được trang; ADR-024. Mã và công cụ thử đã xong, chờ laptop Windows |
+| V7-702 | REVIEW | Bật, tắt, báo khi Windows tự tắt; giữ tên và mật khẩu khi đang có buổi thi |
+| V7-703 | REVIEW | Chỉ giáo viên bật được; QR vào phòng dùng đúng địa chỉ của Wi-Fi vừa phát |
+| V7-704 | REVIEW | Nút bật/tắt, QR Wi-Fi, số máy, lời báo khi lớp đông hơn 8 em |
+| V7-705 | REVIEW | Các bước bật tay trên Mac. Máy phát triển không có card Wi-Fi nên chưa bật thử; chữ lấy từ cài đặt của macOS 15 |
+| V7-706 | BLOCKED | Bản Windows; thử cả buổi thi trên máy thật; tài liệu. Giữ máy thức và tài liệu đã xong, chờ laptop Windows |
 
 ## Quy tắc cập nhật
 

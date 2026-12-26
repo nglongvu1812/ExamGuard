@@ -29,7 +29,8 @@
 | Triệu chứng | Kiểm tra |
 | --- | --- |
 | Điện thoại kết nối Wi-Fi nhưng không vào server | IP/interface, firewall Windows, AP client isolation, server bind, phone VPN/mobile switching |
-| Windows Hotspot không bật khi thiếu Internet | Chuyển router/AP LAN offline; không ép driver/hack settings |
+| Windows Hotspot không bật khi thiếu Internet | Dùng nút "Phát Wi-Fi từ máy này" trong app, hoặc chuyển router/AP LAN offline; không ép driver/hack settings |
+| Wi-Fi do app phát bị tắt giữa buổi thi | Bấm **Phát lại** trong lời báo đỏ; tên và mật khẩu giữ nguyên nên điện thoại tự nối lại. Không được thì tạm dừng và chuyển sang router/AP |
 | QR mở nhưng trang trắng | static build bundled, CSP, content MIME, cache/service worker, no CDN |
 | Học sinh bị khóa oan | incident timeline, background browser throttling, signal quality; teacher review |
 | Trạng thái `Đang lưu` mãi | API response, network, DB busy/disk full; chưa ACK không được claim saved |

@@ -54,6 +54,11 @@
 - Chưa có dữ liệu chạy thực nghiệm ngoài lớp học trên nhiều điện thoại vật lý (`EG-008`, `EG-407`, `EG-711` giữ trạng thái `REVIEW`) và chưa quét thử ảnh chụp camera điện thoại ngoài đời thực với phiếu OMR in giấy (mới kiểm thử trên phiếu sinh trực tiếp kết hợp biến dạng nghiêng -6°/+5.5°, giảm sáng, tô đúp, nét nhạt và cắt mất góc).
 - `Ubuntu-R.ttf` / `Ubuntu-B.ttf` gặp lỗi ReportLab ToUnicode `\x00` với một số chữ tiếng Việt ghép dấu; đã đổi `_ensure_pdf_fonts()` sang ưu tiên `DejaVuSans.ttf` giải quyết triệt để lỗi tìm/chọn text tiếng Việt trong mọi PDF xuất ra.
 - (Đã đổi ở đợt 6, ADR-023) Không nhúng sẵn `tesseract`/`pdftoppm` trong bản Portable (`v0.1.0-beta.1`) để giữ dung lượng nhỏ gọn, cấp phép sạch BSD/MIT/Apache và tránh nhận diện sai công thức; PDF scan toàn ảnh hiển thị cảnh báo `PDF_LOW_TEXT_DENSITY_OCR_NEEDED` và trích ảnh trang gốc cho giáo viên đối chiếu.
+- Đợt 7, phát Wi-Fi: chưa chạy trên Windows thật, mới chạy với Windows giả. Cần thử bằng `tools/wifi_probe.py`: có phát được không, điện thoại có nhận địa chỉ và mở được trang không, tường lửa, giữ 45 phút, chạy pin, số máy tối đa.
+- Đợt 7, phát Wi-Fi: con số 8 máy là số thường gặp, chưa đo. Một dự án khác dùng cùng cách ghi nhận card Intel AX201 có lúc từ chối phát và rớt khi chạy pin.
+- Đợt 7, phát Wi-Fi: hướng dẫn trên Mac chưa bật thử vì máy phát triển không có card Wi-Fi.
+- Đợt 7, phát Wi-Fi, lỗi nhỏ chưa sửa: (1) Wi-Fi tự tắt mà laptop còn mạng khác thì lời "địa chỉ đổi" hiện cạnh lời báo mất Wi-Fi, hai lời khuyên khác nhau; (2) bật Wi-Fi khi đã có em vào phòng thì không hỏi trước, các em đó có thể phải vào lại và cần gỡ tên; (3) cơ sở dữ liệu ghi lỗi thì nút tắt Wi-Fi không tắt được; (4) Windows trả lời đúng lúc hết 15 giây chờ thì có thể sót một bộ nghe; (5) chưa có test nhật ký cho riêng `windows_wifi.py`; (6) hướng dẫn tường lửa chỉ có ở Cài đặt.
+- Đợt 7, phát Wi-Fi: mật khẩu Wi-Fi nằm trong cơ sở dữ liệu và bản sao lưu (ADR-024).
 - Windows Hotspot có thể không chạy khi không có Internet hoặc không hỗ trợ số clients mong muốn; router/AP offline đề nghị.
 - Browser API không nhận MAC/IMEI; device binding bypass được nếu đổi browser/xóa dữ liệu; anti-cheat là răn đe/cảnh báo.
 - HTTP LAN không mã hóa; không thể khẳng định an toàn khi dùng Wi-Fi công cộng không tin cậy.

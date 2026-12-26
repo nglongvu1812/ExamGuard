@@ -94,6 +94,7 @@ Bấm **Tải Excel** ngay trên trang này để lấy bảng điểm. Buổi �
 - **Sao lưu:** app tự sao lưu trước khi bắt đầu làm bài và sau khi đóng phòng. Nếu không sao lưu được, màn hình đang thi báo và buổi thi vẫn chạy. Muốn có thêm một bản thì bấm **Sao lưu ngay**. Bản sao lưu không tự xóa, thỉnh thoảng thầy/cô nên dọn bớt. Bản sao lưu có tên và bài làm của học sinh, hãy cất ở nơi chỉ mình mở được.
 - **Kiểm tra** cho biết một bản sao lưu còn dùng được không. App **chưa có** nút khôi phục từ bản sao lưu.
 - **Mạng Wi-Fi:** laptop nối nhiều mạng thì chọn mạng học sinh đang dùng; mã QR đổi theo. Phần này cũng có các bước kiểm tra khi điện thoại không mở được trang thi.
+- **Wi-Fi của máy này:** lớp nhỏ, khoảng 8 em, có thể dùng Wi-Fi do laptop Windows tự phát, không cần Internet. Bấm **Phát Wi-Fi từ máy này** ở phòng chờ hoặc ở đây; học sinh quét mã Wi-Fi trước, mã phòng sau. Chức năng này chưa thử trên máy Windows thật. Trên Mac, app hiện các bước bật tay.
 - **Ngưỡng mất kết nối:** bao lâu không có tín hiệu thì báo. **Tự tạm khóa bài khi mất mạng lâu** mặc định tắt.
 - **Nhật ký** ghi mọi việc đã làm và tự kiểm tra xem có bị sửa bên ngoài app không.
 - Buổi thi đã có học sinh chỉ **ẩn** được. Xem lại ở mục Lịch sử & Kết quả: đánh dấu **Hiện buổi thi đã ẩn**, rồi bấm **Khôi phục**.

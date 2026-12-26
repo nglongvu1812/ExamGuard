@@ -1,5 +1,15 @@
 # Changelog — ExamGuard
 
+## v0.2, đợt 7: Phát Wi-Fi từ laptop (chưa phát hành, chưa thử trên Windows thật)
+
+- Trên Windows, nút "Phát Wi-Fi từ máy này" ở phòng chờ và Cài đặt tạo một Wi-Fi riêng cho lớp nhỏ, không cần Internet. Có mã QR, tên, mật khẩu và số máy đang nối.
+- Màn phóng to cho cả lớp hiện hai mã: vào Wi-Fi rồi vào phòng thi.
+- Lớp hơn 8 em thì app khuyên dùng bộ phát Wi-Fi riêng trước khi bật.
+- Wi-Fi tự tắt khi đang thi thì app báo ngay là do máy này, có nút phát lại với tên và mật khẩu cũ.
+- Trên Mac app hướng dẫn các bước bật tay.
+- Laptop Windows không tự ngủ khi có phòng chờ hoặc đang thi.
+- Sửa lỗi trên Windows: mạng do máy tự phát bị nhận nhầm là Wi-Fi thường, nên mã QR có thể trỏ sai địa chỉ.
+
 ## v0.2, đợt 6: Tự đọc nhiều kiểu đề (chưa phát hành)
 
 - Nhập Word và PDF nhận ra nhiều cách trình bày hơn: số câu do Word tự đánh, phương án xếp ngang, đề hai cột, bảng đáp án ngang, dọc hoặc "1.A 2.B". Chạy trên máy, không cần mạng, không có màn hình riêng.

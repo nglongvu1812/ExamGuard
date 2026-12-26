@@ -4,7 +4,7 @@ Likelihood/Impact: Low / Medium / High. Owner mặc định: lead developer. C�
 
 | ID | Risk | L | I | Mitigation | Stop/escalation |
 | --- | --- | --- | --- | --- | --- |
-| R01 | Không đủ 40–50 kết nối hotspot | High | High | AP/router offline riêng, benchmark thiết bị thật | không quảng cáo capacity nếu chưa đo |
+| R01 | Không đủ 40–50 kết nối hotspot | High | High | AP/router offline riêng, benchmark thiết bị thật | không quảng cáo capacity nếu chưa đo; app báo trước khi lớp hơn 8 em (đợt 7) |
 | R02 | Browser hạ heartbeat khi background | High | High | grace threshold, visibility event, manual review, cross-browser tests | false-positive vượt ngưỡng thì bỏ auto-lock |
 | R03 | Mất dữ liệu khi restart/crash | Medium | Critical | ACK after COMMIT, WAL, backup, crash tests | block release ngay |
 | R04 | Parser làm sai công thức/ảnh | High | High | source-preserving fallback, side by side review, fixture benchmark | không cho đề chưa duyệt vào thi |

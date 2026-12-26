@@ -186,9 +186,9 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Date / owner: 2026-12-26, người dùng duyệt plan và bảo làm trước, thử Windows sau.
 - Context: giáo viên cần một mạng cho lớp nhỏ khi không có Internet và không mang bộ phát riêng. ARCHITECTURE mục 10 cấm mẹo cần quyền quản trị và cấm sửa cấu hình mạng của giáo viên.
 - Decision: máy chủ Python gọi Wi-Fi Direct có sẵn trong Windows 10/11, chế độ cho máy thường, qua PyWinRT (MIT, tổng khoảng 0,36 MB, chỉ cài trên Windows). Chỉ phát khi giáo viên bấm. Trên Mac app chỉ hướng dẫn bật tay.
-- Tên và mật khẩu Wi-Fi do app sinh ngẫu nhiên. Đang có buổi thi thì giữ nguyên để điện thoại tự nối lại; không có thì đổi mới để máy của lớp trước không chiếm chỗ.
+- Tên và mật khẩu Wi-Fi do app sinh ngẫu nhiên. Trong cùng một buổi thi thì giữ nguyên để điện thoại tự nối lại; sang buổi khác thì đổi mới để máy của lớp trước không chiếm chỗ.
 - Alternatives considered: Điểm truy cập di động của Windows (hàm tạo đòi một mạng đang nối để chia sẻ; giữ làm dự phòng); `netsh wlan hostednetwork` (cần quyền quản trị, Microsoft đã ngừng); driver riêng (trái mục 10).
-- Consequences: laptop thường chỉ nhận khoảng 8 máy, chưa đo; app báo trước và khuyên dùng bộ phát riêng cho lớp đông. Một số card có thể từ chối phát.
+- Consequences: laptop thường chỉ nhận khoảng 8 máy, chưa đo; app báo trước và khuyên dùng bộ phát riêng cho lớp đông. Khi có buổi thi, app giữ cả màn hình laptop Windows sáng, vì chạy pin mà màn hình tắt thì Windows vẫn có thể cho máy ngủ. Một số card có thể từ chối phát.
 - Security/privacy/fairness impact: mật khẩu hiện cho cả lớp xem, lưu trong cơ sở dữ liệu nên có trong bản sao lưu, không vào nhật ký. Địa chỉ MAC của điện thoại không rời khỏi phần gọi Windows; app chỉ dùng số đếm. Wi-Fi tự tắt thì giáo viên được báo rõ là do máy này, không phải do học sinh.
 - Migration and test plan: không đổi cấu trúc cơ sở dữ liệu. `test_v07_windows_wifi.py`, `test_v07_classroom_wifi.py` chạy với Windows giả. Thử máy thật bằng `tools/wifi_probe.py`.
 - Approval/evidence: **chưa chạy trên Windows thật.** Chuyển `Accepted` khi bảng thử của V7-701 đạt.

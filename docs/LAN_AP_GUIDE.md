@@ -25,6 +25,20 @@ Windows 10/11 tích hợp sẵn **Mobile Hotspot**, tuy nhiên chỉ dùng cho *
 - Một số bản Windows từ chối bật Mobile Hotspot khi laptop chưa có Internet/cổng WAN ban đầu.
 - Chia sẻ chung card Wi-Fi làm cả thu lẫn phát khiến độ trễ tăng vọt khi cả lớp bấm nộp bài đồng loạt.
 
+### Nút "Phát Wi-Fi từ máy này" trong app (Windows, chưa thử trên máy thật)
+
+- Có ở phòng chờ và mục Cài đặt. App tạo một Wi-Fi riêng, không cần Internet và không cần quyền quản trị. Đây không phải Mobile Hotspot; hai thứ không chạy cùng lúc.
+- Vẫn chỉ hợp với nhóm nhỏ, khoảng 8 máy. Số thật tùy card Wi-Fi.
+- Lần đầu Windows có thể hỏi về tường lửa. Nếu điện thoại vào được Wi-Fi mà không mở được trang, cho phép ExamGuard cả trên mạng công cộng.
+- Cắm sạc và để mở nắp máy. Máy ngủ là cả lớp mất Wi-Fi.
+- Wi-Fi máy đang dùng có thể bị ngắt lúc bật.
+
+Thử trước trên một laptop, không cần cài cả app: xem đầu tệp `tools/wifi_probe.py`.
+
+### Trên Mac
+
+macOS chỉ cho phát Wi-Fi khi đang có một kết nối khác để chia sẻ. Các bước nằm trong app, mục Cài đặt, phần Mạng Wi-Fi. Khi đó điện thoại học sinh cũng có Internet qua máy này. Lớp không có mạng thì dùng bộ phát Wi-Fi riêng.
+
 > **Khuyến nghị thực tế:** Luôn dùng một Router/Access Point Wi-Fi rời mang theo lớp (cắm điện lưới hoặc sạc dự phòng Type-C, **không cần gắn dây mạng Internet**).
 
 ---

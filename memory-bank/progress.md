@@ -1,5 +1,11 @@
 # Progress Log — không được tự bịa trạng thái
 
+2026-12-26 — Đợt 7, phát Wi-Fi từ laptop (V7-702..705 REVIEW; V7-701, V7-706 BLOCKED)
+- Nút bật/tắt Wi-Fi trên Windows, mã QR, số máy đang nối, màn chiếu hai mã, lời báo khi Wi-Fi tự tắt giữa buổi thi, hướng dẫn bật tay trên Mac, giữ laptop Windows không ngủ.
+- Soát độc lập cả nhánh: 0 lỗi nghiêm trọng, 5 lỗi quan trọng, 6 lỗi nhỏ. Đã sửa 5 lỗi quan trọng, mỗi lỗi có test hỏng trước; lỗi nhỏ ghi ở `knownIssues.md`.
+- Kiểm tra: 393 pytest, 274 vitest, ruff, mypy (cả chế độ Windows), eslint, tsc, build đều qua; 7 cargo test qua trước lượt sửa cuối, phần vỏ Mac không đổi. Xem trên trình duyệt với Windows giả ở 1280 và 768 px trước lượt sửa cuối.
+- Chưa làm: Windows thật, điện thoại thật, bật Chia sẻ internet trên Mac thật, dựng `ExamGuard.exe`.
+
 2026-12-26 — v0.2 đợt 5 "Công thức chuẩn" (V5-501..V5-507): REVIEW
 - `tools/verify.sh` đạt mọi mục: 309 pytest, 256 vitest, ruff, mypy, eslint, tsc, build, cargo clippy, cargo test 7/7.
 - Xem tận mắt với đề Word tự tạo 7 câu (Toán, Hóa, biểu đồ), thư mục dữ liệu riêng: phần duyệt đề, trang học sinh ở bề rộng 375 px, tệp PDF đề giấy. Đo cả 7 câu trên trang học sinh: không thanh cuộn thừa, không lỗi vẽ công thức.
