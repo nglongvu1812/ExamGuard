@@ -68,14 +68,14 @@ def test_student_port_only_has_student_routes(room: Room) -> None:
 
 
 def test_teacher_pages_on_student_port_give_the_student_page(room: Room) -> None:
-    student_index = (DIST / "student" / "index.html").read_text(encoding="utf-8")
+    student_index = (DIST / "student" / "index.html").read_bytes()
     for path in ("/", "/results", "/classes", "/settings", "/join"):
         res = room.phone.get(path)
-        assert res.status_code == 200 and res.text == student_index, path
+        assert res.status_code == 200 and res.content == student_index, path
     admin_js = next((DIST / "admin" / "assets").glob("admin-*.js")).name
     for path in ("/admin/index.html", f"/admin/assets/{admin_js}"):
         res = room.phone.get(path)
-        assert res.status_code == 404 or res.text == student_index, path
+        assert res.status_code == 404 or res.content == student_index, path
 
 
 def test_docs_are_off(room: Room) -> None:

@@ -89,14 +89,14 @@ def _something_listens_on(port: int) -> bool:
 
 def bind_port(host: str, port: int) -> socket.socket | None:
     """Bind ``port`` (0 = any free one) and return the socket, or None when it is taken."""
+    # Both systems can let two programs share a port: Windows when one of them took only 127.0.0.1, the
+    # others because of the flag below. So ask first whether it is in use.
+    if port and _something_listens_on(port):
+        return None
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     if os.name == "posix":
         # Connections left over from a crash must not push the restarted server to a new port: every
-        # phone would lose it. This flag also allows sharing a port in use, so ask first whether it is.
-        # Windows does not need it: there the plain bind already succeeds after a crash.
-        if port and _something_listens_on(port):
-            sock.close()
-            return None
+        # phone would lose it. Windows does not need it: there the plain bind already succeeds after a crash.
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         sock.bind((host, port))
