@@ -61,6 +61,10 @@ def student_port(state: Any) -> int:
     return int(getattr(state, "student_port", None) or getattr(state, "bound_port", state.settings.port))
 
 
+def _hosting(state: Any) -> bool:
+    return bool(state.classroom_wifi.on)
+
+
 def _pick_url(interfaces: list[Any], selected_ip: str | None, port: int) -> str:
     """The /join address on the chosen Wi-Fi interface (or the recommended one)."""
     if not interfaces:
@@ -72,7 +76,7 @@ def _pick_url(interfaces: list[Any], selected_ip: str | None, port: int) -> str:
 def student_base_url(state: Any, selected_ip: str | None = None) -> str:
     """http://<ip>:<student port> that phones in the classroom can reach."""
     port = student_port(state)
-    return _pick_url(discover_lan_interfaces(port), selected_ip, port).removesuffix("/join")
+    return _pick_url(discover_lan_interfaces(port, _hosting(state)), selected_ip, port).removesuffix("/join")
 
 
 @router.get("/system/network", response_model=NetworkStatusResponse)
@@ -81,7 +85,8 @@ def get_network_status(
     selected_ip: str | None = Query(default=None),
 ) -> NetworkStatusResponse:
     port = student_port(request.app.state)
-    interfaces = discover_lan_interfaces(port)
+    hosting = _hosting(request.app.state)
+    interfaces = discover_lan_interfaces(port, hosting)
     selected_url = _pick_url(interfaces, selected_ip, port)
 
     return NetworkStatusResponse(
@@ -98,6 +103,6 @@ def get_network_status(
             )
             for iface in interfaces
         ],
-        firewall_guide=get_firewall_guide(port),
+        firewall_guide=get_firewall_guide(port, hosting),
         offline_ready=True,
     )

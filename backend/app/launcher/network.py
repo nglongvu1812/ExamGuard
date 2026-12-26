@@ -36,10 +36,11 @@ def _classify_interface(name: str, ip: str) -> tuple[str, int]:
     )
     if any(skip in lowered for skip in skip_keywords):
         return ("other", 10)
-    if "wi-fi" in lowered or "wifi" in lowered or "wlan" in lowered or "wireless" in lowered:
-        return ("wifi", 100)
+    # Before Wi-Fi: Windows calls it "Wireless LAN adapter Local Area Connection* 12".
     if "local area connection*" in lowered or "hotspot" in lowered or ip.startswith("192.168.137."):
         return ("hotspot", 75)
+    if "wi-fi" in lowered or "wifi" in lowered or "wlan" in lowered or "wireless" in lowered:
+        return ("wifi", 100)
     if "ethernet" in lowered or "lan" in lowered:
         return ("ethernet", 85)
     return ("other", 50)
@@ -113,8 +114,11 @@ def _discover_socket_fallback() -> list[tuple[str, str]]:
     return candidates
 
 
-def discover_lan_interfaces(port: int) -> list[NetworkInterfaceInfo]:
-    """Enumerate valid private/LAN IPv4 interfaces dynamically (never hardcode IP)."""
+def discover_lan_interfaces(port: int, hosting: bool = False) -> list[NetworkInterfaceInfo]:
+    """Enumerate valid private/LAN IPv4 interfaces dynamically (never hardcode IP).
+
+    ``hosting``: this laptop gives out the class's Wi-Fi, so that network comes first.
+    """
     system = platform.system()
     raw_pairs = (
         _discover_windows_interfaces()
@@ -139,6 +143,8 @@ def discover_lan_interfaces(port: int) -> list[NetworkInterfaceInfo]:
             continue
         seen_ips.add(ip_str)
         kind, score = _classify_interface(adapter_name, ip_str)
+        if hosting and kind == "hotspot":
+            score = 200
         scored.append(
             (
                 score,
@@ -176,7 +182,7 @@ def generate_qr_svg(url: str) -> str:
     return buf.getvalue().decode("utf-8")
 
 
-def get_firewall_guide(port: int) -> list[str]:
+def get_firewall_guide(port: int, hosting: bool = False) -> list[str]:
     """What to check when phones cannot open the exam page, for the system this computer runs."""
     if platform.system() == "Darwin":
         firewall = (
@@ -187,6 +193,8 @@ def get_firewall_guide(port: int) -> list[str]:
         firewall = (
             "Mở Tường lửa của Windows, mục cho phép ứng dụng. Hãy cho phép ExamGuard "
             f"trên mạng riêng (cổng {port})."
+            # shortcut: expected but not seen on a real laptop yet, check with tools/wifi_probe.py
+            + (" Khi máy này tự phát Wi-Fi, hãy cho phép cả trên mạng công cộng." if hosting else "")
         )
     return [
         "Máy của thầy/cô và điện thoại học sinh phải dùng chung một mạng Wi-Fi.",

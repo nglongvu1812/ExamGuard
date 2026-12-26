@@ -33,6 +33,7 @@ from app.api.questions import router as questions_router
 from app.api.results import router as results_router
 from app.api.rooms import router as rooms_router
 from app.api.roster import router as roster_router
+from app.api.wifi import router as wifi_router
 from app.api.ws import RoomConnectionManager
 from app.api.ws import router as ws_router
 from app.core.config import Settings, get_settings
@@ -75,6 +76,7 @@ def _resolve_static_dir(settings: Settings) -> Path | None:
 
 API_ROUTERS = (
     system_router,
+    wifi_router,
     auth_router,
     roster_router,
     rooms_router,

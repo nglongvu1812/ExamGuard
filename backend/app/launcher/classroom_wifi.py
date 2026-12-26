@@ -67,6 +67,10 @@ class ClassroomWifi:
         self._network: _Network | None = None
 
     @property
+    def can_host(self) -> bool:
+        return self._radio is not None
+
+    @property
     def on(self) -> bool:
         network = self._network
         return network is not None and network.lost is None
@@ -99,7 +103,7 @@ class ClassroomWifi:
         lost = network.lost if network else None
         shown = network if network and lost is None else None
         return WifiStatus(
-            can_host=self._radio is not None,
+            can_host=self.can_host,
             on=shown is not None,
             name=shown.name if shown else "",
             password=shown.password if shown else "",

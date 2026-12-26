@@ -8,9 +8,11 @@ import threading
 import time
 from collections.abc import Callable
 
+import httpx
 import pytest
 from app.launcher import classroom_wifi
 from app.launcher.classroom_wifi import ClassroomWifi
+from app.launcher.network import discover_lan_interfaces
 from app.launcher.windows_wifi import WifiError, WifiProblem
 
 from conftest import Room
@@ -170,3 +172,92 @@ def test_a_mac_cannot_host(room: Room) -> None:
     assert (now.can_host, now.on) == (False, False)
 
 
+
+
+SCHOOL_AND_OURS = """
+Windows IP Configuration
+
+Wireless LAN adapter Local Area Connection* 12:
+
+   IPv4 Address. . . . . . . . . . . : 192.168.137.1
+   Subnet Mask . . . . . . . . . . . : 255.255.255.0
+
+Wireless LAN adapter Wi-Fi:
+
+   IPv4 Address. . . . . . . . . . . : 10.20.0.7
+"""
+
+
+@pytest.fixture
+def windows_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.launcher.network.platform.system", lambda: "Windows")
+    monkeypatch.setattr("app.launcher.network.subprocess.check_output", lambda *_, **__: SCHOOL_AND_OURS)
+
+
+def test_hotspot_is_recognised(windows_network: None) -> None:
+    kinds = {n.ip: n.kind for n in discover_lan_interfaces(8000)}
+    assert kinds == {"192.168.137.1": "hotspot", "10.20.0.7": "wifi"}
+
+
+def test_join_address_follows_the_wifi_we_host(room: Room, windows_network: None) -> None:
+    wifi, _ = host(room)
+
+    def addresses() -> set[str]:
+        network = room.client.get("/api/v1/system/network").json()
+        assert [n["ip"] for n in network["interfaces"] if n["recommended"]] == [network["interfaces"][0]["ip"]]
+        link = room.teacher("GET", f"/rooms/{room.exam_id}/join-link").json()
+        return {httpx.URL(network["selected_url"]).host, httpx.URL(link["short_url"]).host}
+
+    assert addresses() == {"10.20.0.7"}
+    wifi.start()
+    assert addresses() == {"192.168.137.1"}
+    wifi.stop()
+    assert addresses() == {"10.20.0.7"}
+
+
+def test_firewall_advice_covers_the_wifi_we_host(room: Room, windows_network: None) -> None:
+    wifi, _ = host(room)
+
+    def advice() -> str:
+        return " ".join(room.client.get("/api/v1/system/network").json()["firewall_guide"])
+
+    assert "mạng công cộng" not in advice()
+    wifi.start()
+    assert "mạng công cộng" in advice()
+
+
+def test_teacher_turns_it_on_and_off(room: Room) -> None:
+    _, radio = host(room)
+    on = room.teacher("POST", "/system/wifi/start")
+    assert on.status_code == 200
+    assert on.json()["on"] is True
+    assert on.json()["password"] == radio.starts[0][1]
+    assert room.teacher("GET", "/system/wifi").json() == on.json()
+    assert room.teacher("POST", "/system/wifi/stop").json()["on"] is False
+    assert radio.stops == 1
+
+
+@pytest.mark.parametrize(("method", "path"), [("GET", ""), ("POST", "/start"), ("POST", "/stop")])
+def test_wifi_routes_are_for_the_teacher_only(room: Room, method: str, path: str) -> None:
+    wifi, _ = host(room)
+    wifi.start()
+    url = f"/api/v1/system/wifi{path}"
+    assert room.client.request(method, url).status_code == 401
+    assert room.client.request(method, url, headers=room.students[0].headers).status_code == 403
+    assert room.phone.request(method, url, headers=room.headers).status_code in (404, 405)
+    assert wifi.status().on
+
+
+@pytest.mark.parametrize("problem", list(WifiProblem))
+def test_failed_start_explains_itself(room: Room, problem: WifiProblem) -> None:
+    _, radio = host(room)
+    radio.fail = problem
+    res = room.teacher("POST", "/system/wifi/start")
+    assert res.status_code == 409
+    assert res.json()["detail"].startswith("Máy này chưa phát được Wi-Fi. ")
+    assert problem.value not in res.json()["detail"]
+
+
+def test_a_mac_says_it_cannot_start(room: Room) -> None:
+    room.app.state.classroom_wifi = ClassroomWifi(None, room.app.state.session_factory)
+    assert room.teacher("POST", "/system/wifi/start").status_code == 409
