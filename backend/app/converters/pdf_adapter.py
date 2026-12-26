@@ -7,7 +7,7 @@ import logging
 import math
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,7 @@ from app.converters.layout_atoms import SOLUTION_START_RE
 from app.converters.scan_reader import FIRST_PICTURE, ScannedPage, read_scan, scan_engine
 from fastapi import HTTPException
 from PIL import Image
+from pypdf.generic._font import Font
 from sqlalchemy.orm import Session
 
 log = logging.getLogger(__name__)
@@ -51,6 +52,7 @@ class _TextSpan:
     text: str
     size: float = 10.0
     box: tuple[float, float, float, float] | None = None  # left, bottom, right, top; known on scanned pages only
+    right: float | None = None  # where the last letter ends, when the font of the file says so
 
     @property
     def end(self) -> float:
@@ -59,8 +61,13 @@ class _TextSpan:
         # Real widths are not at hand; half the letter height per letter is close for the usual exam fonts.
         return self.x + len(self.text) * self.size * 0.5
 
-    def add(self, other: _TextSpan) -> None:
-        self.text += " " + other.text
+    def touches(self, other: _TextSpan) -> bool:
+        """Nothing between them: one word written in two pieces."""
+        return self.right is not None and -0.3 * self.size < other.x - self.right < 0.1 * self.size
+
+    def add(self, other: _TextSpan, gap: str = " ") -> None:
+        self.text += gap + other.text
+        self.right = other.right
         if self.box and other.box:
             a, b = self.box, other.box
             self.box = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
@@ -89,7 +96,7 @@ def _group_rows(spans: list[_TextSpan], y_tol: float = 3.5) -> list[_Row]:
             continue
         if not rows or abs(rows[-1].y - sp.y) > y_tol:
             rows.append(_Row(sp.y, []))
-        rows[-1].spans.append(_TextSpan(sp.x, sp.y, text, sp.size, sp.box))
+        rows[-1].spans.append(replace(sp, text=text))
     for row in rows:
         row.spans.sort(key=lambda s: s.x)
     return rows
@@ -101,10 +108,12 @@ def _join_near(row: _Row, above: list[_TextSpan]) -> list[_TextSpan]:
     edges = [cell.x for cell in above[1:]]
     for sp in row.spans:
         new = _OPTION_START_RE.match(sp.text) or any(abs(sp.x - x) < 2 for x in edges)
-        if cells and not new and sp.x - cells[-1].end <= 2.2 * sp.size:
+        if cells and cells[-1].touches(sp):
+            cells[-1].add(sp, "")
+        elif cells and not new and sp.x - cells[-1].end <= 2.2 * sp.size:
             cells[-1].add(sp)
         else:
-            cells.append(_TextSpan(sp.x, sp.y, sp.text, sp.size, sp.box))
+            cells.append(replace(sp))
     return cells
 
 
@@ -222,16 +231,38 @@ class _Page:
         return (width, height) if width > 0 and height > 0 else (595.0, 842.0)
 
 
+def _letter_widths(font_resource: Any) -> dict[str, float]:
+    """Width of every letter of a font, in parts of its size. Empty when the file does not say."""
+    try:
+        font = Font.from_font_resource(font_resource)
+        named = font.encoding.values() if isinstance(font.encoding, dict) else ()
+        letters = {**{c: c for c in named}, **{raw: letter for raw, letter in font.character_map.items()}}
+        widths = font.character_widths
+        return {c: widths[raw] / 1000 for raw, c in letters.items() if raw in widths}
+    except Exception:
+        return {}  # the spaces are estimated then, as for any file without widths
+
+
 def _read_page(page: pypdf.PageObject) -> _Page:
     own = _Page(page)
+    fonts: dict[int, dict[str, float]] = {}
 
-    def on_text(text: Any, cm: Any, tm: Any, _fd: Any, size: Any) -> None:
-        txt = str(text or "")
+    def on_text(text: Any, cm: Any, tm: Any, font: Any, size: Any) -> None:
+        txt = str(text or "").replace("\r", "").replace("\n", "")
         if not txt.strip():
             return
         x, y = _matrix_transform(list(cm), list(tm))
         height = abs(float(size or 0) * float(tm[3] or 1) * float(cm[3] or 1))
-        own.spans.append(_TextSpan(x, y, txt, height if 4 <= height <= 40 else 10.0))
+        if id(font) not in fonts:
+            fonts[id(font)] = _letter_widths(font)
+        widths = fonts[id(font)]
+        scale = abs(float(size or 0) * float(tm[0] or 1) * float(cm[0] or 1))
+        known = bool(widths) and all(c in widths for c in txt)
+        lead = len(txt) - len(txt.lstrip())
+        if known:
+            x += scale * sum(widths[c] for c in txt[:lead])
+        right = x + scale * sum(widths[c] for c in txt.strip()) if known else None
+        own.spans.append(_TextSpan(x, y, txt, height if 4 <= height <= 40 else 10.0, right=right))
 
     def on_operator(op: Any, args: Any, cm: Any, _tm: Any) -> None:
         if op == b"Do" and args:
