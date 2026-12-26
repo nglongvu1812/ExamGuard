@@ -52,7 +52,9 @@ _MARKS = {
     "widecheck": "\u030c",
 }  # fmt: skip
 _WORDS = frozenset({"text", "textrm", "textbf", "textit", "mbox"})
-_PLAIN_GROUPS = frozenset({"mathrm", "mathbf", "mathit", "mathsf", "boldsymbol", "mathcal", "mathfrak", "boxed"})
+_PLAIN_GROUPS = frozenset(
+    {"mathrm", "mathbf", "mathit", "mathsf", "boldsymbol", "mathcal", "mathfrak", "boxed", "mathop"}
+)
 _IGNORED = frozenset({"limits", "nolimits", "displaystyle", "textstyle", "big", "Big", "bigg", "Bigg", "!"})
 _SPACES = frozenset({" ", ",", ";", ":", "quad", "qquad"})
 _DOUBLE_STRUCK = str.maketrans("CNPQRZ", "ℂℕℙℚℝℤ")

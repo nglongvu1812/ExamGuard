@@ -11,6 +11,7 @@ from typing import Any
 
 from app.converters.chart_image import render_chart_png
 from app.converters.ingest import store_media_asset
+from app.converters.mathtype import read_mathtype
 from app.converters.omml import ACCENTED_LETTERS, convert_omml_to_latex, escape_math
 from app.converters.symbol_font import read_symbol
 from app.converters.word_numbering import WordNumbering, read_word_numbering
@@ -140,6 +141,23 @@ def _extract_run_style(r_el: etree._Element) -> RunStyleClue:
     )
 
 
+def _member_name(target: str) -> str:
+    name = target.lstrip("/")
+    return (name if name.startswith("word/") else f"word/{name}").replace("word/../", "")
+
+
+def _read_formula_object(
+    zf: zipfile.ZipFile, rels: dict[str, tuple[str, str]], node: etree._Element
+) -> str | None:
+    """LaTeX of a MathType object, None when it is something else or not understood."""
+    ole = next(node.iter(f"{{{O_NS}}}OLEObject"), None)
+    target, mode = rels.get("" if ole is None else (ole.get(f"{{{R_NS}}}id") or ""), ("", ""))
+    member = _member_name(target)
+    if mode != "Internal" or member not in zf.namelist():
+        return None
+    return read_mathtype(zf.read(member))
+
+
 def _extract_image_from_rid(
     zf: zipfile.ZipFile,
     rels: dict[str, tuple[str, str]],
@@ -153,10 +171,7 @@ def _extract_image_from_rid(
     target, mode = rel
     if mode.lower() == "external" or target.lower().startswith(("http://", "https://")):
         return None, "EXTERNAL_IMAGE_BLOCKED"
-    zip_member = target.lstrip("/")
-    if not zip_member.startswith("word/"):
-        zip_member = f"word/{zip_member}"
-    zip_member = zip_member.replace("word/../", "")
+    zip_member = _member_name(target)
     if zip_member not in zf.namelist():
         return None, "MISSING_IMAGE_BINARY"
 
@@ -381,9 +396,13 @@ def _extract_paragraph(
                 ):
                     warnings.append("SHAPE_NOT_IMPORTED")
             elif sub_tag == "object":
-                # Legacy MathType / OLE object: try preserving fallback VML image
-                add_drawing(sub)
-                warnings.append("MATH_FALLBACK_IMAGE")
+                latex = _read_formula_object(zf, rels, sub)
+                if latex is not None:
+                    items.append(ContentBlock(type="math", data={"latex": latex}))
+                else:
+                    # At least the picture Word keeps of it.
+                    add_drawing(sub)
+                    warnings.append("MATH_FALLBACK_IMAGE")
 
     def walk(node: etree._Element) -> None:
         for child in node:
