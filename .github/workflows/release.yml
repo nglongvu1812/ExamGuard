@@ -1,5 +1,5 @@
 # Every push to master: all checks and both builds side by side, each build with a real update.
-# When the version in frontend/package.json has no release yet and everything passed, it is published.
+# Started by hand (Run workflow) it also publishes the version in frontend/package.json, when everything passed.
 name: Build and release
 
 on:
@@ -138,7 +138,7 @@ jobs:
         with: { name: macos, path: release/*, if-no-files-found: error }
 
   publish:
-    if: github.ref == 'refs/heads/master'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
     needs: [pytest, static, windows, macos]
     runs-on: ubuntu-latest
     permissions:

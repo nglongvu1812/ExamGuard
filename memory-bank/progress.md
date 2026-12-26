@@ -3,7 +3,7 @@
 2026-12-26 — v1.0.0 (V10-101..110): REVIEW
 - Bốn đề thật (Toán bản quét, Lý, Hóa, Anh) đọc đủ câu. Thi thử với 40 máy ảo, giữa giờ `kill -9` máy chủ: 0 đáp án mất, 0 điểm lệch, xem điểm sớm bị chặn 403. Đề thật không đưa vào kho mã.
 - Tự cập nhật thử bằng app Mac thật: 1.0.0 lên bản giả 9.9.9 mất 37,5 giây, dữ liệu còn nguyên.
-- Kiểm tra 1.0.0: 503 pytest, 295 vitest, ruff, mypy, eslint, tsc, build, cargo clippy, cargo test 7/7 đều qua trên Mac; Windows do GitHub Actions kiểm tra trước khi phát hành.
+- Kiểm tra 1.0.0: 503 pytest, 295 vitest, ruff, mypy, eslint, tsc, build, cargo clippy, cargo test 7/7 đều qua trên Mac; trên Windows của GitHub pytest hỏng 2 test, đã sửa ở `3a20dda`, chưa có kết quả chạy lại.
 - Chưa thử: điện thoại thật, laptop Windows thật, rút nguồn thật, phát Wi-Fi thật.
 
 2026-12-26 — Đợt 7, phát Wi-Fi từ laptop (V7-702..705 REVIEW; V7-701, V7-706 BLOCKED)

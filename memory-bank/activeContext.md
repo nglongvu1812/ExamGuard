@@ -2,7 +2,7 @@
 
 ## Current focus (2026-12-26)
 
-- Bản 1.0.0 (nhánh `feat/v10-final`): V10-101..110 `REVIEW`. Người dùng cho phép gộp và push `master`, phát hành trên GitHub. Đẩy lên `master` một số phiên bản chưa phát hành thì GitHub Actions kiểm tra, dựng và phát hành (`.github/workflows/release.yml`). Bước tiếp theo: thử trên iPhone, Android và laptop Windows thật.
+- **Đọc `docs/HANDOFF_WINDOWS.md` trước.** Bản 1.0.0 đã ở trên `master` (V10-101..110 `REVIEW`) nhưng chưa phát hành. Bước tiếp theo: người dùng mở máy Windows, clone, kiểm tra và dựng `ExamGuard.exe` ngay trên máy đó, rồi phát hành.
 
 - Đợt 7 "Phát Wi-Fi" (nhánh `feat/v07-phat-wifi`, dựng trên nhánh đợt 6, chưa gộp, chưa push): V7-702..705 `REVIEW`; V7-701 và V7-706 `BLOCKED` vì chưa có laptop Windows (ADR-024 `Proposed`). Bước tiếp theo: trên laptop Windows cài `requirements.lock.txt`, chạy `tools/wifi_probe.py` theo bảng thử trong plan, rồi dựng `ExamGuard.exe`. Hỏi trước khi tải `winrt-*` (0,36 MB) và `tesserocr` cho Windows (khoảng 23 MB).
 
