@@ -11,18 +11,22 @@ from typing import Any
 import pytest
 from app.converters.chart_image import render_chart_png
 from app.converters.docx_adapter import extract_docx_elements
-from app.converters.omml import OmmlConvertResult, convert_omml_to_latex
+from app.converters.omml import UNICODE_TO_LATEX, OmmlConvertResult, convert_omml_to_latex
 from app.converters.segmenter import SegmentedQuestionDraft, segment_elements
 from app.converters.typed_tex import split_typed_tex
 from app.core.config import Settings
 from app.main import create_app
-from app.services.export_service import load_offline_pil_font
+from app.services.export_service import ensure_pdf_fonts, load_offline_pil_font
+from app.services.latex_markup import latex_to_markup
+from app.services.paper_service import _blocks_to_markup
 from docx import Document
 from docx.document import Document as DocxDocument
 from docx.oxml import parse_xml
 from docx.text.paragraph import Paragraph
 from fastapi.testclient import TestClient
 from PIL import Image
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.platypus import Paragraph as PrintedParagraph
 
 from conftest import teacher_token
 
@@ -425,3 +429,59 @@ def test_typed_latex_is_read_on_import_and_when_the_teacher_corrects_the_text(tm
         )
     assert edited.status_code == 200, edited.text
     assert shown(edited.json()["blocks"]) == ["Tính ", "<x^3>"]
+
+
+@pytest.mark.parametrize(
+    ("latex", "markup"),
+    [
+        (r"\mathrm{H}_{2}\mathrm{SO}_{4}", "H<sub>2</sub>SO<sub>4</sub>"),
+        (r"\frac{x+1}{2}", "(x+1)/2"),
+        (r"\frac{1}{2}x", "(1/2)x"),
+        (r"2\frac{1}{2}", "2 1/2"),
+        (r"a:\frac{b}{c}", "a:(b/c)"),
+        (r"\ln\frac{a}{b}", "ln (a/b)"),
+        (r"\sqrt{2}x", "(√2)x"),
+        (r"x\sqrt[3]{2}", "x(<super>3</super>√2)"),
+        (r"\left\{\begin{aligned}&x+y=1\\&x-y=3\end{aligned}\right.", "{x+y = 1; x−y = 3"),
+        (r"\lim\limits_{x\to 2} f(x)", "lim<sub>x→2</sub> f(x)"),
+        (r"30{}^\circ ", "30°"),
+        (r"a<b", "a &lt; b"),
+        (r"\text{điều kiện }x>0", "điều kiện x &gt; 0"),
+        (
+            r"\ce{SO4^2- + Ba^2+ ->[t^o] BaSO4 v}",
+            "SO<sub>4</sub><super>2−</super> + Ba<super>2+</super> "
+            "→<super>t<super>o</super></super> BaSO<sub>4</sub> ↓",
+        ),
+        (r"\unknown{<}", r"\unknown{&lt;}"),
+        (r"\frac{1", r"\frac{1"),
+        ("{" * 5000, "{" * 5000),
+    ],
+)
+def test_formula_on_paper_keeps_its_meaning_on_one_line(latex: str, markup: str) -> None:
+    assert latex_to_markup(latex) == markup
+
+
+def test_every_formula_the_word_reader_writes_can_be_printed() -> None:
+    style = ParagraphStyle("p", fontName=ensure_pdf_fonts()[0])
+    marks = (test_word_formula_becomes_the_same_formula, test_formula_read_by_guessing_is_flagged)
+    cases = [case for test in marks for case in test.pytestmark[0].args[1]]  # type: ignore[attr-defined]
+    formulas = [getattr(case, "values", case)[1] for case in cases]
+    for latex in formulas + [f"x{v}y" for v in UNICODE_TO_LATEX.values()]:
+        markup = latex_to_markup(latex)
+        assert "\\" not in markup or "backslash" in latex, latex
+        PrintedParagraph(markup, style).wrap(400, 400)
+
+
+def test_question_on_paper_joins_words_and_formulas() -> None:
+    text, assets = _blocks_to_markup(
+        [
+            {"type": "text", "text": "Cho "},
+            {"type": "math", "latex": r"\mathrm{H}_{2}", "tight": True},
+            {"type": "text", "text": "O & <b>"},
+            {"type": "math", "latex": "x"},
+            {"type": "text", "text": "."},
+            {"type": "image", "asset_id": "a1"},
+        ]
+    )
+    assert text == "Cho H<sub>2</sub>O &amp; &lt;b&gt; x. [Xem hình minh họa]"
+    assert assets == ["a1"]

@@ -178,7 +178,7 @@ def test_paper_versions_booklet_pdf_and_omr_sheet_pdf(tmp_path: Path) -> None:
         assert len(reader.pages) >= 5  # 4 versions + teacher answer key page
         full_text = "\n".join(p.extract_text() or "" for p in reader.pages)
         assert "101" in full_text and "104" in full_text
-        assert "(1)/(2)" in full_text
+        assert "1/2" in full_text
         assert "BẢNG ĐÁP ÁN DÀNH CHO GIÁO VIÊN" in full_text
 
         # OMR A4 sheet PDF + PNG

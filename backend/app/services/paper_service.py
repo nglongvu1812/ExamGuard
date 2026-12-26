@@ -6,7 +6,6 @@ import hashlib
 import io
 import json
 import random
-import re
 import uuid
 from pathlib import Path
 from typing import Any
@@ -24,6 +23,7 @@ from app.db.models import (
 )
 from app.services.audit_service import record_audit_event
 from app.services.export_service import ensure_pdf_fonts, load_offline_pil_font
+from app.services.latex_markup import latex_to_markup
 from app.services.omr_layout import (
     A4_HEIGHT_PT,
     A4_WIDTH_PT,
@@ -74,41 +74,6 @@ def _latest_key_ids(db: Session, qvid: str) -> list[str]:
     if kv is None:
         return []
     return [str(x) for x in json.loads(kv.correct_option_ids_json)]
-
-
-def latex_to_readable_fallback(latex: str) -> str:
-    """Convert common LaTeX constructs to clean readable Unicode/text fallback for offline A4 PDF."""
-    s = latex.strip()
-    replacements = [
-        (r"\leq", "≤"),
-        (r"\geq", "≥"),
-        (r"\neq", "≠"),
-        (r"\approx", "≈"),
-        (r"\times", "×"),
-        (r"\cdot", "·"),
-        (r"\pm", "±"),
-        (r"\infty", "∞"),
-        (r"\pi", "π"),
-        (r"\alpha", "α"),
-        (r"\beta", "β"),
-        (r"\gamma", "γ"),
-        (r"\Delta", "Δ"),
-        (r"\delta", "δ"),
-        (r"\theta", "θ"),
-        (r"\lambda", "λ"),
-        (r"\sum", "∑"),
-        (r"\int", "∫"),
-        (r"\to", "→"),
-        (r"\rightarrow", "→"),
-        (r"\lim", "lim"),
-        (r"\sqrt", "√"),
-    ]
-    for src, dst in replacements:
-        s = s.replace(src, dst)
-    s = re.sub(r"\\frac\{([^{}]+)\}\{([^{}]+)\}", r"(\1)/(\2)", s)
-    s = re.sub(r"\\(?:left|right)", "", s)
-    s = s.replace("{", "(").replace("}", ")")
-    return s
 
 
 def generate_paper_versions(
@@ -225,22 +190,20 @@ def generate_paper_versions(
     return sorted(result_versions, key=lambda v: v.version_code)
 
 
-def _blocks_to_plain_segments(
+def _blocks_to_markup(
     blocks: list[dict[str, Any]],
 ) -> tuple[str, list[str]]:
-    """Convert Question/Option ContentBlocks into readable text + local asset IDs."""
-    text_parts: list[str] = []
+    """Convert Question/Option ContentBlocks into escaped paragraph markup + local asset IDs."""
+    out = ""
+    touching = False  # the previous formula is part of the word that follows
     asset_ids: list[str] = []
     for blk in blocks:
         btype = blk.get("type")
+        part, tight = "", bool(blk.get("tight"))
         if btype == "text":
-            txt = str(blk.get("text", "")).strip()
-            if txt:
-                text_parts.append(txt)
+            part = escape(str(blk.get("text", "")))
         elif btype == "math":
-            latex = str(blk.get("latex", "")).strip()
-            if latex:
-                text_parts.append(latex_to_readable_fallback(latex))
+            part = latex_to_markup(str(blk.get("latex", "")))
             fb = blk.get("fallback_asset_id")
             if fb:
                 asset_ids.append(str(fb))
@@ -248,18 +211,21 @@ def _blocks_to_plain_segments(
             aid = blk.get("asset_id")
             if aid:
                 asset_ids.append(str(aid))
-                text_parts.append("[Xem hình minh họa]")
+                part = "[Xem hình minh họa]"
         elif btype == "table":
             rows = blk.get("rows", [])
             if isinstance(rows, list) and rows:
-                rendered_rows = [
-                    " | ".join(str(cell) for cell in row)
-                    for row in rows[:6]
-                    if isinstance(row, list)
-                ]
-                if rendered_rows:
-                    text_parts.append(" / ".join(rendered_rows))
-    return " ".join(text_parts).strip() or "[Nội dung câu hỏi]", asset_ids
+                part = " / ".join(
+                    " | ".join(escape(str(cell)) for cell in row) for row in rows[:6] if isinstance(row, list)
+                )
+        if not part:
+            continue
+        # Questions approved before v0.2 lost the spaces around their formulas.
+        if out and not (tight or touching or out[-1].isspace() or part[0] in " \n.,;:!?)"):
+            out += " "
+        out += part
+        touching = tight
+    return out.strip() or "[Nội dung câu hỏi]", asset_ids
 
 
 def render_paper_booklet_pdf(
@@ -376,8 +342,8 @@ def render_paper_booklet_pdf(
             if qv is None:
                 continue
             stem_blocks = json.loads(qv.content_blocks_json)
-            stem_text, stem_assets = _blocks_to_plain_segments(stem_blocks)
-            p_stem = Paragraph(f"<b>Câu {idx}.</b> {escape(stem_text)}", q_style)
+            stem_text, stem_assets = _blocks_to_markup(stem_blocks)
+            p_stem = Paragraph(f"<b>Câu {idx}.</b> {stem_text}", q_style)
             _, stem_h = p_stem.wrap(content_width, 300 * mm)
 
             if y - stem_h < 32 * mm:
@@ -412,9 +378,9 @@ def render_paper_booklet_pdf(
                 opt_obj = opts_raw.get(oid)
                 if not opt_obj:
                     continue
-                opt_txt, _ = _blocks_to_plain_segments(opt_obj.get("blocks", []))
+                opt_txt, _ = _blocks_to_markup(opt_obj.get("blocks", []))
                 lbl = ANS_LABELS[opt_i]
-                p_opt = Paragraph(f"<b>{lbl}.</b> {escape(opt_txt)}", opt_style)
+                p_opt = Paragraph(f"<b>{lbl}.</b> {opt_txt}", opt_style)
                 _, oh = p_opt.wrap(content_width - 8 * mm, 100 * mm)
                 if y - oh < 20 * mm:
                     c.showPage()
