@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 env:
-  PYTEST_ADDOPTS: --junitxml=${{ github.workspace }}/pytest.xml
+  PYTEST_ADDOPTS: --junitxml=../pytest.xml
 
 jobs:
   windows:
