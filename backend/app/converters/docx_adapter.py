@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from app.converters.chart_image import render_chart_png
 from app.converters.ingest import store_media_asset
 from app.converters.omml import ACCENTED_LETTERS, convert_omml_to_latex, escape_math
 from app.converters.symbol_font import read_symbol
@@ -20,6 +21,9 @@ M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 V_NS = "urn:schemas-microsoft-com:vml"
+O_NS = "urn:schemas-microsoft-com:office:office"
+C_NS = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+VML_SHAPES = {"shape", "line", "rect", "roundrect", "oval", "polyline", "curve", "arc"}
 
 SAFE_XML_PARSER = etree.XMLParser(
     resolve_entities=False,
@@ -313,7 +317,23 @@ def _extract_paragraph(
         if warn:
             warnings.append(warn)
 
+    def add_chart(rid: str | None) -> None:
+        member = f"word/{rels.get(rid or '', ('', ''))[0]}".replace("word//word/", "word/")
+        png = render_chart_png(zf.read(member)) if member in zf.namelist() else None
+        if png is None:
+            warnings.append("CHART_NOT_IMPORTED")
+            return
+        asset = store_media_asset(db, assets_dir=assets_dir, filename="chart.png", content=png)
+        data = {"asset_id": asset.id, "mime_type": asset.mime_type, "alt": "Biểu đồ"}
+        items.append(ContentBlock(type="image", data=data))
+        warnings.append("CHART_REDRAWN")
+
     def add_drawing(node: etree._Element) -> None:
+        # Lines, arrows and text boxes drawn in Word have no picture to take.
+        if any(_local(el.tag) in {"wsp", "cxnSp", "relIds"} for el in node.iter("{*}*")):
+            warnings.append("SHAPE_NOT_IMPORTED")
+        for chart in node.iter(f"{{{C_NS}}}chart"):
+            add_chart(chart.get(f"{{{R_NS}}}id"))
         # Handle both inline & anchored drawing blips + VML imagedata
         for blip in node.iter(f"{{{A_NS}}}blip"):
             add_picture(blip.get(f"{{{R_NS}}}embed") or blip.get(f"{{{R_NS}}}link"))
@@ -344,8 +364,20 @@ def _extract_paragraph(
                 add_text("\n", clue)
             elif sub_tag == "noBreakHyphen":
                 add_text("-", clue)
-            elif sub_tag in {"drawing", "pict"}:
+            elif sub_tag == "drawing":
                 add_drawing(sub)
+            elif sub_tag == "AlternateContent":
+                # The same drawing twice, for new and for old versions of Word: take it once.
+                choices = [part for part in sub if len(part)]
+                if choices:
+                    add_drawing(choices[0])
+            elif sub_tag == "pict":
+                add_drawing(sub)
+                drawn = [el for el in sub.iter(f"{{{V_NS}}}*") if _local(el.tag) in VML_SHAPES]
+                if any(el.get(f"{{{O_NS}}}hr") is None for el in drawn) and not list(
+                    sub.iter(f"{{{V_NS}}}imagedata")
+                ):
+                    warnings.append("SHAPE_NOT_IMPORTED")
             elif sub_tag == "object":
                 # Legacy MathType / OLE object: try preserving fallback VML image
                 add_drawing(sub)

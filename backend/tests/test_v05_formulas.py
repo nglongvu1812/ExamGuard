@@ -4,17 +4,26 @@ from __future__ import annotations
 
 import io
 import re
+import zipfile
 from pathlib import Path
 from typing import Any
 
 import pytest
+from app.converters.chart_image import render_chart_png
 from app.converters.docx_adapter import extract_docx_elements
 from app.converters.omml import OmmlConvertResult, convert_omml_to_latex
 from app.converters.segmenter import SegmentedQuestionDraft, segment_elements
+from app.core.config import Settings
+from app.main import create_app
+from app.services.export_service import load_offline_pil_font
 from docx import Document
 from docx.document import Document as DocxDocument
 from docx.oxml import parse_xml
 from docx.text.paragraph import Paragraph
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from conftest import teacher_token
 
 M = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
 
@@ -235,3 +244,142 @@ def test_symbol_font_letters_are_read_and_unknown_ones_are_flagged() -> None:
     assert "SYMBOL_NOT_READ" not in first.warnings
     assert shown(second.blocks) == ["x"]
     assert "SYMBOL_NOT_READ" in second.warnings
+
+
+C = (
+    'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" '
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+)
+W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+WPS = 'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"'
+MC = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"'
+R = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+V = 'xmlns:v="urn:schemas-microsoft-com:vml"'
+
+
+def points(tag: str, values: list[str]) -> str:
+    cache = "strCache" if tag == "cat" else "numCache"
+    pts = "".join(f'<c:pt idx="{i}"><c:v>{v}</c:v></c:pt>' for i, v in enumerate(values))
+    return f"<c:{tag}><c:{cache}><c:ptCount val=\"{len(values)}\"/>{pts}</c:{cache}></c:{tag}>"
+
+
+def chart_xml(kind: str, inner: str) -> bytes:
+    plot = f"<c:plotArea><c:{kind}>{inner}</c:{kind}></c:plotArea>"
+    return f"<c:chartSpace {C}><c:chart>{plot}</c:chart></c:chartSpace>".encode()
+
+
+def series(name: str, *parts: str) -> str:
+    label = f'<c:tx><c:strRef><c:strCache><c:pt idx="0"><c:v>{name}</c:v></c:pt></c:strCache></c:strRef></c:tx>'
+    return f"<c:ser>{label}{''.join(parts)}</c:ser>"
+
+
+YEARS = points("cat", ["2010", "2015", "2020"])
+
+
+@pytest.mark.parametrize(
+    "xml",
+    [
+        chart_xml("barChart", series("Lúa", YEARS, points("val", ["40", "45.2", "-3"]))),
+        chart_xml(
+            "barChart",
+            '<c:grouping val="percentStacked"/>'
+            + series("Nam", YEARS, points("val", ["1", "2", "3"]))
+            + series("Nữ", YEARS, points("val", ["3", "2", "1"])),
+        ),
+        chart_xml("lineChart", series("Dân số", YEARS, points("val", ["88", "92", "97"]))),
+        chart_xml("pieChart", series("Cơ cấu", YEARS, points("val", ["50", "30", "20"]))),
+        chart_xml("scatterChart", series("y", points("xVal", ["-2", "0", "2"]), points("yVal", ["4", "0", "4"]))),
+    ],
+)
+def test_chart_is_drawn_from_its_numbers(xml: bytes) -> None:
+    png = render_chart_png(xml)
+    assert png is not None
+    image = Image.open(io.BytesIO(png)).convert("RGB")
+    assert image.width >= 800
+    assert len(image.getcolors(maxcolors=1 << 20) or []) > 3
+
+
+@pytest.mark.parametrize(
+    "xml",
+    [
+        chart_xml("radarChart", series("a", YEARS, points("val", ["1", "2", "3"]))),
+        chart_xml("barChart", '<c:barDir val="bar"/>' + series("a", YEARS, points("val", ["1", "2", "3"]))),
+        chart_xml("barChart", ""),
+        chart_xml("lineChart", series("a", YEARS, points("val", ["1", "nan", "3"]))),
+        chart_xml("pieChart", series("a", YEARS, points("val", ["0", "0", "0"]))),
+        b"<broken",
+    ],
+)
+def test_chart_that_cannot_be_drawn_faithfully_is_refused(xml: bytes) -> None:
+    assert render_chart_png(xml) is None
+
+
+def png_bytes() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (2, 2), "red").save(buf, "PNG")
+    return buf.getvalue()
+
+
+def import_question(tmp_path: Path, run_xml: str, parts: dict[str, bytes], rels: str) -> dict[str, Any]:
+    rel_type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    docx = io.BytesIO()
+    with zipfile.ZipFile(docx, "w") as zf:
+        zf.writestr("[Content_Types].xml", "<Types/>")
+        items = "".join(
+            f'<Relationship Id="{i}" Type="{rel_type}/x" Target="{t}"/>'
+            for i, t in (x.split("=") for x in rels.split())
+        )
+        zf.writestr("word/_rels/document.xml.rels", f"<Relationships>{items}</Relationships>")
+        for name, data in parts.items():
+            zf.writestr(name, data)
+        zf.writestr(
+            "word/document.xml",
+            f"<w:document {W} {C} {WPS} {MC} {R} {V}><w:body><w:p><w:r><w:t>Câu 1: Xem hình</w:t></w:r>"
+            f"{run_xml}</w:p></w:body></w:document>",
+        )
+    with TestClient(create_app(Settings(data_dir=tmp_path / "Data")), base_url="http://127.0.0.1") as client:
+        res = client.post(
+            "/api/v1/questions/import",
+            files={"file": ("de.docx", docx.getvalue(), "application/octet-stream")},
+            headers={"Authorization": f"Bearer {teacher_token(client)}"},
+        )
+    assert res.status_code == 201, res.text
+    return dict(res.json()["drafts"][0])
+
+
+def test_word_chart_becomes_a_picture_the_teacher_has_to_check(tmp_path: Path) -> None:
+    chart = '<w:r><w:drawing><c:chart r:id="c1"/></w:drawing></w:r>'
+    good = chart_xml("lineChart", series("a", YEARS, points("val", ["1", "2", "3"])))
+    draft = import_question(tmp_path / "a", chart, {"word/charts/chart1.xml": good}, "c1=charts/chart1.xml")
+    assert [b["type"] for b in draft["blocks"]] == ["text", "image"]
+    assert "CHART_REDRAWN" in draft["warnings"]
+
+    odd = chart_xml("radarChart", series("a", YEARS, points("val", ["1", "2", "3"])))
+    draft = import_question(tmp_path / "b", chart, {"word/charts/chart1.xml": odd}, "c1=charts/chart1.xml")
+    assert [b["type"] for b in draft["blocks"]] == ["text"]
+    assert "CHART_NOT_IMPORTED" in draft["warnings"]
+
+
+def test_drawn_shape_is_reported_and_its_picture_is_taken_once(tmp_path: Path) -> None:
+    run = (
+        '<w:r><mc:AlternateContent><mc:Choice Requires="wps">'
+        '<w:drawing><wps:wsp/><a:blip r:embed="p1"/></w:drawing></mc:Choice>'
+        '<mc:Fallback><w:pict><v:shape><v:imagedata r:id="p1"/></v:shape></w:pict></mc:Fallback>'
+        "</mc:AlternateContent></w:r>"
+    )
+    draft = import_question(tmp_path, run, {"word/media/i.png": png_bytes()}, "p1=media/i.png")
+    assert [b["type"] for b in draft["blocks"]] == ["text", "image"]
+    assert "SHAPE_NOT_IMPORTED" in draft["warnings"]
+
+
+def test_mathtype_picture_that_phones_cannot_show_is_reported(tmp_path: Path) -> None:
+    run = '<w:r><w:object><v:shape><v:imagedata r:id="p1"/></v:shape></w:object></w:r>'
+    draft = import_question(tmp_path, run, {"word/media/i.wmf": b"\xd7\xcd\xc6\x9a"}, "p1=media/i.wmf")
+    assert {"MATH_FALLBACK_IMAGE", "LEGACY_VECTOR_IMAGE"} <= set(draft["warnings"])
+
+
+def test_picture_font_has_every_vietnamese_letter() -> None:
+    font = load_offline_pil_font(20)
+    missing = bytes(font.getmask("\uffff"))
+    letters = "ăâđêôơưảạằẳẵắặầẩẫấậẻẽẹềểễếệỉịỏọồổỗốộờởỡớợủụừửữứựỳỷỹỵ"
+    assert [ch for ch in letters + letters.upper() if bytes(font.getmask(ch)) == missing] == []

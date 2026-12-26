@@ -93,11 +93,8 @@ def load_offline_pil_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFo
 
 def _load_pil_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     fonts_dir = _resolve_fonts_dir()
-    candidates = (
-        [fonts_dir / "Ubuntu-B.ttf", fonts_dir / "DejaVuSans.ttf"]
-        if bold
-        else [fonts_dir / "Ubuntu-R.ttf", fonts_dir / "DejaVuSans.ttf"]
-    )
+    # The Ubuntu files lack most accented Vietnamese letters, so they are only a last resort.
+    candidates = [fonts_dir / "DejaVuSans.ttf", fonts_dir / ("Ubuntu-B.ttf" if bold else "Ubuntu-R.ttf")]
     for path in candidates:
         if path.exists():
             return ImageFont.truetype(str(path), size=size)
@@ -306,10 +303,10 @@ def render_share_card_png_bytes(
     img = Image.new("RGB", (900, 480), color=(248, 250, 252))
     draw = ImageDraw.Draw(img)
 
-    font_title = _load_pil_font(30, bold=True)
-    font_sub = _load_pil_font(22, bold=False)
+    font_title = _load_pil_font(26, bold=True)
+    font_sub = _load_pil_font(20, bold=False)
     font_score = _load_pil_font(86, bold=True)
-    font_small = _load_pil_font(18, bold=False)
+    font_small = _load_pil_font(16, bold=False)
 
     # Navy top accent bar
     draw.rectangle([(0, 0), (900, 96)], fill=(30, 58, 95))
