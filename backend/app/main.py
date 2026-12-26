@@ -18,7 +18,6 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.assets import router as assets_router
@@ -41,7 +40,9 @@ from app.core.logging import configure_logging
 from app.db.migrate import upgrade_to_head
 from app.db.models import Exam
 from app.db.session import create_session_factory, create_sqlite_engine
+from app.launcher.classroom_wifi import ClassroomWifi, this_laptops_radio
 from app.security.auth import SlidingWindowRateLimiter, load_or_create_server_secret
+from app.services.exam_service import has_open_exam
 from app.services.interruption_service import MAX_SILENCE_S, mark_alive_or_interrupted
 from app.services.monitoring_service import (
     evaluate_room_presence,
@@ -51,15 +52,6 @@ from app.services.monitoring_service import (
 from app.services.presence_memory import PRESENCE
 
 logger = logging.getLogger("examguard.app")
-
-BUSY_STATUSES = ("WAITING", "RUNNING")
-
-
-def has_open_exam(db: Session) -> bool:
-    """A room is waiting or an exam is running: the app keeps the laptop awake and asks before closing."""
-    query = select(Exam.id).where(Exam.status.in_(BUSY_STATUSES), Exam.archived_at.is_(None)).limit(1)
-    return db.execute(query).first() is not None
-
 
 PRESENCE_FLUSH_TICKS = 5  # sweeper ticks every 2 s, so signals reach the disk every 10 s
 
@@ -161,6 +153,7 @@ def create_app(settings: Settings | None = None, *, app_key: str | None = None) 
         app.state.join_rate_limiter = SlidingWindowRateLimiter(max_attempts=10, window_seconds=60)
         app.state.ws_manager = RoomConnectionManager()
         app.state.bound_port = resolved_settings.port
+        app.state.classroom_wifi = ClassroomWifi(this_laptops_radio(), session_factory)
 
         PRESENCE.clear()
         with session_factory() as db:
@@ -222,6 +215,10 @@ def create_app(settings: Settings | None = None, *, app_key: str | None = None) 
                 await sweeper_task
             with session_factory() as db:
                 await run_in_threadpool(flush_presence, db)
+            try:
+                await run_in_threadpool(app.state.classroom_wifi.stop)
+            except Exception:
+                logger.exception("Could not turn the classroom Wi-Fi off")
             engine.dispose()
             logger.info("ExamGuard backend stopped cleanly")
 
