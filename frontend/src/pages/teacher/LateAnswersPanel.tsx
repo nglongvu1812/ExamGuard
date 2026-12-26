@@ -5,6 +5,7 @@ import type {
   TeacherResultsOverviewDTO,
 } from "../../api/client";
 import { RichContentBlocks } from "../../components/RichContentBlocks";
+import { answerText } from "../../lib/answerFormat";
 
 interface LateAnswersPanelProps {
   overview: TeacherResultsOverviewDTO;
@@ -152,6 +153,8 @@ function Choice({
   question: ExamQuestionKeyDTO | undefined;
   optionIds: string[];
 }) {
+  if (question && question.question_type !== "single_choice" && optionIds.length > 0)
+    return answerText(question.question_type, question.options, optionIds);
   const chosen = question?.options.filter((o) => optionIds.includes(o.option_id)) ?? [];
   if (chosen.length === 0) return <span className="text-slate-500">Chưa trả lời</span>;
   return (

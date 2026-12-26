@@ -190,6 +190,7 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
         {
           position: 1,
           question_version_id: "qv-1",
+          question_type: "single_choice",
           blocks: [{ type: "text", text: "1 + 1 bằng mấy?" }],
           options: [
             { option_id: "opt-a", display_label: "A", blocks: [{ type: "text", text: "2" }] },
@@ -434,6 +435,7 @@ describe("ExamGuard P0 & P1 UI Flows", () => {
         {
           position: 1,
           question_version_id: "qv1",
+          question_type: "single_choice",
           blocks: [{ type: "text", text: "Chiến thắng Điện Biên Phủ năm nào?" }],
           options: [
             { option_id: "o1", display_label: "A", blocks: [{ type: "text", text: "1954" }] },

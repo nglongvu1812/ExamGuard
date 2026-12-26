@@ -21,6 +21,7 @@ export function SetListPage() {
   const [excelKind, setExcelKind] = useState("auto");
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -38,9 +39,14 @@ export function SetListPage() {
     if (!file) return;
     setReading(true);
     setError(null);
+    setNotice(null);
     try {
       const job = await questionApi.importFile(file, excelKind);
-      if (job.question_set_id) navigate(`/sets/${job.question_set_id}`);
+      const exams = job.summary.exams_in_file ?? 1;
+      if (exams > 1) {
+        await load();
+        setNotice(`Tệp này có ${exams} đề, đã tách thành ${exams} mục trong danh sách. Mở từng đề để xem và duyệt câu.`);
+      } else if (job.question_set_id) navigate(`/sets/${job.question_set_id}`);
       else
         setError(
           "Không tìm thấy câu hỏi nào trong tệp. Tệp Word và PDF cần có chữ “Câu 1”, “Câu 2” ở đầu mỗi câu. Nếu là bản quét, hãy quét lại cho rõ và thẳng. Với tệp Excel, thử chọn cách xếp cột khác."
@@ -59,7 +65,7 @@ export function SetListPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Ngân hàng đề</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Mỗi tệp Word, PDF hoặc Excel thành một đề, giữ nguyên hình ảnh, bảng và công thức.
+            Mỗi đề trong tệp Word, PDF hoặc Excel thành một mục, giữ nguyên hình ảnh, bảng và công thức.
           </p>
         </div>
         <div className="flex flex-col items-end gap-2">
@@ -98,6 +104,12 @@ export function SetListPage() {
       {error ? (
         <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           {error}
+        </p>
+      ) : null}
+
+      {notice ? (
+        <p role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
+          {notice}
         </p>
       ) : null}
 

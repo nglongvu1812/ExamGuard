@@ -319,8 +319,6 @@ def update_question_draft(
         draft.question_type = question_type
         # An answer of one kind says nothing for another.
         correct_option_ids = correct_option_ids or []
-        if question_type == "short_answer":
-            options = []
     if blocks is not None:
         draft.blocks_json = json.dumps(split_typed_tex(blocks), ensure_ascii=False)
     if options is not None:
@@ -401,7 +399,9 @@ def approve_question_draft(
         version_number=1,
         question_type=draft.question_type,
         content_blocks_json=json.dumps(blocks, ensure_ascii=False),
-        options_json=json.dumps(options, ensure_ascii=False),
+        options_json=json.dumps(
+            [] if draft.question_type == "short_answer" else options, ensure_ascii=False
+        ),
         provenance_json=draft.source_json,
         approved_by=teacher_id,
         approved_at=now,

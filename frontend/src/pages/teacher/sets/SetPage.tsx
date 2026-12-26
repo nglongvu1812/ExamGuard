@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ListOrdered } from "lucide-react";
 import { ApiError, questionSetApi, type QuestionSetDetailDTO } from "../../../api/client";
 import { useConfirm } from "../../../components/ConfirmDialog";
 import { RichContentBlocks } from "../../../components/RichContentBlocks";
+import { answerText, KIND_LABEL, statementValue } from "../../../lib/answerFormat";
 import { errorText } from "../../../lib/errorText";
 import { AddFromSet } from "./AddFromSet";
 import { ImportReview } from "./ImportReview";
@@ -179,15 +180,25 @@ function OneSet({ setId }: { setId: string }) {
               <li key={q.version_id} data-question={q.version_id} className="flex items-start gap-3 py-4 text-sm">
                 <span className="font-mono-data w-7 shrink-0 pt-0.5 font-semibold">{i + 1}</span>
                 <div className="min-w-0 flex-1">
+                  {q.question_type === "single_choice" ? null : (
+                    <p className="text-slate-600">{KIND_LABEL[q.question_type]}</p>
+                  )}
                   <RichContentBlocks blocks={q.blocks} />
-                  <div className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                  {q.question_type === "short_answer" ? (
+                    <p className="mt-2 font-semibold text-[#0F766E]">
+                      {`Đáp án: ${answerText(q.question_type, [], q.correct_option_ids)}`}
+                    </p>
+                  ) : null}
+                  <div className={`mt-2 grid gap-x-6 gap-y-1 ${q.question_type === "single_choice" ? "sm:grid-cols-2" : ""}`}>
                     {q.options.map((o) => {
-                      const right = q.correct_option_ids.includes(o.option_id);
+                      const truth = statementValue(q.correct_option_ids, o.option_id);
+                      const right = truth ?? q.correct_option_ids.includes(o.option_id);
                       return (
                         <div key={o.option_id} className={`flex gap-2 ${right ? "font-semibold" : ""}`}>
                           <span className={right ? "text-[#0F766E]" : ""}>{`${o.label}.`}</span>
                           <RichContentBlocks blocks={o.blocks} />
                           {right ? <span className="shrink-0 text-[#0F766E]">Đúng</span> : null}
+                          {truth === false ? <span className="shrink-0 font-semibold text-red-700">Sai</span> : null}
                         </div>
                       );
                     })}

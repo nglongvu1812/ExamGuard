@@ -1,3 +1,5 @@
+import type { QuestionType } from "../lib/answerFormat";
+
 export interface HealthResponse {
   status: string;
   app_name: string;
@@ -425,7 +427,7 @@ export interface QuestionDraftDTO {
   id: string;
   import_job_id: string;
   position: number;
-  question_type: string;
+  question_type: QuestionType;
   blocks: ContentBlockDTO[];
   options: OptionDraftDTO[];
   answer: {
@@ -459,6 +461,8 @@ export interface ImportJobResponse {
     unknown_key_count: number;
     filename: string;
     sha256: string;
+    /** Each exam in the file became a Đề of its own; this import is the first. */
+    exams_in_file?: number;
   };
   drafts: QuestionDraftDTO[];
 }
@@ -468,6 +472,7 @@ export interface ApprovedQuestionDTO {
   version_id: string;
   bank_name: string;
   version_number: number;
+  question_type: QuestionType;
   blocks: ContentBlockDTO[];
   options: { option_id: string; label: string; blocks: ContentBlockDTO[] }[];
   correct_option_ids: string[];
@@ -490,7 +495,7 @@ export const questionApi = {
   },
   updateDraft(
     draftId: string,
-    payload: { correct_option_ids?: string[]; blocks?: ContentBlockDTO[]; options?: OptionDraftDTO[] }
+    payload: { correct_option_ids?: string[]; blocks?: ContentBlockDTO[]; options?: OptionDraftDTO[]; question_type?: QuestionType }
   ): Promise<QuestionDraftDTO> {
     return fetchJson<QuestionDraftDTO>(
       `/api/v1/questions/drafts/${draftId}`,
@@ -555,6 +560,7 @@ export interface StudentPaperOptionDTO {
 export interface StudentPaperQuestionDTO {
   position: number;
   question_version_id: string;
+  question_type: QuestionType;
   blocks: ContentBlockDTO[];
   options: StudentPaperOptionDTO[];
 }
@@ -1124,6 +1130,7 @@ export interface GradeRunSummaryDTO {
 export interface ExamQuestionKeyDTO {
   position: number;
   question_version_id: string;
+  question_type: QuestionType;
   weight: number;
   blocks: ContentBlockDTO[];
   options: OptionDraftDTO[];
@@ -1211,6 +1218,7 @@ export interface StudentPhucKhaoTraceDTO {
   questions: {
     seen_position: number;
     question_version_id: string;
+    question_type: QuestionType;
     blocks: ContentBlockDTO[];
     options: {
       option_id: string;
@@ -1224,6 +1232,9 @@ export interface StudentPhucKhaoTraceDTO {
     correct_option_ids: string[];
     key_version_number: number;
     is_correct: boolean;
+    /** Null when this attempt has not been marked yet. */
+    earned_points: number | null;
+    weight: number | null;
   }[];
   answer_revisions: {
     revision: number;
@@ -1329,6 +1340,7 @@ export interface StudentPublishedResultDTO {
   questions: {
     position: number;
     question_version_id: string;
+    question_type: QuestionType;
     blocks: ContentBlockDTO[];
     options: StudentPaperOptionDTO[];
     selected_option_ids: string[];

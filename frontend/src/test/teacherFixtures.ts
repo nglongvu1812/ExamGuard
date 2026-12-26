@@ -120,6 +120,7 @@ export const questionSetDetail = (count = 3, extra: Partial<QuestionSetDetailDTO
     version_id: `v${i + 1}`,
     bank_name: "Hàm số",
     version_number: 1,
+    question_type: "single_choice",
     blocks: [{ type: "text", text: `Câu giả ${i + 1}` }],
     options: [
       { option_id: "a", label: "A", blocks: [{ type: "text", text: "một" }] },
@@ -194,6 +195,7 @@ export function resultsOverview(
       {
         position: 1,
         question_version_id: "q1",
+        question_type: "single_choice",
         weight: 1,
         blocks: text("1 + 1 bằng?"),
         options: [

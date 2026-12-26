@@ -181,10 +181,14 @@ def test_the_teacher_can_change_the_kind_of_a_draft(api: Any) -> None:
     draft = upload(api, exam_file())["drafts"][0]
     url = f"/api/v1/questions/drafts/{draft['id']}"
     changed = api.patch(url, json={"question_type": "short_answer"}).json()
-    assert (changed["question_type"], changed["options"]) == ("short_answer", [])
+    assert changed["question_type"] == "short_answer"
+    assert changed["options"] == draft["options"]  # kept, so the change can be taken back
     assert changed["answer"]["correct_option_ids"] == [] and "ANSWER_NOT_FOUND" in changed["warnings"]
     assert "INSUFFICIENT_OPTIONS" not in changed["warnings"]
     assert api.patch(url, json={"question_type": "essay"}).status_code == 422
+    api.patch(url, json={"correct_option_ids": ["Hà Nội"]})
+    api.post(f"{url}/approve")
+    assert api.get("/api/v1/questions/bank").json()[0]["options"] == []
 
 
 def test_several_exams_in_a_file_become_several_sets(api: Any) -> None:

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
@@ -25,6 +25,7 @@ function question(n: number) {
   return {
     position: n,
     question_version_id: `q${n}`,
+    question_type: "single_choice" as "single_choice" | "true_false" | "short_answer",
     blocks: [{ type: "text" as const, text: `Nội dung câu ${n}` }],
     options: ["a", "b"].map((letter) => ({
       option_id: `q${n}-${letter}`,
@@ -220,6 +221,39 @@ describe("màn hình làm bài", () => {
     await pass(9000);
     expect(submits()).toEqual([]);
     expect(option("Phương án b1")).toBeEnabled();
+  });
+
+  it("câu đúng/sai và trả lời ngắn: lưu từng ý, chỉ tính là xong khi đủ ý", async () => {
+    vi.mocked(studentExamApi.getPaper).mockImplementation(async () => ({
+      ...state(),
+      exam_title: "Kiểm tra giả lập",
+      room_code: "PHONG1",
+      deadline_at: null,
+      questions: [
+        { ...question(1), question_type: "true_false" },
+        { ...question(2), question_type: "short_answer", options: [] },
+      ],
+    }));
+    await openExam();
+    const pick = (group: string, value: string) =>
+      fireEvent.click(within(screen.getByRole("group", { name: group })).getByRole("button", { name: value }));
+    pick("Ý A", "Đúng");
+    await pass(0);
+    expect(screen.getByRole("button", { name: /^Câu 1, còn ý chưa chọn/ })).toBeInTheDocument();
+    expect(screen.getByText(/HS1 · 0\/2 câu/)).toBeInTheDocument();
+    pick("Ý B", "Sai");
+    await pass(0);
+    expect(screen.getByText(/HS1 · 1\/2 câu/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Câu 2/ }));
+    fireEvent.change(screen.getByLabelText("Câu trả lời"), { target: { value: "-1,5" } });
+    await pass(0);
+    expect(calls).toContain("save -1,5");
+    expect(vi.mocked(studentExamApi.saveAnswer).mock.calls[1]![2].selected_option_ids).toEqual([
+      "q1-a:true",
+      "q1-b:false",
+    ]);
+    expect(screen.getByText(/HS1 · 2\/2 câu/)).toBeInTheDocument();
   });
 
   it("mất mạng đúng lúc nộp thì tự nộp lại", async () => {

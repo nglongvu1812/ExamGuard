@@ -118,6 +118,16 @@ describe("danh sách đề", () => {
     expect(screen.queryByRole("region", { name: "Câu chờ xem" })).toBeNull();
   });
 
+  it("tệp có nhiều đề thì ở lại danh sách và nói rõ", async () => {
+    await open("/sets");
+    const many = job([draft(1)]);
+    vi.spyOn(questionApi, "importFile").mockResolvedValue({ ...many, summary: { ...many.summary, exams_in_file: 20 } });
+    fireEvent.change(screen.getByLabelText("Nhập đề từ tệp"), { target: { files: [new File(["x"], "Bộ đề.docx")] } });
+    await settle();
+    expect(screen.getByRole("status")).toHaveTextContent("Tệp này có 20 đề");
+    expect(screen.getByRole("heading", { name: "Ngân hàng đề" })).toBeInTheDocument();
+  });
+
   it("tệp không đọc được thì nói lý do và ở lại danh sách", async () => {
     await open("/sets");
     vi.spyOn(questionApi, "importFile").mockRejectedValue(new ApiError("Chỉ hỗ trợ file đề .docx.", 400, null));
@@ -193,6 +203,29 @@ describe("câu chờ xem", () => {
     await press("Duyệt câu này");
     expect(approve).toHaveBeenCalledWith("d2");
     expect(screen.queryByRole("region", { name: "Câu chờ xem" })).toBeNull();
+  });
+
+  it("câu đúng/sai: chọn đủ từng ý mới duyệt được; đổi được dạng câu", async () => {
+    const truth = draft(1, {
+      question_type: "true_false",
+      options: ["a", "b"].map((l) => ({ option_id: l, label: l, blocks: [{ type: "text", text: `ý ${l}` }] })),
+      answer: { correct_option_ids: ["a:true"], status: "confirmed", provenance: null },
+    });
+    await open("/sets/set", { set: questionSetDetail(0, { import_job_id: "job" }), drafts: [truth] });
+    expect(button(/câu đã rõ/)).toBeNull();
+    expect(button("Duyệt câu này")).toBeDisabled();
+    const change = vi.spyOn(questionApi, "updateDraft").mockResolvedValue({
+      ...truth,
+      answer: { ...truth.answer, correct_option_ids: ["a:true", "b:false"] },
+    });
+    fireEvent.click(within(screen.getByRole("group", { name: "Ý b" })).getByLabelText("Sai"));
+    await settle();
+    expect(change).toHaveBeenCalledWith("d1", { correct_option_ids: ["a:true", "b:false"] });
+    expect(button("Duyệt câu này")).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText("Dạng câu hỏi"), { target: { value: "short_answer" } });
+    await settle();
+    expect(change).toHaveBeenLastCalledWith("d1", { question_type: "short_answer" });
   });
 
   it("sửa chữ không làm mất công thức hay đổi thứ tự các đoạn", async () => {

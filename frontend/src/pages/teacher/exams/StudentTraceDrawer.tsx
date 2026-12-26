@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { resultsApi, type StudentPhucKhaoTraceDTO } from "../../../api/client";
+import { AnswerComparison } from "../../../components/AnswerComparison";
 import { RichContentBlocks } from "../../../components/RichContentBlocks";
+import { answerText } from "../../../lib/answerFormat";
 import { errorText } from "../../../lib/errorText";
 import { formatWhen } from "../../../lib/examStatus";
 import { scoreText } from "./scoreText";
@@ -35,8 +37,9 @@ export function StudentTraceDrawer({ examId, student, onClose }: StudentTraceDra
 
   const savedChoice = (questionVersionId: string, optionIds: string[]) => {
     const question = trace?.questions.find((q) => q.question_version_id === questionVersionId);
-    const labels = question?.options.filter((o) => optionIds.includes(o.option_id)).map((o) => o.seen_label) ?? [];
-    return `Câu ${question?.seen_position ?? "?"}: ${labels.length > 0 ? `chọn ${labels.join(", ")}` : "bỏ chọn"}`;
+    const saved = question ? answerText(question.question_type, question.options, optionIds) : "";
+    const verb = question?.question_type === "short_answer" ? "ghi" : "chọn";
+    return `Câu ${question?.seen_position ?? "?"}: ${saved ? `${verb} ${saved}` : "bỏ trống"}`;
   };
 
   return (
@@ -125,13 +128,24 @@ export function StudentTraceDrawer({ examId, student, onClose }: StudentTraceDra
                   <div key={q.question_version_id} className="border-t border-slate-200 pt-3">
                     <p className="font-semibold">
                       {`Câu ${q.seen_position}. `}
-                      <span className={q.is_correct ? "text-[#0F766E]" : "text-red-700"}>
-                        {q.is_correct ? "Đúng" : q.selected_option_ids.length === 0 ? "Bỏ trống" : "Sai"}
+                      <span className={q.is_correct ? "text-[#0F766E]" : q.earned_points ? "text-[#92400E]" : "text-red-700"}>
+                        {q.is_correct ? "Đúng" : q.selected_option_ids.length === 0 ? "Bỏ trống" : q.earned_points ? "Đúng một phần" : "Sai"}
                       </span>
                     </p>
                     <RichContentBlocks blocks={q.blocks} />
+                    {q.question_type !== "single_choice" ? (
+                      <div className="mt-2">
+                        <AnswerComparison
+                          kind={q.question_type}
+                          options={q.options.map((o) => ({ ...o, label: o.seen_label }))}
+                          selected={q.selected_option_ids}
+                          correct={q.correct_option_ids}
+                          who="Em"
+                        />
+                      </div>
+                    ) : null}
                     <ul className="mt-2 space-y-1">
-                      {q.options.map((o) => (
+                      {(q.question_type === "single_choice" ? q.options : []).map((o) => (
                         <li
                           key={o.option_id}
                           className={`flex items-start justify-between gap-3 rounded-lg border px-3 py-1.5 ${

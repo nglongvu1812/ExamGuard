@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { ExamQuestionKeyDTO } from "../../../api/client";
+import { KeyPicker } from "../../../components/KeyPicker";
 import { RichContentBlocks } from "../../../components/RichContentBlocks";
+import { sameAnswers } from "../../../lib/answerFormat";
 
 interface AnswerKeyEditorProps {
   questions: ExamQuestionKeyDTO[];
@@ -12,14 +14,13 @@ interface AnswerKeyEditorProps {
 
 /** Fix a wrong answer key and mark the whole class again; earlier marks stay on record. */
 export function AnswerKeyEditor({ questions, busy, onRegrade, onCancel }: AnswerKeyEditorProps) {
-  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [reason, setReason] = useState("");
 
   const changed = Object.fromEntries(
     questions.flatMap((q) => {
       const next = picked[q.question_version_id];
-      const same = q.correct_option_ids.length === 1 && q.correct_option_ids[0] === next;
-      return next === undefined || same ? [] : [[q.question_version_id, [next]]];
+      return next === undefined || sameAnswers(next, q.correct_option_ids) ? [] : [[q.question_version_id, next]];
     })
   );
 
@@ -50,27 +51,14 @@ export function AnswerKeyEditor({ questions, busy, onRegrade, onCancel }: Answer
             <div className="clear-both">
               <RichContentBlocks blocks={q.blocks} />
             </div>
-            <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
-              {q.options.map((o) => (
-                <label
-                  key={o.option_id}
-                  className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 px-3 py-2 has-checked:border-[#0F766E] has-checked:bg-emerald-50"
-                >
-                  <input
-                    type="radio"
-                    className="mt-1"
-                    name={`key-${q.question_version_id}`}
-                    checked={
-                      picked[q.question_version_id] !== undefined
-                        ? picked[q.question_version_id] === o.option_id
-                        : q.correct_option_ids.includes(o.option_id)
-                    }
-                    onChange={() => setPicked((prev) => ({ ...prev, [q.question_version_id]: o.option_id }))}
-                  />
-                  <span className="font-semibold">{`${o.label}.`}</span>{" "}
-                  <RichContentBlocks blocks={o.blocks} />
-                </label>
-              ))}
+            <div className={`mt-2 grid gap-1.5 ${q.question_type === "single_choice" ? "sm:grid-cols-2" : ""}`}>
+              <KeyPicker
+                name={`key-${q.question_version_id}`}
+                kind={q.question_type}
+                options={q.options}
+                value={picked[q.question_version_id] ?? q.correct_option_ids}
+                onChange={(next) => setPicked((prev) => ({ ...prev, [q.question_version_id]: next }))}
+              />
             </div>
           </fieldset>
         ))}

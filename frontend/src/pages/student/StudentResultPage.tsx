@@ -9,6 +9,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { studentResultApi, type StudentPublishedResultDTO } from "../../api/client";
+import { AnswerComparison } from "../../components/AnswerComparison";
 import { RichContentBlocks } from "../../components/RichContentBlocks";
 import { StatusBadge } from "../../components/StatusBadge";
 
@@ -202,7 +203,7 @@ export function StudentResultPage({ studentToken, onLeave }: StudentResultPagePr
                 <article
                   key={q.question_version_id}
                   className={`rounded-xl border bg-white p-4 space-y-3 ${
-                    q.is_correct ? "border-emerald-200" : "border-red-200"
+                    q.is_correct ? "border-emerald-200" : q.earned_points > 0 ? "border-amber-300" : "border-red-200"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -210,8 +211,8 @@ export function StudentResultPage({ studentToken, onLeave }: StudentResultPagePr
                       Câu {q.position}
                     </span>
                     <StatusBadge
-                      tone={q.is_correct ? "success" : "danger"}
-                      label={q.is_correct ? "Trả lời đúng" : "Chưa chính xác"}
+                      tone={q.is_correct ? "success" : q.earned_points > 0 ? "warning" : "danger"}
+                      label={q.is_correct ? "Trả lời đúng" : q.earned_points > 0 ? "Đúng một phần" : "Chưa chính xác"}
                       icon={
                         q.is_correct ? (
                           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -226,8 +227,19 @@ export function StudentResultPage({ studentToken, onLeave }: StudentResultPagePr
                     <RichContentBlocks blocks={q.blocks} />
                   </div>
 
+                  {q.question_type !== "single_choice" ? (
+                    <div className="text-sm">
+                      <AnswerComparison
+                        kind={q.question_type}
+                        options={q.options.map((o) => ({ ...o, label: o.display_label }))}
+                        selected={q.selected_option_ids}
+                        correct={q.correct_option_ids}
+                        who="Bạn"
+                      />
+                    </div>
+                  ) : null}
                   <div className="space-y-1.5">
-                    {q.options.map((opt) => {
+                    {(q.question_type === "single_choice" ? q.options : []).map((opt) => {
                       const picked = q.selected_option_ids.includes(opt.option_id);
                       const isKey = q.correct_option_ids.includes(opt.option_id);
                       return (

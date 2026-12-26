@@ -19,7 +19,9 @@ import {
   type SubmitAttemptResponse,
 } from "../../api/client";
 import { RichContentBlocks } from "../../components/RichContentBlocks";
+import { ShortAnswerBox, StatementPicker } from "../../components/StudentAnswers";
 import { StatusBadge } from "../../components/StatusBadge";
+import { isAnswered, type QuestionType } from "../../lib/answerFormat";
 import type { AnswerQueue, QuestionSaveStatus } from "../../lib/answerQueue";
 import { formatWhen } from "../../lib/examStatus";
 import { UnsentNotice } from "./UnsentNotice";
@@ -32,6 +34,12 @@ const SAVE_LABEL: Record<QuestionSaveStatus, string> = {
   waiting: "Chờ mạng",
   late: "Gửi muộn, chờ giáo viên xem",
   refused: "Máy chủ không nhận",
+};
+
+const HOW_TO_ANSWER: Record<QuestionType, string> = {
+  single_choice: "Chọn 1 phương án đúng",
+  true_false: "Chọn đúng hoặc sai cho từng ý",
+  short_answer: "Gõ câu trả lời",
 };
 
 interface StudentExamPageProps {
@@ -414,10 +422,10 @@ export function StudentExamPage({
 
   const answersLocked = isPaused || submitIntent !== null || attemptState !== "ACTIVE";
 
-  const handleSelectOption = (questionVersionId: string, optionId: string) => {
+  const handleAnswer = (questionVersionId: string, answer: string[]) => {
     if (answersLocked) return;
-    setSelectedMap((prev) => ({ ...prev, [questionVersionId]: [optionId] }));
-    queue.enqueue(questionVersionId, [optionId]);
+    setSelectedMap((prev) => ({ ...prev, [questionVersionId]: answer }));
+    queue.enqueue(questionVersionId, answer);
   };
 
   /** A selected option with no queue status came from the server. */
@@ -425,9 +433,13 @@ export function StudentExamPage({
     unsent.status[questionVersionId] ??
     ((selectedMap[questionVersionId]?.length ?? 0) > 0 ? "saved" : null);
 
-  const answeredCount = useMemo(() => {
-    return Object.values(selectedMap).filter((arr) => arr.length > 0).length;
-  }, [selectedMap]);
+  const answeredCount = useMemo(
+    () =>
+      (paper?.questions ?? []).filter((q) =>
+        isAnswered(q.question_type, q.options.length, selectedMap[q.question_version_id] ?? [])
+      ).length,
+    [paper, selectedMap]
+  );
 
   // S6: Submitted Waiting Screen (no early score/key!)
   if (submittedInfo) {
@@ -686,7 +698,9 @@ export function StudentExamPage({
         {/* Question quick navigator */}
         <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-white p-3">
           {paper.questions.map((q, idx) => {
-            const isAnswered = (selectedMap[q.question_version_id]?.length ?? 0) > 0;
+            const answer = selectedMap[q.question_version_id] ?? [];
+            const done = isAnswered(q.question_type, q.options.length, answer);
+            const missing = !done && answer.length > 0 ? ", còn ý chưa chọn" : "";
             const isCurrent = idx === currentIdx;
             const saveStatus = saveStatusOf(q.question_version_id);
             const needsAttention = saveStatus !== null && saveStatus !== "saved";
@@ -695,12 +709,14 @@ export function StudentExamPage({
                 key={q.question_version_id}
                 type="button"
                 onClick={() => setCurrentIdx(idx)}
-                aria-label={`Câu ${q.position}${saveStatus ? `, ${SAVE_LABEL[saveStatus].toLowerCase()}` : ", chưa trả lời"}`}
+                aria-label={`Câu ${q.position}${missing}${saveStatus ? `, ${SAVE_LABEL[saveStatus].toLowerCase()}` : ", chưa trả lời"}`}
                 className={`font-mono-data h-9 min-w-[36px] rounded-lg px-2 text-xs font-bold transition-colors ${
                   isCurrent
                     ? "bg-[#1E3A5F] text-white"
-                    : isAnswered
+                    : done
                     ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
+                    : missing
+                    ? "bg-amber-100 text-amber-900 border border-amber-300"
                     : "bg-slate-100 text-slate-600"
                 }`}
               >
@@ -721,7 +737,7 @@ export function StudentExamPage({
                   {SAVE_LABEL[currentStatus]}
                 </span>
               ) : (
-                <span className="text-xs text-slate-600">Chọn 1 phương án đúng</span>
+                <span className="text-xs text-slate-600">{HOW_TO_ANSWER[currentQ.question_type]}</span>
               )}
             </div>
 
@@ -736,7 +752,23 @@ export function StudentExamPage({
             </div>
 
             <div className="space-y-2.5 pt-1">
-              {currentQ.options.map((opt) => {
+              {currentQ.question_type === "short_answer" ? (
+                <ShortAnswerBox
+                  key={currentQ.question_version_id}
+                  label="Câu trả lời"
+                  value={selectedMap[currentQ.question_version_id]?.[0] ?? ""}
+                  disabled={answersLocked}
+                  onChange={(text) => handleAnswer(currentQ.question_version_id, text ? [text] : [])}
+                />
+              ) : currentQ.question_type === "true_false" ? (
+                <StatementPicker
+                  options={currentQ.options}
+                  selected={selectedMap[currentQ.question_version_id] ?? []}
+                  disabled={answersLocked}
+                  onChange={(next) => handleAnswer(currentQ.question_version_id, next)}
+                />
+              ) : (
+                currentQ.options.map((opt) => {
                 const isSelected = (selectedMap[currentQ.question_version_id] ?? []).includes(
                   opt.option_id
                 );
@@ -746,7 +778,7 @@ export function StudentExamPage({
                     type="button"
                     disabled={answersLocked}
                     aria-pressed={isSelected}
-                    onClick={() => handleSelectOption(currentQ.question_version_id, opt.option_id)}
+                    onClick={() => handleAnswer(currentQ.question_version_id, [opt.option_id])}
                     className={`flex min-h-[48px] w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
                       isSelected
                         ? "border-[#1E3A5F] bg-blue-50 ring-1 ring-[#1E3A5F]"
@@ -765,7 +797,8 @@ export function StudentExamPage({
                     </div>
                   </button>
                 );
-              })}
+                })
+              )}
             </div>
           </section>
         ) : null}
@@ -818,7 +851,7 @@ export function StudentExamPage({
           <div className="w-full max-w-sm rounded-2xl bg-white p-5 space-y-4">
             <h3 className="text-lg font-bold text-slate-900">Xác nhận nộp bài?</h3>
             <p className="text-sm text-slate-600">
-              Bạn đã chọn{" "}
+              Bạn đã trả lời xong{" "}
               <strong>
                 {answeredCount}/{paper.questions.length}
               </strong>{" "}

@@ -201,6 +201,9 @@ it("xem bài của một em: thứ tự em đã thấy, các lần chấm, các 
       {
         seen_position: 1,
         question_version_id: "q1",
+        question_type: "single_choice",
+        earned_points: 0,
+        weight: 1,
         blocks: block("1 + 1 bằng?"),
         options: [
           { option_id: "b", seen_label: "A", original_label: "B", blocks: block("hai"), selected: false, is_correct_option: true },

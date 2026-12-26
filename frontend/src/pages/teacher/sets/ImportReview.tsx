@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { questionApi, type QuestionDraftDTO } from "../../../api/client";
+import { KeyPicker } from "../../../components/KeyPicker";
 import { RichContentBlocks } from "../../../components/RichContentBlocks";
+import { isWholeKey, KIND_LABEL, type QuestionType } from "../../../lib/answerFormat";
 import { errorText } from "../../../lib/errorText";
 
 const WARNING_TEXT: Record<string, string> = {
@@ -28,6 +30,7 @@ const WARNING_TEXT: Record<string, string> = {
     "Chỗ máy đọc chưa rõ được cắt thành ảnh. Hãy xem ảnh có dính nét bút khoanh đáp án không, vì học sinh sẽ thấy ảnh này.",
   LAYOUT_UNSURE: "Máy chưa chắc đã tách đúng câu này. Hãy so với tệp gốc.",
   OPTION_COUNT_UNUSUAL: "Số phương án khác với các câu còn lại. Hãy so với tệp gốc.",
+  STATEMENT_COUNT_UNUSUAL: "Câu đúng/sai này không có đủ 4 ý a, b, c, d. Hãy so với tệp gốc.",
   OPTIONS_OUT_OF_ORDER: "Các phương án trong tệp không theo thứ tự A, B, C, D. Hãy so với tệp gốc.",
   QUESTION_NUMBER_GAP: "Số câu nhảy cóc. Có thể máy đã bỏ sót một câu ngay trước câu này.",
   QUESTION_NUMBER_REPEATED: "Có hai câu cùng số nên chưa biết đáp án trong bảng là của câu nào. Thầy/cô chọn đáp án.",
@@ -72,7 +75,8 @@ function TextFields({ name, blocks, onChange }: { name: string; blocks: Blocks; 
 
 /** An empty option under the first letter not in use: the file reader may have missed "B". */
 function withOneMore(options: Edited["options"]): Edited["options"] {
-  const label = [..."ABCDEFGH"].find((letter) => !options.some((o) => o.label === letter));
+  const letters = options.some((o) => /[a-z]/.test(o.label)) ? "abcdefgh" : "ABCDEFGH";
+  const label = [...letters].find((letter) => !options.some((o) => o.label === letter));
   if (!label) return options;
   const added = { option_id: crypto.randomUUID(), label, blocks: [] };
   return [...options, added].sort((a, b) => a.label.localeCompare(b.label));
@@ -106,7 +110,9 @@ function ScanPart({ assetId, box }: { assetId: string; box: number[] }) {
   );
 }
 
-const isClear = (d: QuestionDraftDTO) => d.warnings.length === 0 && d.answer.correct_option_ids.length > 0;
+const hasWholeKey = (d: QuestionDraftDTO) =>
+  isWholeKey(d.question_type, d.options.length, d.answer.correct_option_ids);
+const isClear = (d: QuestionDraftDTO) => d.warnings.length === 0 && hasWholeKey(d);
 
 /** The questions of an imported file that the teacher has not let into the Đề yet. */
 export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
@@ -159,7 +165,7 @@ export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
 
   const clear = drafts.filter(isClear).length;
   const selected = drafts.find((d) => d.id === selectedId) ?? drafts[0]!;
-  const hasKey = selected.answer.correct_option_ids.length > 0;
+  const hasKey = hasWholeKey(selected);
   const scan = selected.source.scan ?? [];
 
   return (
@@ -199,7 +205,7 @@ export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
               >
                 <span className="font-semibold">{`Câu ${d.position}`}</span>
                 <span className={isClear(d) ? "text-slate-600" : "text-[#92400E]"}>
-                  {isClear(d) ? ", đã rõ" : d.answer.correct_option_ids.length === 0 ? ", chưa có đáp án" : ", cần so lại"}
+                  {isClear(d) ? ", đã rõ" : !hasWholeKey(d) ? ", chưa đủ đáp án" : ", cần so lại"}
                 </span>
               </button>
             </li>
@@ -235,7 +241,7 @@ export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
                   blocks={edited.blocks}
                   onChange={(blocks) => setEdited({ ...edited, blocks })}
                 />
-                {edited.options.map((o) => (
+                {(selected.question_type === "short_answer" ? [] : edited.options).map((o) => (
                   <div key={o.option_id} className="flex items-start gap-2">
                     <span className="mt-2 font-semibold">{`${o.label}.`}</span>
                     <div className="min-w-0 flex-1 space-y-1">
@@ -252,14 +258,18 @@ export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
                     </div>
                   </div>
                 ))}
-                <button
-                  type="button"
-                  onClick={() => setEdited({ ...edited, options: withOneMore(edited.options) })}
-                  className="font-semibold text-[#1E3A5F] underline"
-                >
-                  Thêm phương án
-                </button>
-                <p className="text-slate-600">Phương án để trống sẽ bị bỏ khi lưu.</p>
+                {selected.question_type === "short_answer" ? null : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setEdited({ ...edited, options: withOneMore(edited.options) })}
+                      className="font-semibold text-[#1E3A5F] underline"
+                    >
+                      Thêm phương án
+                    </button>
+                    <p className="text-slate-600">Phương án để trống sẽ bị bỏ khi lưu.</p>
+                  </>
+                )}
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -292,24 +302,31 @@ export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
             )}
           </div>
 
+          <label className="block">
+            <span className="font-semibold">Dạng câu hỏi</span>{" "}
+            <select
+              disabled={busy || edited !== null}
+              value={selected.question_type}
+              onChange={(e) => void change(selected, { question_type: e.target.value as QuestionType })}
+              className="rounded-lg border border-slate-300 bg-white px-2 py-1.5"
+            >
+              {Object.entries(KIND_LABEL).map(([kind, label]) => (
+                <option key={kind} value={kind}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <fieldset disabled={busy} className="space-y-1.5">
             <legend className="mb-1 font-semibold">Đáp án đúng</legend>
-            {selected.options.map((o) => (
-              <label
-                key={o.option_id}
-                className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 px-3 py-2 has-checked:border-[#0F766E] has-checked:bg-emerald-50"
-              >
-                <input
-                  type="radio"
-                  className="mt-1"
-                  name={`answer-${selected.id}`}
-                  checked={selected.answer.correct_option_ids.includes(o.option_id)}
-                  onChange={() => void change(selected, { correct_option_ids: [o.option_id] })}
-                />
-                <span className="font-semibold">{`${o.label}.`}</span>
-                <RichContentBlocks blocks={o.blocks} />
-              </label>
-            ))}
+            <KeyPicker
+              name={`answer-${selected.id}`}
+              kind={selected.question_type}
+              options={selected.options}
+              value={selected.answer.correct_option_ids}
+              onChange={(next) => void change(selected, { correct_option_ids: next })}
+            />
           </fieldset>
 
           {scan.length > 0 ? (
