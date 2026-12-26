@@ -38,6 +38,9 @@ const WARNING_TEXT: Record<string, string> = {
   ANSWERS_CLASH: "Trong tệp có hai chỗ ghi đáp án khác nhau. Thầy/cô chọn đáp án.",
   KEY_SEVERAL_CODES: "Bảng đáp án có nhiều mã đề, chưa rõ đề này là mã nào. Thầy/cô chọn đáp án.",
   SHARED_TEXT_UNSURE: "Đã chép đoạn đọc chung vào câu này. Hãy xem câu này có dùng đoạn đó không.",
+  UNDERLINE_LOST:
+    "Câu này hỏi về chữ được gạch chân nhưng máy không thấy chữ nào gạch chân. Hãy so với tệp gốc rồi ghi rõ chữ đó vào câu.",
+  GAP_UNKNOWN: "Chưa rõ câu này điền vào chỗ trống nào của đoạn văn. Hãy ghi rõ vào câu, vì học sinh nhận câu theo thứ tự khác.",
   HEADING_LEFT_OUT: "Có dòng tiêu đề ngay trước câu này chưa đưa vào câu. Hãy so với tệp gốc.",
   TEXT_LEFT_OUT: "Có chữ gần câu này chưa đưa vào câu. Hãy so với tệp gốc.",
   TABLE_FLATTENED: "Bảng trong câu này được ghi lại thành từng dòng chữ. Hãy so với tệp gốc.",
@@ -53,7 +56,9 @@ interface ImportReviewProps {
 type Blocks = QuestionDraftDTO["blocks"];
 type Edited = Pick<QuestionDraftDTO, "blocks" | "options">;
 
-const withoutEmpty = (blocks: Blocks) => blocks.filter((b) => b.type !== "text" || b.text?.trim());
+/** A lone space between two pieces of a sentence stays. */
+const withoutEmpty = (blocks: Blocks) =>
+  blocks.some((b) => b.type !== "text" || b.text?.trim()) ? blocks.filter((b) => b.type !== "text" || b.text) : [];
 
 /** The text of a question or an option in boxes to type in; formulas and pictures stay as they are. */
 function TextFields({ name, blocks, onChange }: { name: string; blocks: Blocks; onChange: (next: Blocks) => void }) {
@@ -68,7 +73,7 @@ function TextFields({ name, blocks, onChange }: { name: string; blocks: Blocks; 
         aria-label={`${name} ${textNumber}`}
         value={block.text ?? ""}
         onChange={(e) => onChange(blocks.map((b, j) => (j === i ? { ...b, text: e.target.value } : b)))}
-        className="w-full rounded-lg border border-slate-300 p-2"
+        className={`w-full rounded-lg border border-slate-300 p-2 ${block.underline ? "underline" : ""}`}
       />
     );
   });

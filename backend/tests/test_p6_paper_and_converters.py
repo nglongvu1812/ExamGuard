@@ -511,3 +511,10 @@ def test_pdf_two_column_vector_low_text_and_xlsx_profiles_benchmark(tmp_path: Pa
         assert res_pos.status_code == 201
         assert len(res_pos.json()["drafts"]) == 1
         assert res_pos.json()["drafts"][0]["answer"]["status"] == "confirmed"
+
+
+def test_underlined_letters_do_not_split_a_word_on_paper() -> None:
+    from app.services.paper_service import _blocks_to_markup
+
+    blocks = [{"type": "text", "text": "h"}, {"type": "text", "text": "a", "underline": True}]
+    assert _blocks_to_markup([*blocks, {"type": "text", "text": "t & b"}])[0] == "h<u>a</u>t &amp; b"

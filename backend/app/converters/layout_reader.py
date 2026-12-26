@@ -73,6 +73,8 @@ class _Shared:
         m = _RANGE_RE.search(self.text)
         if m is None or number is None:
             return True
+        if re.search(rf"\(\s*{number}\s*\)\s*[_.…]", self.text):
+            return True  # the gap is in the text, whatever the instruction above it says
         first, last = int(m[1]), int(m[3])
         return number in {first, last} if m[2].lower() in {"và", "and", ","} else first <= number <= last
 
@@ -90,6 +92,12 @@ class _Open:
     warnings: list[str] = field(default_factory=list)
     letters: set[str] = field(default_factory=set)  # answers written next to the question
     sure: float = 1.0
+    shared_blocks: int = 0  # how many blocks at the start of the stem are the text shared with other questions
+
+
+_OPTION_LETTER_RE = re.compile(r"[A-Da-d]\s*[.)]|[A-D]$")
+_GAP_RE = re.compile(r"_{3,}|\.{5,}|…{2,}")
+_ABOUT_UNDERLINE_RE = re.compile(r"\bunderlined?\b|gạch (?:chân|dưới)", re.IGNORECASE)
 
 
 def _add(target: list[ContentBlock], blocks: list[ContentBlock], gap: str) -> None:
@@ -99,17 +107,55 @@ def _add(target: list[ContentBlock], blocks: list[ContentBlock], gap: str) -> No
 
 
 def _tidy(blocks: list[ContentBlock]) -> list[ContentBlock]:
-    """One text block between formulas and pictures, with no space at either end."""
+    """Neighbouring texts that look alike in one block, with no space at either end."""
     out: list[ContentBlock] = []
     for b in blocks:
-        if b.type == "text" and out and out[-1].type == "text":
-            out[-1] = ContentBlock(type="text", data={"text": out[-1].data["text"] + b.data["text"]})
+        last = out[-1] if out and out[-1].type == b.type == "text" else None
+        if last is not None and last.data.get("underline") == b.data.get("underline"):
+            out[-1] = ContentBlock(type="text", data={**b.data, "text": last.data["text"] + b.data["text"]})
         else:
             out.append(b)
     for at, cut in ((0, str.lstrip), (-1, str.rstrip)):
         if out and out[at].type == "text":
-            out[at] = ContentBlock(type="text", data={"text": cut(out[at].data["text"])})
+            out[at] = ContentBlock(type="text", data={**out[at].data, "text": cut(out[at].data["text"])})
     return [b for b in out if b.type != "text" or b.data["text"]]
+
+
+def _without_underlines(blocks: list[ContentBlock], only: re.Pattern[str] | None = None) -> list[ContentBlock]:
+    return _tidy(
+        [
+            ContentBlock(type="text", data={"text": b.data["text"]})
+            if b.data.get("underline") and (only is None or only.match(b.data["text"].strip()))
+            else b
+            for b in blocks
+        ]
+    )
+
+
+def _shown_options(q: _Open) -> list[list[ContentBlock]]:
+    """The options as students see them. An underline can be the author's mark on the right answer, so it is
+    kept only when every option has a part underlined, as in questions about how a word is said."""
+    options = [_tidy(blocks) for _, blocks, _, _ in q.options]
+    if all({bool(b.data.get("underline")) for b in blocks} == {True, False} for blocks in options):
+        return options
+    return [_without_underlines(blocks) for blocks in options]
+
+
+def _shown_stem(q: _Open, options: list[list[ContentBlock]]) -> tuple[list[ContentBlock], list[str]]:
+    """The question as students see it, and what the teacher has to look at."""
+    stem = _without_underlines(q.stem, _OPTION_LETTER_RE)  # options the reader did not tell apart
+    warnings: list[str] = []
+    text = " ".join(str(b.data.get("text", "")) for b in stem)
+    if q.shared_blocks and q.number is not None and not _tidy(q.stem[q.shared_blocks :]):
+        # Only options: students get the questions in another order, so say which gap this is.
+        if re.search(rf"[(\[]\s*{q.number}\s*[)\]]", text):
+            stem.append(ContentBlock(type="text", data={"text": f"\nChỗ trống ({q.number})"}))
+        elif _GAP_RE.search(text):
+            warnings.append("GAP_UNKNOWN")
+    underlined = any(b.data.get("underline") for blocks in (stem, *options) for b in blocks)
+    if _ABOUT_UNDERLINE_RE.search(text) and not underlined:
+        warnings.append("UNDERLINE_LOST")
+    return _tidy(stem), warnings
 
 
 def _is_marked(atom: Atom) -> bool:
@@ -162,7 +208,7 @@ class _Reader:
             label = "K"
         if label in "HNS" and self.awaits_option_text(atom):
             label = "I"
-        if label == "I" and self.shared_open:
+        if self.shared_open and self.shared and (label == "I" or (label == "S" and self.shared.for_students)):
             label = "H"  # goes on with the heading or the shared text just above
         if label != "H":
             self.shared_open = False
@@ -226,6 +272,7 @@ class _Reader:
                 shared = self.shared = before if before is not None and before.for_students else None
         if shared is not None and shared.covers(number):
             q.stem.extend(shared.blocks)
+            q.shared_blocks = len(q.stem)
             q.anchors.extend(shared.anchors)
             if len(shared.text) > 250 and not _RANGE_RE.search(shared.text):
                 q.warnings.append("SHARED_TEXT_UNSURE")
@@ -348,19 +395,21 @@ def _to_drafts(reader: _Reader, key: AnswerKey) -> list[SegmentedQuestionDraft]:
     drafts: list[SegmentedQuestionDraft] = []
     before: int | None = None
     for q in questions:
-        warnings = list(q.warnings)
-        stem = _tidy(q.stem)
         labels = [label for label, *_ in q.options]
+        warnings = list(q.warnings)
         in_order = [chr(65 + i) for i in range(len(labels))]
         if labels != in_order:
             warnings.append("OPTIONS_OUT_OF_ORDER")
             if sorted(labels) == in_order:
                 q.options.sort(key=lambda option: option[0])
+        shown = _shown_options(q)
+        stem, more = _shown_stem(q, shown)
+        warnings += more
         if len(labels) < 2:
             warnings.append("INSUFFICIENT_OPTIONS")
         elif usual and len(labels) != usual:
             warnings.append("OPTION_COUNT_UNUSUAL")
-        if not stem or any(not _tidy(blocks) for _, blocks, _, _ in q.options):
+        if not stem or not all(shown):
             warnings.append("EMPTY_QUESTION_BODY")
         if q.number is not None and before is not None and q.number not in {before + 1, 1}:
             warnings.append("QUESTION_NUMBER_GAP")
@@ -387,8 +436,8 @@ def _to_drafts(reader: _Reader, key: AnswerKey) -> list[SegmentedQuestionDraft]:
             warnings.append("KEY_SEVERAL_CODES")
 
         options = [
-            SegmentedOption(str(uuid.uuid4()), label, _blocks_to_dicts(_tidy(blocks)), marked)
-            for label, blocks, marked, _ in q.options
+            SegmentedOption(str(uuid.uuid4()), label, _blocks_to_dicts(blocks), marked)
+            for (label, _, marked, _), blocks in zip(q.options, shown, strict=True)
         ]
         drafts.append(
             SegmentedQuestionDraft(
@@ -496,11 +545,12 @@ def _read_part(elements: list[ExtractedElement], kind: str, key: PartKey) -> lis
     drafts: list[SegmentedQuestionDraft] = []
     before = 0
     for q in reader.questions:
-        warnings = list(q.warnings)
-        stem = _tidy(q.stem)
+        statements = [_without_underlines(blocks) for _, blocks, _, _ in q.options]
+        stem, more = _shown_stem(q, statements)
+        warnings = q.warnings + more
         options = [
-            SegmentedOption(str(uuid.uuid4()), chr(97 + i), _blocks_to_dicts(_tidy(blocks)))
-            for i, (_, blocks, _, _) in enumerate(q.options)
+            SegmentedOption(str(uuid.uuid4()), chr(97 + i), _blocks_to_dicts(blocks))
+            for i, blocks in enumerate(statements)
         ]
         if not stem or any(not o.blocks for o in options):
             warnings.append("EMPTY_QUESTION_BODY")

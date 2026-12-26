@@ -414,6 +414,7 @@ export const roomApi = {
 export interface ContentBlockDTO {
   type: string;
   text?: string;
+  underline?: boolean;
   latex?: string;
   asset_id?: string;
   alt?: string;

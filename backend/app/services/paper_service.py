@@ -201,6 +201,7 @@ def _blocks_to_markup(
 ) -> tuple[str, list[str]]:
     """Convert Question/Option ContentBlocks into escaped paragraph markup + local asset IDs."""
     out = ""
+    before = ""
     touching = False  # the previous formula is part of the word that follows
     asset_ids: list[str] = []
     for blk in blocks:
@@ -208,6 +209,8 @@ def _blocks_to_markup(
         part, tight = "", bool(blk.get("tight"))
         if btype == "text":
             part = escape(str(blk.get("text", "")))
+            part = f"<u>{part}</u>" if blk.get("underline") and part else part
+            tight = before == "text"  # the pieces of one sentence, spaces included
         elif btype == "math":
             part = latex_to_markup(str(blk.get("latex", "")))
             fb = blk.get("fallback_asset_id")
@@ -230,7 +233,8 @@ def _blocks_to_markup(
         if out and not (tight or touching or out[-1].isspace() or part[0] in " \n.,;:!?)"):
             out += " "
         out += part
-        touching = tight
+        touching = tight and btype != "text"
+        before = str(btype)
     return out.strip() or "[Nội dung câu hỏi]", asset_ids
 
 

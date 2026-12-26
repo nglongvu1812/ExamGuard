@@ -6,6 +6,8 @@ import "katex/contrib/mhchem";
 export interface ContentBlockDTO {
   type: "text" | "math" | "image" | string;
   text?: string;
+  /** The author underlined it: "the underlined word". */
+  underline?: boolean;
   latex?: string;
   asset_id?: string;
   alt?: string;
@@ -53,7 +55,8 @@ export function RichContentBlocks({ blocks }: RichContentBlocksProps) {
       <div className="overflow-x-auto overflow-y-hidden pt-0.5 pr-1 pb-1.5 whitespace-pre-wrap">
         {blocks.map((block, index) => {
           if (block.type === "text") {
-            return <span key={index}>{block.text ?? ""}</span>;
+            const Piece = block.underline ? "u" : "span";
+            return <Piece key={index}>{block.text ?? ""}</Piece>;
           }
           if (block.type === "math") {
             return <MathSpan key={index} latex={block.latex ?? ""} display={block.display} tight={block.tight} />;

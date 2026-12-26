@@ -42,6 +42,14 @@ describe("RichContentBlocks", () => {
     expect(formulas.map((f) => f.className.includes("mx-"))).toEqual([false, true]);
   });
 
+  it("underlines the words the question is about", () => {
+    const { container } = render(
+      <RichContentBlocks blocks={[{ type: "text", text: "h" }, { type: "text", text: "a", underline: true }, { type: "text", text: "t" }]} />
+    );
+    expect(container.querySelector("u")?.textContent).toBe("a");
+    expect(container.textContent).toBe("hat");
+  });
+
   it("puts a formula that stood alone in the file on its own line", () => {
     const { container } = render(<RichContentBlocks blocks={[{ type: "math", latex: "y=x", display: true }]} />);
     expect(container.querySelector(".katex-display")).not.toBeNull();

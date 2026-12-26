@@ -66,7 +66,7 @@ def _strip_prefix_from_blocks(blocks: list[ContentBlock], prefix_len: int) -> li
             trimmed = txt[remaining:].lstrip()
             remaining = 0
             if trimmed:
-                new_blocks.append(ContentBlock(type="text", data={"text": trimmed}))
+                new_blocks.append(ContentBlock(type="text", data={**b.data, "text": trimmed}))
         else:
             remaining = 0
             new_blocks.append(b)

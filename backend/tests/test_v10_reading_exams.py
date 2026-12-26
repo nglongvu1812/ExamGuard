@@ -408,3 +408,129 @@ def test_a_table_of_answers_typed_with_spaces_is_no_question(tmp_path: Path) -> 
         doc.add_paragraph(line)
     [exam] = _read(doc, tmp_path)
     assert _answers(exam.drafts) == ["C", "C", "A", "D", "C", "B", ""]
+
+
+# ---------------------------------------------------------------- words underlined, gaps to fill
+
+
+def _line(doc: DocxDocument, *runs: str) -> None:
+    """One line; what is between underscores is underlined."""
+    paragraph = doc.add_paragraph()
+    for run in runs:
+        paragraph.add_run(run.strip("_")).underline = run.startswith("_")
+
+
+def _underlined(blocks: list[dict[str, Any]]) -> list[str]:
+    return [b["text"] for b in blocks if b.get("underline")]
+
+
+def test_words_the_question_is_about_stay_underlined(tmp_path: Path) -> None:
+    doc = Document()
+    _line(doc, "Read the passage and answer questions 1 to 2.")
+    _line(doc, "The new road is ", "_feasible_", ", but it costs a lot. ", "_They_", " will vote soon.")
+    _line(doc, "Question 1. ", "The underlined word ", "_They_", " refers to")
+    for option in ("A. people", "B. roads", "C. costs", "D. votes"):
+        _line(doc, option)
+    _line(doc, "Question 2. The word feasible is closest in meaning to")
+    for option in ("A. possible", "B. new", "C. long", "D. cheap"):
+        _line(doc, option)
+    _line(doc, "Question 3. Choose the word whose underlined part is said differently.")
+    _line(doc, "A. h", "_a_", "t")
+    _line(doc, "B. c", "_a_", "t")
+    _line(doc, "C. l", "_a_", "te")
+    _line(doc, "D. m", "_a_", "p")
+    drafts = _read(doc, tmp_path)[0].drafts
+    assert _underlined(drafts[0].blocks) == ["feasible", "They", "They"]
+    assert "costs a lot. They will vote" in _text(drafts[0].blocks)
+    assert [_underlined(o.blocks) for o in drafts[2].options] == [["a"]] * 4
+    assert [_text(o.blocks) for o in drafts[2].options] == ["hat", "cat", "late", "map"]
+    assert not any("UNDERLINE_LOST" in d.warnings for d in drafts)
+
+
+def test_an_underlined_answer_is_never_shown(tmp_path: Path) -> None:
+    doc = Document()
+    for n in range(1, 4):
+        _line(doc, f"Câu {n}. Số {n} cộng một bằng bao nhiêu?")
+        _line(doc, "A. chín   ", f"_B. {n + 1}_", "   C. tám   D. bảy")
+    _line(doc, "Câu 4. Chọn từ đúng.")
+    _line(doc, "A. ba")
+    _line(doc, "B. ", "_bốn_", " con")  # only part of the right option: no answer, and no hint either
+    _line(doc, "C. năm")
+    _line(doc, "D. sáu")
+    drafts = _read(doc, tmp_path)[0].drafts
+    assert [len(d.options) for d in drafts] == [4] * 4
+    assert [d.correct_option_ids == [d.options[1].option_id] for d in drafts] == [True, True, True, False]
+    for d in drafts:
+        assert not _underlined(d.blocks)
+        assert not any(_underlined(o.blocks) for o in d.options)
+
+
+def test_lost_underlines_are_reported(tmp_path: Path) -> None:
+    doc = Document()
+    for n in range(1, 4):
+        _line(doc, f"Question {n}. What does the underlined word mean?")
+        _line(doc, "A. one   B. two   C. three   D. four")
+    assert all("UNDERLINE_LOST" in d.warnings for d in _read(doc, tmp_path)[0].drafts)
+
+
+def test_a_question_with_only_options_says_which_gap_it_fills(tmp_path: Path) -> None:
+    """Students get the questions in another order, so "(2)" has to be told."""
+    doc = Document()
+    _line(doc, "Read the text and choose the best word for each of the numbered blanks from 1 to 3.")
+    _line(doc, "We (1)_____ to school by bus. The bus (2) ______ late, so we (3)____ home.")
+    for n in range(1, 4):
+        _line(doc, f"Question {n}. A. go   B. goes   C. went   D. gone")
+    _line(doc, "Question 4. Pick a colour.")
+    _line(doc, "A. red   B. blue   C. pink   D. grey")
+    drafts = _read(doc, tmp_path)[0].drafts
+    assert [_text(d.blocks).split("\n")[-1] for d in drafts] == [
+        "Chỗ trống (1)",
+        "Chỗ trống (2)",
+        "Chỗ trống (3)",
+        "Pick a colour.",
+    ]
+
+
+def test_a_gap_that_cannot_be_told_is_reported(tmp_path: Path) -> None:
+    doc = Document()
+    _line(doc, "Read the text and choose the best word for each blank from 1 to 3.")
+    _line(doc, "We ______ to school by bus. The bus ______ late, so we ______ home.")
+    for n in range(1, 4):
+        _line(doc, f"Question {n}. A. go   B. goes   C. went   D. gone")
+    assert all("GAP_UNKNOWN" in d.warnings for d in _read(doc, tmp_path)[0].drafts)
+
+
+def test_a_list_inside_a_shared_text_stays_with_it(tmp_path: Path) -> None:
+    doc = Document()
+    _line(doc, "Question 1. Pick a colour.")
+    _line(doc, "A. red   B. blue   C. pink   D. grey")
+    _line(doc, "Read the following leaflet and choose the best word for each of the numbered blanks from 2 to 4.")
+    _line(doc, "KEEP OUR SCHOOL CLEAN!")
+    _line(doc, "Facts: every day we (2)______ many bags away.")
+    _line(doc, "What you can do:")
+    _line(doc, "• Bring a bottle! It is a simple way (3)______ less plastic at school.")
+    _line(doc, "• Sort your rubbish! Paper and glass can be (4)______ again and again.")
+    for n in range(2, 5):
+        _line(doc, f"Question {n}. A. throw   B. to use   C. used   D. using")
+    drafts = _read(doc, tmp_path)[0].drafts
+    assert len(drafts) == 4
+    for d in drafts[1:]:
+        text = _text(d.blocks)
+        assert "(3)______ less plastic" in text and "(4)______ again" in text
+        assert text.endswith(f"Chỗ trống ({d.source_number})")
+    assert not any("TEXT_LEFT_OUT" in d.warnings for d in drafts)
+
+
+def test_a_shared_text_with_a_wrong_range_still_reaches_its_gaps(tmp_path: Path) -> None:
+    """The author copied the instruction of another exam; the gaps in the text say whose text it is."""
+    doc = Document()
+    _line(doc, "Question 1. Pick a colour.")
+    _line(doc, "A. red   B. blue   C. pink   D. grey")
+    _line(doc, "Read the passage and mark the letter A, B, C or D to indicate the answers from 36 to 38.")
+    _line(doc, "The river (2)_______ through the town. People (3)_______ along it every evening.")
+    for n in range(2, 4):
+        _line(doc, f"Question {n}. A. runs   B. walk   C. ran   D. walks")
+    _line(doc, "Question 4. Pick a number.")
+    _line(doc, "A. one   B. two   C. three   D. four")
+    drafts = _read(doc, tmp_path)[0].drafts
+    assert ["The river" in _text(d.blocks) for d in drafts] == [False, True, True, False]

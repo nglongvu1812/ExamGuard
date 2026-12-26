@@ -8,6 +8,7 @@ import zlib
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
+from itertools import groupby
 
 import numpy as np
 from app.converters.docx_adapter import ContentBlock, ExtractedElement, ExtractedParagraph
@@ -162,6 +163,17 @@ def _cuts(text: str) -> list[tuple[int, bool]]:
     return sorted(found.items())
 
 
+def _with_underlines(text: str, underlined: list[bool]) -> Iterator[ContentBlock]:
+    """The text in pieces, so that "the underlined word" can still be seen."""
+    start = 0
+    for on, group in groupby(underlined):
+        piece = text[start : start + len(list(group))]
+        start += len(piece)
+        # A line drawn under spaces is a gap to fill.
+        shown = {"underline": True} if on and any(ch.isalnum() for ch in piece) else {}
+        yield ContentBlock(type="text", data={"text": piece, **shown})
+
+
 def _split(
     paragraph: ExtractedParagraph, cell: tuple[int, int, int, int, int] | None
 ) -> Iterator[Atom]:
@@ -177,6 +189,7 @@ def _split(
     marks = [
         clue.underline or clue.highlight or clue.colored for text, clue in paragraph.style_clues for _ in text
     ]
+    underlines = [clue.underline for text, clue in paragraph.style_clues for _ in text]
     if not view.strip():
         return
     cuts = _cuts(view)
@@ -189,7 +202,8 @@ def _split(
             if lo >= hi:
                 continue
             if block.type == "text":
-                blocks.append(ContentBlock(type="text", data={"text": view[lo:hi]}))
+                lines = underlines[at + lo - a : at + hi - a]
+                blocks.extend(_with_underlines(view[lo:hi], lines + [False] * (hi - lo - len(lines))))
                 letters = marks[at + lo - a : at + hi - a]
                 letters += [False] * (hi - lo - len(letters))
             else:
