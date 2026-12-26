@@ -34,8 +34,12 @@
 - Đợt 5: "H2SO4" gõ thường, không hạ chỉ số, vẫn hiện như gõ. Máy không đoán, vì "BC2" có thể là BC².
 - Đợt 5: trong phần duyệt đề chưa sửa được công thức, chỉ sửa được chữ quanh nó.
 - Đợt 5: đề giấy viết phân số và ma trận trên một dòng: "(x+1)/2", "[1 2; 3 4]". Ảnh nằm trong phương án chưa được in lên đề giấy (có từ trước).
-- Đợt 5: tệp Word có câu hỏi và phương án A, B, C, D cùng một đoạn thì các phương án chưa được tách ra (có từ trước, để phần 2).
-- Đợt 5: công thức trong tệp PDF chưa được đọc thành công thức (để phần 2).
+- Công thức trong tệp PDF chưa được đọc thành công thức.
+- Đợt 6: độ đúng mới đo trên đề giả, chưa thử với đề thật của giáo viên. Đề thật có thể thấp hơn.
+- Đợt 6: PDF chưa đọc được đáp án đánh dấu bằng gạch chân hoặc màu; câu đó báo chưa thấy đáp án.
+- Đợt 6: bảng số liệu trong câu hỏi được ghi thành dòng chữ và có cảnh báo; app chưa có kiểu nội dung bảng.
+- Đợt 6: câu đúng/sai và trả lời ngắn được tách riêng nhưng chưa duyệt được, vì app mới chấm loại chọn một phương án.
+- Đợt 6: PDF ảnh quét vẫn chưa đọc được chữ (V6-605).
 - Đợt 5: chưa thử với đề Word thật của giáo viên; mới thử bằng đề tự tạo. Chưa thử trên iPhone thật.
 
 ## Giới hạn kỹ thuật & Ràng buộc hiện tại (Cập nhật sau P6)

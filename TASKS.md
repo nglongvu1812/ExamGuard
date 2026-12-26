@@ -204,12 +204,12 @@ Plan: `docs/superpowers/plans/2026-12-26-ai-doc-de.md`. Nhánh `feat/v06-ai-doc-
 
 | ID | Status | Definition of Done |
 | --- | --- | --- |
-| V6-601 | IN_PROGRESS | Bộ đề giả nhiều kiểu và công cụ đo; có số của luật cũ |
-| V6-602 | TODO | Đọc được đánh số tự động của Word |
-| V6-603 | TODO | Model gán nhãn, huấn luyện lại được, dưới 1 MB |
-| V6-604 | TODO | Tự chạy khi nhập Word, PDF; đọc bảng đáp án; không chắc thì cảnh báo |
+| V6-601 | REVIEW | Bộ đề giả nhiều kiểu và công cụ đo; có số của luật cũ |
+| V6-602 | REVIEW | Đọc được đánh số tự động của Word |
+| V6-603 | REVIEW | Model gán nhãn, huấn luyện lại được, dưới 1 MB |
+| V6-604 | REVIEW | Tự chạy khi nhập Word, PDF; đọc bảng đáp án; không chắc thì cảnh báo |
 | V6-605 | TODO | Đọc chữ tiếng Việt từ bản quét (cần người dùng cho phép tải) |
-| V6-606 | TODO | Đo độ đúng, RAM, tốc độ; kiểm tra toàn bộ; tài liệu |
+| V6-606 | IN_PROGRESS | Đo độ đúng, RAM, tốc độ; kiểm tra toàn bộ; tài liệu |
 
 ## Quy tắc cập nhật
 
