@@ -39,7 +39,7 @@ describe("Học sinh chọn tên để vào phòng", () => {
     vi.spyOn(systemApi, "getHealth").mockResolvedValue({
       status: "ok",
       app_name: "ExamGuard",
-      app_version: "0.1.1",
+      app_version: "1.0.0",
       db_ok: true,
       db_journal_mode: "wal",
       data_dir_writable: true,

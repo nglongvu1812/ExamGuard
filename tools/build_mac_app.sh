@@ -27,7 +27,15 @@ build_app() {
   cp -R "$built" "$ROOT/build/ExamGuard.app"
   # The server goes in as-is (cp keeps PyInstaller's symlinks), then the bundle is signed ad hoc as a whole.
   cp -R "$ROOT/build/server/examguard-server" "$ROOT/build/ExamGuard.app/Contents/Resources/examguard-server"
+  "$ROOT/backend/.venv/bin/python" "$ROOT/tools/collect_licenses.py" \
+    "$ROOT/build/ExamGuard.app/Contents/Resources/THIRD_PARTY_LICENSES.txt"
   codesign --force --deep --sign - "$ROOT/build/ExamGuard.app"
+  # The name and ditto's way of packing are what the app looks for when it updates itself.
+  local version zip
+  version="$("$ROOT/build/ExamGuard.app/Contents/Resources/examguard-server/examguard-server" --version | cut -d' ' -f2)"
+  zip="$ROOT/build/ExamGuard-v$version-macos-intel.zip"
+  ditto -c -k --keepParent "$ROOT/build/ExamGuard.app" "$zip"
+  (cd "$ROOT/build" && shasum -a 256 "$(basename "$zip")" | tee "$zip.sha256")
   du -sh "$ROOT/build/ExamGuard.app"
 }
 

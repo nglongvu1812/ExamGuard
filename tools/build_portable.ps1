@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "0.1.1"
+    [string]$Version = "1.0.0"
 )
 
 $ErrorActionPreference = "Stop"
@@ -67,6 +67,9 @@ if (Test-Path (Join-Path $RepoRoot "CHANGELOG.md")) {
 if (Test-Path (Join-Path $RepoRoot "ExamGuard.bat")) {
     Copy-Item -Force (Join-Path $RepoRoot "ExamGuard.bat") (Join-Path $BundleDir "ExamGuard.bat")
 }
+
+& (Join-Path $RepoRoot "backend\.venv\Scripts\python.exe") (Join-Path $RepoRoot "tools\collect_licenses.py") (Join-Path $BundleDir "THIRD_PARTY_LICENSES.txt")
+Assert-Ok "collect_licenses.py"
 
 $SamplesTarget = Join-Path $BundleDir "samples"
 New-Item -ItemType Directory -Force -Path $SamplesTarget | Out-Null

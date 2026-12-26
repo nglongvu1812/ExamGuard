@@ -79,19 +79,16 @@ def replace_program(staged: Path, home: Path, names: dict[str, str]) -> None:
 
 def start_apart(command: list[str], cwd: Path) -> None:
     """Start a program that lives on after this one."""
-    flags = 0
+    # Without this PyInstaller takes the new program for a part of this one.
+    env = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
     if sys.platform == "win32":
+        # A window of its own, with its own output: the server on Windows is a console program.
         flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NEW_CONSOLE
+        subprocess.Popen(command, cwd=cwd, env=env, creationflags=flags)
+        return
+    nowhere = subprocess.DEVNULL
     subprocess.Popen(
-        command,
-        cwd=cwd,
-        # Without this PyInstaller takes the new program for a part of this one.
-        env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"},
-        stdin=subprocess.DEVNULL,
-        stdout=None if sys.platform == "win32" else subprocess.DEVNULL,
-        stderr=None if sys.platform == "win32" else subprocess.DEVNULL,
-        creationflags=flags,
-        start_new_session=sys.platform != "win32",
+        command, cwd=cwd, env=env, stdin=nowhere, stdout=nowhere, stderr=nowhere, start_new_session=True
     )
 
 
@@ -108,6 +105,7 @@ def _still_runs(pid: int) -> bool:
 def finish_update(plan_file: Path, start: Callable[[list[str], Path], None] = start_apart) -> int:
     plan = json.loads(plan_file.read_text(encoding="utf-8"))
     home, data_dir = Path(plan["home"]), Path(plan["data_dir"])
+    print("ExamGuard đang thay bản mới rồi tự mở lại. Đừng tắt cửa sổ này.", flush=True)
     give_up = time.monotonic() + STOP_WAIT_S
     lock = None
     while time.monotonic() < give_up:

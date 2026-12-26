@@ -224,6 +224,25 @@ Plan: `docs/superpowers/plans/2026-12-26-phat-wifi.md`, người dùng bảo là
 | V7-705 | REVIEW | Các bước bật tay trên Mac. Máy phát triển không có card Wi-Fi nên chưa bật thử; chữ lấy từ cài đặt của macOS 15 |
 | V7-706 | BLOCKED | Bản Windows; thử cả buổi thi trên máy thật; tài liệu. Giữ máy thức và tài liệu đã xong, chờ laptop Windows |
 
+## v1.0 — Bản phát hành đầu tiên
+
+Theo mục tiêu người dùng đặt ngày 2026-12-26. Nhánh `feat/v10-final`. ADR-025, ADR-026, ADR-027.
+
+| ID | Status | Definition of Done |
+| --- | --- | --- |
+| V10-101 | REVIEW | Đọc công thức MathType 4 trở lên |
+| V10-102 | REVIEW | Chữ tiếng Việt trong PDF không bị tách rời hoặc dính |
+| V10-103 | REVIEW | Đọc đề ba phần, bảng đáp án cuối đề, nhiều đề trong một tệp |
+| V10-104 | REVIEW | Lưu, giao và chấm câu đúng/sai, trả lời ngắn |
+| V10-105 | REVIEW | Màn duyệt đề, làm bài và xem kết quả cho hai loại câu mới |
+| V10-106 | REVIEW | Bỏ câu nháp, nhớ mạng đã chọn, hỏi trước khi bật Wi-Fi |
+| V10-107 | REVIEW | Cả lớp chung một địa chỉ mạng vào phòng cùng lúc không bị chặn |
+| V10-108 | REVIEW | Thử bốn đề thật, giữ gạch chân và đoạn văn chung; 0 đáp án mất, 0 điểm lệch |
+| V10-109 | REVIEW | Tự tìm bản mới, cập nhật bằng một nút, không chạy trong giờ thi |
+| V10-110 | REVIEW | Phiên bản 1.0.0, quy trình dựng và phát hành, tài liệu |
+
+Vẫn chờ thiết bị: V2-114, V2-209, V3-307, V7-701, V7-706.
+
 ## Quy tắc cập nhật
 
 Agent bắt đầu một task -> `IN_PROGRESS` + ghi `activeContext`; hoàn tất test và báo cáo -> `REVIEW`; người dùng chấp thuận/gate pass -> `DONE`. Nếu không chạy được test (thiếu Windows/AP/điện thoại), ghi `BLOCKED`, không tự đánh dấu DONE.

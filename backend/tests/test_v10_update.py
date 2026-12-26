@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import sys
 import threading
 import zipfile
@@ -307,3 +308,19 @@ def test_phones_cannot_reach_the_update_switch() -> None:
     from app.student_app import STUDENT_ROUTES
 
     assert not any("update" in path for _, path in STUDENT_ROUTES)
+
+
+def test_every_file_names_the_same_version() -> None:
+    root = Path(__file__).resolve().parents[2]
+    places = {
+        "desktop/launcher.py": r'APP_RELEASE_VERSION = "([^"]+)"',
+        "backend/app/core/config.py": r'app_version: str = "([^"]+)"',
+        "backend/pyproject.toml": r'(?m)^version = "([^"]+)"',
+        "frontend/package.json": r'"version": "([^"]+)"',
+        "desktop/tauri/tauri.conf.json": r'"version": "([^"]+)"',
+        "desktop/tauri/Cargo.toml": r'(?m)^version = "([^"]+)"',
+        "desktop/tauri/Cargo.lock": r'name = "examguard"\nversion = "([^"]+)"',
+        "tools/build_portable.ps1": r'\$Version = "([^"]+)"',
+    }
+    found = {p: re.search(rx, (root / p).read_text(encoding="utf-8")) for p, rx in places.items()}
+    assert len({m[1] for m in found.values() if m}) == 1 and all(found.values()), found

@@ -30,6 +30,7 @@ Tài liệu ngắn gọn dành cho học sinh tham gia bài kiểm tra trên đi
   - `Đã lưu`: máy thầy cô đã nhận câu này.
   - `Chờ mạng`, hoặc `Chờ gửi (2)` ở đầu màn hình: câu trả lời đang nằm trên điện thoại. Em cứ làm tiếp, máy tự gửi khi có mạng lại. **Không xóa dữ liệu trình duyệt** và chưa tắt trang.
   - Nếu trang báo điện thoại không lưu tạm được, em đừng tải lại trang khi còn câu chờ gửi.
+- Đề có thể có ba loại câu: chọn một phương án, chọn **Đúng** hoặc **Sai** cho từng ý, và gõ đáp số. Đáp số viết dấu phẩy hay dấu chấm đều được.
 - Hết giờ, các ô trả lời khóa lại, máy tự gửi nốt các câu còn chờ rồi nộp bài. Nếu đang mất mạng, em giữ nguyên màn hình và báo thầy cô.
 - Nếu thấy "1 câu đến sau khi hết giờ", câu đó đã tới máy thầy cô và thầy cô sẽ quyết định.
 - Hạn chế chuyển sang ứng dụng khác hoặc chia đôi màn hình vì trình duyệt sẽ ghi nhận tín hiệu rời trang gửi về bảng theo dõi của giáo viên.

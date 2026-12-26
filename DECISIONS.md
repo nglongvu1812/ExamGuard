@@ -193,6 +193,39 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Migration and test plan: không đổi cấu trúc cơ sở dữ liệu. `test_v07_windows_wifi.py`, `test_v07_classroom_wifi.py` chạy với Windows giả. Thử máy thật bằng `tools/wifi_probe.py`.
 - Approval/evidence: **chưa chạy trên Windows thật.** Chuyển `Accepted` khi bảng thử của V7-701 đạt.
 
+## ADR-025 — Đọc MathType bằng bộ đọc tự viết — Accepted
+
+- Date / owner: 2026-12-26, theo mục tiêu "đạt final" của người dùng. Thay phần "MathType kiểu cũ chưa đọc được" của ADR-021.
+- Context: đề Lý và Hóa thật dùng nhiều công thức MathType nằm trong đối tượng OLE. Trước đây app chỉ báo là không đọc được.
+- Decision: tự đọc định dạng MTEF của MathType 4 trở lên trong `converters` rồi đổi sang LaTeX. Ký hiệu nào không biết thì câu đó có cảnh báo, không bỏ qua im lặng.
+- Alternatives considered: vẽ ảnh xem trước WMF có trong tệp (không sửa được, cần thêm thư viện vẽ); gọi MathType hoặc LibreOffice (giáo viên phải cài thêm).
+- Consequences: không thêm thư viện. MathType trước bản 4 vẫn chỉ được báo.
+- Security/privacy/fairness impact: dữ liệu trong tệp là dữ liệu lạ nên bộ đọc giới hạn độ dài và độ sâu.
+- Migration and test plan: không đổi cơ sở dữ liệu. `test_v10_mathtype.py`.
+- Approval/evidence: đã so với đề Lý và Hóa thật trên máy, không đưa đề vào kho mã.
+
+## ADR-026 — Đề ba phần và thang điểm từng loại câu — Accepted
+
+- Date / owner: 2026-12-26, theo mục tiêu "đạt final" của người dùng.
+- Context: đề tốt nghiệp từ 2025 có ba phần. App trước đây chỉ chấm được câu chọn một phương án.
+- Decision: thêm hai loại câu `TRUE_FALSE` và `SHORT`. Câu đúng/sai bốn ý được 0,1 – 0,25 – 0,5 – 1 phần điểm cho 1 – 2 – 3 – 4 ý đúng; số ý khác bốn thì tính theo tỉ lệ. Câu trả lời ngắn so theo giá trị số, dấu phẩy và dấu chấm như nhau. Quy tắc chấm mang tên `scoring-v1.1`, ghi cùng mỗi lần chấm.
+- Alternatives considered: tách mỗi ý đúng/sai thành một câu (mất thang điểm lũy tiến); để giáo viên chấm tay hai phần này (không đáp ứng mục tiêu).
+- Consequences: đề giấy và phiếu tô vẫn chỉ dùng cho câu A–D.
+- Security/privacy/fairness impact: **thang điểm lấy từ một bài báo, chưa đối chiếu với văn bản gốc của Bộ.** Tài liệu nhắc giáo viên đối chiếu với quy chế.
+- Migration and test plan: `0012_question_types.py` chỉ thêm cột; app sao lưu trước khi nâng cấp. `test_v10_question_types.py`.
+- Approval/evidence: thi thử bốn đề thật với 40 máy ảo, 0 điểm lệch so với cách tính độc lập.
+
+## ADR-027 — Tự cập nhật từ GitHub Releases — Accepted
+
+- Date / owner: 2026-12-26, người dùng yêu cầu "viết module tự động cập nhật cho client".
+- Context: giáo viên khó tự thay tệp. AGENTS.md cấm phụ thuộc Internet trong đường chạy thi.
+- Decision: khi mở app, hỏi địa chỉ `releases/latest` của kho mã một lần. Có bản mới thì báo; chỉ tải và thay khi giáo viên bấm. Tệp tải về phải khớp SHA-256 mà GitHub công bố và chạy thử được trước khi thay. Thay không trọn vẹn thì trả lại bản cũ. Không đụng tới `ExamGuardData`. Có phòng chờ hoặc đang thi thì không kiểm tra và không cài. Không có mạng thì im lặng.
+- Alternatives considered: `tauri-plugin-updater` (chỉ dùng được cho vỏ Mac, bản Windows không có vỏ này); tự cài không hỏi (có thể đổi app ngay trước giờ thi).
+- Consequences: bản v0.1 phải cập nhật tay một lần. Tải dở thì tải lại từ đầu.
+- Security/privacy/fairness impact: chỉ gửi tên chương trình "ExamGuard", không gửi thông tin máy hay học sinh. **Chưa có khóa ký riêng: ai chiếm được tài khoản GitHub thì phát hành được bản giả.** Chủ kho mã phải bật xác thực hai lớp. Nâng cấp khi có chứng thư ký số.
+- Migration and test plan: không đổi cấu trúc cơ sở dữ liệu. `test_v10_update.py`; `tools/check_update.py` chạy một lần cập nhật thật giữa hai bản dựng, cả trên Windows và macOS, trước mỗi lần phát hành.
+- Approval/evidence: trên Mac, từ 1.0.0 lên bản giả 9.9.9 mất 37,5 giây, dữ liệu còn nguyên.
+
 ## New ADR template
 
 ```text

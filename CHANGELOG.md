@@ -1,6 +1,20 @@
 # Changelog — ExamGuard
 
-## v0.2, đợt 7: Phát Wi-Fi từ laptop (chưa phát hành, chưa thử trên Windows thật)
+## v1.0.0 (2026-12-26)
+
+Gồm mọi thay đổi của v0.2 (đợt 1 đến 7) và những việc dưới đây.
+
+- Đọc và chấm được đề ba phần của Bộ: chọn một phương án, đúng/sai bốn ý, trả lời ngắn. Bảng đáp án cuối đề được đọc cho cả ba phần.
+- Một tệp Word có nhiều đề thì tách thành từng đề.
+- Đọc được công thức MathType 4 trở lên, chữ gạch chân trong đề ngữ âm và đoạn văn dùng chung cho nhiều câu.
+- App tự tìm bản mới khi có mạng và cập nhật bằng một nút. Không kiểm tra, không cập nhật khi có phòng chờ hoặc đang thi. Tắt được trong Cài đặt.
+- Bỏ được câu nháp không dùng. App nhớ mạng đã chọn cho mã QR. Bật Wi-Fi khi đã có em vào phòng thì app hỏi trước.
+- Cả lớp vào phòng cùng lúc qua một địa chỉ mạng không còn bị báo "Thử sai quá nhiều lần".
+- Mỗi bản dựng kèm nguyên văn giấy phép của các thư viện.
+
+Chưa thử được: điện thoại thật, laptop Windows thật, rút nguồn thật. App chưa ký số. Bản Mac chỉ cho máy Intel.
+
+## v0.2, đợt 7: Phát Wi-Fi từ laptop (phát hành trong 1.0.0, chưa thử trên Windows thật)
 
 - Trên Windows, nút "Phát Wi-Fi từ máy này" ở phòng chờ và Cài đặt tạo một Wi-Fi riêng cho lớp nhỏ, không cần Internet. Có mã QR, tên, mật khẩu và số máy đang nối.
 - Màn phóng to cho cả lớp hiện hai mã: vào Wi-Fi rồi vào phòng thi.
@@ -10,7 +24,7 @@
 - Laptop Windows không tự ngủ khi có phòng chờ hoặc đang thi.
 - Sửa lỗi trên Windows: mạng do máy tự phát bị nhận nhầm là Wi-Fi thường, nên mã QR có thể trỏ sai địa chỉ.
 
-## v0.2, đợt 6: Tự đọc nhiều kiểu đề (chưa phát hành)
+## v0.2, đợt 6: Tự đọc nhiều kiểu đề (phát hành trong 1.0.0)
 
 - Nhập Word và PDF nhận ra nhiều cách trình bày hơn: số câu do Word tự đánh, phương án xếp ngang, đề hai cột, bảng đáp án ngang, dọc hoặc "1.A 2.B". Chạy trên máy, không cần mạng, không có màn hình riêng.
 - Đọc được đề PDF là bản quét. Công thức và chỗ không rõ giữ thành ảnh. Mọi câu từ bản quét đều nhắc thầy/cô so lại và hiện phần trang gốc ngay bên dưới. Trên Mac cần macOS 15 trở lên.
@@ -18,7 +32,7 @@
 - Màn duyệt sửa được chữ của phương án và thêm được phương án máy đọc sót.
 - Máy không đoán đáp án: chỗ không rõ thì để thầy/cô chọn.
 
-## v0.2, đợt 5: Công thức chuẩn (chưa phát hành)
+## v0.2, đợt 5: Công thức chuẩn (phát hành trong 1.0.0)
 
 - Công thức trong tệp Word hiện đúng ở phần duyệt đề, bài thi, kết quả và đề giấy: tích phân, hệ phương trình, ma trận, giới hạn, vectơ, mũi tên phản ứng. Chỗ nào máy không chắc thì câu đó có cảnh báo.
 - Chỉ số trên và dưới gõ trong chữ Word không còn bị mất: H₂SO₄, SO₄²⁻, x², ²³⁸₉₂U. Đọc được chữ Hy Lạp gõ bằng phông Symbol.
@@ -28,7 +42,7 @@
 - Phương án chỉ gạch chân một phần (đề ngữ âm tiếng Anh) không còn bị coi là đáp án đúng.
 - Thẻ kết quả và phiếu tô dạng ảnh không còn ô vuông thay cho chữ có dấu.
 
-## v0.2, đợt 4: Giao diện giáo viên (chưa phát hành)
+## v0.2, đợt 4: Giao diện giáo viên (phát hành trong 1.0.0)
 
 - Còn bốn mục: Buổi thi, Lớp, Đề, Cài đặt. Một buổi thi có một địa chỉ duy nhất từ phòng chờ tới công bố điểm.
 - Đề là một danh sách câu có thứ tự. Nhập một tệp là có một đề, dùng lại được cho nhiều buổi. Câu hỏi cũ được gom thành đề theo tên ngân hàng cũ.
@@ -44,7 +58,7 @@
 - Trên Mac, mục Mạng Wi-Fi gọi đúng tên từng mạng (Wi-Fi, Ethernet, Hotspot) và bỏ đường hầm VPN khỏi danh sách.
 - Bảng điểm Excel ghi giờ nộp theo giờ của máy và trạng thái phòng bằng tiếng Việt.
 
-## v0.2, đợt 3: Vào phòng bằng tên (chưa phát hành)
+## v0.2, đợt 3: Vào phòng bằng tên (phát hành trong 1.0.0)
 
 - Học sinh quét QR, chạm tên mình, xác nhận rồi chờ thầy/cô cho vào. Không còn mã tham gia cá nhân; mã cũ trong dữ liệu được xóa trắng sau khi sao lưu.
 - Một tên chỉ một điện thoại giữ. Trường hợp lạ (máy khác chọn cùng tên, một máy chọn hai tên, vào khi đang thi) nằm trong mục "Cần xem"; "Cho cả lớp vào" bỏ qua các em này.
@@ -52,7 +66,7 @@
 - Giáo viên gỡ tên khỏi máy của em đang làm bài thì máy mới chạm tên đó phải chờ thầy/cô cho vào lại; trước đó máy ấy không xem, không sửa được bài.
 - Vào phòng thành công thì không còn bị đếm là "thử sai", nên nhiều điện thoại chung một địa chỉ IP vẫn vào được.
 
-## v0.2, đợt 2: App Mac (chưa phát hành)
+## v0.2, đợt 2: App Mac (phát hành trong 1.0.0)
 
 - ExamGuard chạy trong cửa sổ riêng trên máy Mac (Intel), không cần Terminal hay trình duyệt, không cần mã PIN.
 - Trang giáo viên chỉ mở được trên chính laptop đó. Điện thoại trong lớp chỉ tới được trang học sinh.
@@ -62,7 +76,7 @@
 - Mọi hộp hỏi hiện trong app, gồm cả ô nhập lý do khi gỡ tên, khóa tạm và tạm dừng.
 - Báo khi địa chỉ Wi-Fi của máy đổi.
 
-## v0.2, đợt 1: Không mất bài (chưa phát hành)
+## v0.2, đợt 1: Không mất bài (phát hành trong 1.0.0)
 
 - Câu đã báo "Đã lưu" được ghi chắc xuống đĩa. Điện thoại giữ mọi câu chưa gửi và tự gửi lại, kể cả sau khi tải lại trang.
 - Không nộp bài khi còn câu chưa gửi. Hết giờ thì tự gửi nốt rồi nộp.

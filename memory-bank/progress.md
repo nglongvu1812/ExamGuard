@@ -1,5 +1,11 @@
 # Progress Log — không được tự bịa trạng thái
 
+2026-12-26 — v1.0.0 (V10-101..110): REVIEW
+- Bốn đề thật (Toán bản quét, Lý, Hóa, Anh) đọc đủ câu. Thi thử với 40 máy ảo, giữa giờ `kill -9` máy chủ: 0 đáp án mất, 0 điểm lệch, xem điểm sớm bị chặn 403. Đề thật không đưa vào kho mã.
+- Tự cập nhật thử bằng app Mac thật: 1.0.0 lên bản giả 9.9.9 mất 37,5 giây, dữ liệu còn nguyên.
+- Kiểm tra 1.0.0: 503 pytest, 295 vitest, ruff, mypy, eslint, tsc, build, cargo clippy, cargo test 7/7 đều qua trên Mac; Windows do GitHub Actions kiểm tra trước khi phát hành.
+- Chưa thử: điện thoại thật, laptop Windows thật, rút nguồn thật, phát Wi-Fi thật.
+
 2026-12-26 — Đợt 7, phát Wi-Fi từ laptop (V7-702..705 REVIEW; V7-701, V7-706 BLOCKED)
 - Nút bật/tắt Wi-Fi trên Windows, mã QR, số máy đang nối, màn chiếu hai mã, lời báo khi Wi-Fi tự tắt giữa buổi thi, hướng dẫn bật tay trên Mac, giữ laptop Windows không ngủ.
 - Soát độc lập cả nhánh: 0 lỗi nghiêm trọng, 5 lỗi quan trọng, 6 lỗi nhỏ. Đã sửa 5 lỗi quan trọng, mỗi lỗi có test hỏng trước; lỗi nhỏ ghi ở `knownIssues.md`.

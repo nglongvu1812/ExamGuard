@@ -1,10 +1,10 @@
-# Hướng dẫn sử dụng nhanh cho Giáo viên — ExamGuard (v0.2, bản thử)
+# Hướng dẫn sử dụng nhanh cho Giáo viên — ExamGuard 1.0
 
 Tổ chức kiểm tra một lớp bằng laptop của thầy/cô và điện thoại học sinh, **không cần cài đặt và không cần Internet**.
 
 ---
 
-## 0. Trên máy Mac (v0.2, bản thử)
+## 0. Trên máy Mac (chip Intel)
 
 1. Chép **ExamGuard.app** vào một thư mục riêng ghi được, ví dụ tạo thư mục `ExamGuard` trong thư mục nhà (Finder > Đi > Nhà). Đừng để trong **Tài liệu** hay **Màn hình nền** nếu máy bật iCloud Drive cho hai chỗ đó, vì iCloud sẽ tải bài làm của học sinh lên mạng. Đừng chạy thẳng từ thư mục Tải về hoặc từ tệp nén.
 2. Lần mở đầu tiên: app chưa ký nên macOS chặn. Bấm chuột phải vào app, chọn **Mở**, rồi **Mở** lần nữa. Nếu vẫn bị chặn (macOS 15 trở lên), vào **Cài đặt hệ thống > Quyền riêng tư & Bảo mật**, kéo xuống và bấm **Vẫn mở**. Các lần sau chỉ cần nhấp đúp.
@@ -13,14 +13,12 @@ Tổ chức kiểm tra một lớp bằng laptop của thầy/cô và điện th
 5. Dữ liệu nằm trong thư mục **`ExamGuardData`** ngay cạnh app. Muốn chuyển máy, đóng app rồi chép cả app và thư mục này. Chỉ chép mình app thì app mở ra trống, vì dữ liệu còn ở chỗ cũ.
 6. Đang có phòng chờ hoặc đang thi mà đóng cửa sổ, app sẽ hỏi lại. Trong lúc đó máy không tự ngủ, nhưng **gập màn hình thì máy vẫn ngủ**: hãy để mở và cắm sạc.
 
-Mục 1 dưới đây là cho bản Windows v0.1, bản đó còn giao diện cũ. Từ mục 2 trở đi là giao diện v0.2 trên máy Mac.
+## 1. Trên máy Windows
 
-## 1. Khởi chạy lần đầu (Windows, v0.1)
-
-1. Giải nén tệp `ExamGuard-v0.1.0-beta.1-win64-portable.zip` vào một thư mục có quyền ghi (ví dụ `D:\ExamGuard\`).
+1. Giải nén tệp `ExamGuard-v1.0.0-win64-portable.zip` vào một thư mục có quyền ghi (ví dụ `D:\ExamGuard\`).
    > Không giải nén vào `C:\Program Files\` để tránh thiếu quyền ghi dữ liệu.
 2. Chạy tệp **`ExamGuard.exe`**.
-   - Nếu Windows SmartScreen hiện cảnh báo ứng dụng chưa ký số chứng thư thương mại (`beta`), bấm **More info -> Run anyway**.
+   - Nếu Windows SmartScreen hiện cảnh báo ứng dụng chưa ký số, bấm **More info -> Run anyway**.
    - Nếu Windows Firewall hỏi quyền mở mạng nội bộ, tick **Private networks -> Allow access**.
 3. Trình duyệt tự mở giao diện quản trị tại `http://127.0.0.1:8000/` (cửa sổ đen nhỏ là máy chủ nền — **không tắt cửa sổ này khi đang coi thi**, chỉ đóng khi đã kết thúc hoặc nhấn `Ctrl+C` để dừng an toàn).
 4. Toàn bộ CSDL SQLite, ảnh đề, phiếu OMR, biên nhận và bản sao lưu nằm gọn trong thư mục **`ExamGuardData`** cạnh `ExamGuard.exe`.
@@ -41,7 +39,7 @@ App có năm mục: **Tổng quan**, **Lớp học**, **Ngân hàng đề**, **L
 
 - Bấm **Nhập đề từ tệp**, chọn tệp Word (`.docx`), PDF hoặc Excel (`.xlsx`). Mỗi tệp thành một đề mang tên tệp.
 - Khung **câu chờ xem** hiện bản học sinh sẽ thấy và chữ trong tệp gốc. Bấm **Duyệt n câu đã rõ** cho các câu app đọc chắc chắn.
-- Câu thiếu đáp án, hoặc có chỗ app đọc chưa chắc, ở lại trong khung. App không đoán đáp án. Thầy/cô so với tệp gốc, chọn đáp án, sửa chữ nếu cần, rồi bấm **Duyệt câu này**.
+- Câu thiếu đáp án, hoặc có chỗ app đọc chưa chắc, ở lại trong khung. App không đoán đáp án. Câu đúng/sai thì chọn Đúng hoặc Sai cho từng ý; câu trả lời ngắn thì gõ đáp số. Thầy/cô so với tệp gốc, chọn đáp án, sửa chữ nếu cần, rồi bấm **Duyệt câu này**.
 - Đề sửa được bất kỳ lúc nào: đổi tên, đưa câu lên xuống, bỏ câu, thêm câu từ đề khác, ẩn. Buổi thi đã tạo không đổi theo.
 
 ### Bước 3. Tạo bài kiểm tra và mở phòng
@@ -96,6 +94,7 @@ Bấm **Tải Excel** ngay trên trang này để lấy bảng điểm. Buổi �
 - **Mạng Wi-Fi:** laptop nối nhiều mạng thì chọn mạng học sinh đang dùng; mã QR đổi theo. Phần này cũng có các bước kiểm tra khi điện thoại không mở được trang thi.
 - **Wi-Fi của máy này:** lớp nhỏ, khoảng 8 em, có thể dùng Wi-Fi do laptop Windows tự phát, không cần Internet. Bấm **Phát Wi-Fi từ máy này** ở phòng chờ hoặc ở đây; học sinh quét mã Wi-Fi trước, mã phòng sau. Chức năng này chưa thử trên máy Windows thật. Trên Mac, app hiện các bước bật tay.
 - **Ngưỡng mất kết nối:** bao lâu không có tín hiệu thì báo. **Tự tạm khóa bài khi mất mạng lâu** mặc định tắt.
+- **Phiên bản:** khi mở app và máy có mạng, app xem có bản mới không. Có thì trang Tổng quan hiện một dòng báo; bấm vào rồi bấm nút cập nhật, chờ app tự đóng và mở lại. Lớp, đề và bài làm giữ nguyên. Đang có phòng chờ hoặc đang thi thì app không kiểm tra và không cập nhật. Có thể tắt việc tự kiểm tra. Bản v0.1 chưa có chức năng này nên phải thay tay một lần: đóng app, giữ một bản sao của `ExamGuardData`, rồi chép thư mục đó sang cạnh app mới.
 - **Nhật ký** ghi mọi việc đã làm và tự kiểm tra xem có bị sửa bên ngoài app không.
 - Buổi thi đã có học sinh chỉ **ẩn** được. Xem lại ở mục Lịch sử & Kết quả: đánh dấu **Hiện buổi thi đã ẩn**, rồi bấm **Khôi phục**.
 - Chuyển sang laptop mới: đóng app, chép cả app và thư mục `ExamGuardData` sang máy mới.
@@ -106,4 +105,4 @@ Bấm **Tải Excel** ngay trên trang này để lấy bảng điểm. Buổi �
 
 - **Mất điện hoặc tắt đột ngột:** mở lại ExamGuard trên cùng thư mục dữ liệu. Câu đã báo "Đã lưu" được ghi xuống đĩa trước khi báo. Buổi thi sẽ tạm dừng và hỏi có bù giờ không. Nhóm phát triển mới thử bằng cách tắt ngang ứng dụng, chưa thử rút điện thật.
 - **Báo ổ đĩa đầy hoặc không ghi được:** giải phóng dung lượng rồi sao lưu lại. Dữ liệu buổi thi đang mở không bị hỏng.
-- **Phát hành thử nghiệm (`Beta`):** Mọi kết quả sử dụng điểm chính thức cần tuân thủ quy chế kiểm tra hiện hành của nhà trường và Bộ GD&ĐT.
+- **Dùng cho điểm chính thức:** Mọi kết quả sử dụng điểm chính thức cần tuân thủ quy chế kiểm tra hiện hành của nhà trường và Bộ GD&ĐT.
