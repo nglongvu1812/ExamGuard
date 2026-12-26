@@ -394,9 +394,7 @@ describe("màn hình làm bài", () => {
   });
 
   it("không có bộ nhớ thì báo em đừng tải lại trang", async () => {
-    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
-      throw new DOMException("blocked", "SecurityError");
-    });
+    vi.stubGlobal("localStorage", undefined);
     await openExam();
     expect(
       screen.getByText(

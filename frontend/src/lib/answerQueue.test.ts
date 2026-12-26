@@ -276,9 +276,7 @@ describe("answerQueue", () => {
   });
 
   it("không có bộ nhớ: vẫn gửi được, storageOk là false", async () => {
-    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
-      throw new DOMException("blocked", "SecurityError");
-    });
+    vi.stubGlobal("localStorage", undefined);
     const s = server();
     const queue = createAnswerQueue({ attemptId: "att", send: s.send });
     expect(queue.getSnapshot().storageOk).toBe(false);
