@@ -46,7 +46,7 @@ macOS chỉ cho phát Wi-Fi khi đang có một kết nối khác để chia s�
 ## 3. Cho phép Firewall trên Windows (Không cần Admin thường nhật)
 
 - Bản thân `ExamGuard.exe` chạy từ thư mục di động **không cần quyền Administrator** và không ghi vào Windows Registry hay `Program Files`.
-- Ở lần đầu tiên khởi chạy lắng nghe cổng LAN (`0.0.0.0:8000`), Windows Defender Firewall sẽ hiện hộp thoại:
+- Ở lần đầu tiên, và một lần nữa sau khi lên từ bản 1.0, app mở cổng LAN (`0.0.0.0:8000`), Windows Defender Firewall sẽ hiện hộp thoại:
   - Tick **Private networks**. Windows thường xếp mạng mới là **Public**; khi đó phải tick cả **Public networks**, nếu không điện thoại không mở được trang. Xem loại mạng ở *Cài đặt → Mạng & Internet → Thuộc tính*. Nhấn **Allow access**.
 - **Lưu ý bảo mật mạng:** Vì ExamGuard giao tiếp qua **HTTP/WS LAN nội bộ** trong mạng Wi-Fi đóng của lớp học (`ADR-012`), giáo viên không sử dụng ExamGuard trên Wi-Fi công cộng mở/không mật khẩu; đặt mật khẩu WPA2/WPA3 riêng cho Router lớp thi và đổi sau khi kết thúc buổi kiểm tra nếu cần.
 

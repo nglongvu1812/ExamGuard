@@ -11,7 +11,7 @@ flowchart TD
   R --- S
 ```
 
-- Teacher mở `ExamGuard.exe`, launcher kiểm tra cấu hình/dữ liệu, migrate có backup, khởi chạy server chỉ khi được phép, mở UI cục bộ.
+- Teacher mở `ExamGuard.exe` hoặc `ExamGuard.app` (cửa sổ Tauri, ADR-017 và ADR-028); app chạy ẩn máy chủ trong `examguard-server`, launcher kiểm tra cấu hình/dữ liệu, migrate có backup, khởi chạy server chỉ khi được phép, mở UI cục bộ.
 - Điện thoại vào cùng AP/router (router không cần WAN). Địa chỉ server hiển thị động theo interface local, ví dụ `http://192.168.x.y:<port>`; QR tương ứng.
 - Teacher UI và Student UI là hai gói frontend riêng (`dist/admin`, `dist/student`); server xác thực quyền.
 - Hai cổng trong một tiến trình (ADR-017): cổng quản trị chỉ nghe `127.0.0.1` và chỉ nhận `Host` là `127.0.0.1` hoặc `localhost`; cổng học sinh nghe trên LAN và chỉ có đường dẫn trong `STUDENT_ROUTES` (`backend/app/student_app.py`).

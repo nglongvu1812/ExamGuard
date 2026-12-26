@@ -1,6 +1,8 @@
 # Active Context — Agent cập nhật sau mọi phiên
 
-## Current focus (2026-12-26)
+## Current focus (2026-12-27)
+
+- Bản 1.1.0, app Windows có cửa sổ Tauri (V11-101..104 `REVIEW`, ADR-028): mã, kiểm tra và thử trên máy bàn Windows 11 xong. Chưa phát hành. Bước tiếp theo: xem GitHub dựng lại cả bản Mac có đạt không, rồi mới phát hành khi người dùng đồng ý.
 
 - Bản 1.0.0 (V10-101..110 `REVIEW`) đã kiểm tra, dựng và chạy thử trên máy bàn Windows 11 thật ngày 26/12; sửa hai lỗi chỉ có trên Windows (xem `progress.md`). Đã phát hành công khai `v1.0.0` ngày 26/12 từ commit `398cfb2`. Bước tiếp theo: thử bằng điện thoại thật, thử phát Wi-Fi trên laptop có card Wi-Fi.
 

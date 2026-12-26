@@ -1,5 +1,13 @@
 # Changelog — ExamGuard
 
+## v1.1.0 (chưa phát hành)
+
+- Bản Windows có cửa sổ riêng như bản Mac: không còn cửa sổ đen, không mở tab trình duyệt. Đóng app là máy chủ dừng; đang có phòng chờ hoặc đang thi thì app hỏi trước.
+- Máy chủ gặp sự cố giữa giờ thì app tự chạy lại, học sinh vẫn dùng địa chỉ cũ.
+- Bản 1.0.0 tự cập nhật lên được. Sau lần đó Windows hỏi tường lửa lại một lần.
+
+Chưa thử được: điện thoại thật, laptop Windows, Windows 10.
+
 ## v1.0.0 (2026-12-26)
 
 Gồm mọi thay đổi của v0.2 (đợt 1 đến 7) và những việc dưới đây.

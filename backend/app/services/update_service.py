@@ -80,7 +80,10 @@ def running_program() -> Path | None:
     exe = Path(sys.executable).resolve()
     if sys.platform == "darwin":
         return next((p for p in exe.parents if p.suffix == ".app"), None)
-    return exe if sys.platform == "win32" else None
+    # On Windows this is the server in examguard-server, and the program the teacher opens is one folder up.
+    if sys.platform == "win32" and exe.parent.name == "examguard-server":
+        return exe.parent.parent / "ExamGuard.exe"
+    return None
 
 
 def _release_source() -> str:
@@ -104,6 +107,7 @@ def _new_name(program: Path) -> str:
 
 
 def _server_inside(program: Path) -> Path:
+    """What answers ``--version`` and ``--finish-update``. ExamGuard.exe passes both on to its server."""
     if program.suffix == ".app":
         return program / "Contents" / "Resources" / "examguard-server" / "examguard-server"
     return program
@@ -156,7 +160,7 @@ class Updater:
         self.url = url or _release_source()
         self.downloads = DOWNLOADS_URL if self.url == LATEST_URL else self.url.rsplit("/", 1)[0] + "/"
         self.quit: Callable[[], None] = lambda: None
-        # On macOS the window is another program, and it has to be gone before the new one opens.
+        # The window is another program, and it has to be gone before the new one opens.
         self.app_pid = 0
         self.release: Release | None = None
         self.state: State = "idle"

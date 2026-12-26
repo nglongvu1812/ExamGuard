@@ -1,5 +1,15 @@
 # Progress Log — không được tự bịa trạng thái
 
+2026-12-27 — v1.1.0, app Windows có cửa sổ riêng (V11-101..104): REVIEW, chưa phát hành
+- Vỏ Tauri chạy trên Windows (ADR-028). `ExamGuard.exe` là cửa sổ, máy chủ chạy ẩn trong `examguard-server`.
+- Bản 1.0.0 đã phát hành, mở như giáo viên dùng, tự lên 1.1.0 trong 9,9 giây; dữ liệu còn nguyên, `_internal` cũ được dọn. `check_update.py`: 1.0.0 lên 1.1.0 mất 7,6 giây, 1.1.0 lên bản giả 9.9.9 mất 8,0 giây.
+- Chạy từ thư mục có dấu tiếng Việt: mở 4,5 giây; nhập ba đề mẫu và một trang quét tự tạo; 45 máy ảo qua địa chỉ LAN, lưu đáp án p95 75 ms. Tắt ngang máy chủ sau lượt thi: tự chạy lại sau 2,8 giây, đúng cổng cũ, 225/225 đáp án còn đủ.
+- Đóng khi có phòng chờ: app hỏi; dấu X và "Ở lại" giữ app chạy, chỉ nút "Đóng ExamGuard" mới đóng. Cửa sổ bị tắt ngang thì máy chủ tự dừng sau 1,6 giây. Tải Excel, PDF, ảnh được. Thiếu WebView2 (giả lập) thì mở bằng trình duyệt.
+- Lỗi tìm thấy và đã sửa: `tauri-plugin-dialog` trên Windows báo Esc và dấu X như nút thứ hai, tức là sẽ đóng app giữa buổi thi.
+- Kiểm tra: 504 pytest qua, 5 bỏ qua (chỉ dành cho macOS/Linux); 295 vitest, 7 cargo test, clippy, ruff, mypy, eslint, tsc đều qua. Mã vỏ cho Mac mới soát kiểu bằng biên dịch chéo.
+- Phần lái trang tự động dùng một bản vỏ dựng riêng có cổng soi lỗi; cập nhật từ 1.0.0 dùng đúng gói phát hành.
+- Chưa thử: điện thoại thật, laptop, Windows 10, tường lửa từ máy khác; vỏ Mac chưa biên dịch lại sau khi sửa.
+
 2026-12-26 — v1.0.0 trên máy Windows 11 thật (V10-109, V10-110): REVIEW
 - Máy bàn, mạng dây, không có card Wi-Fi. 485 pytest qua, 20 bỏ qua (chỉ dành cho macOS/Linux); 295 vitest, ruff, mypy, eslint, tsc, build qua.
 - Dựng được `ExamGuard.exe` 1.0.0. Cập nhật thật lên bản giả 9.9.9: qua `check_update.py` 8,7 giây, qua cửa sổ đen như giáo viên dùng 12,8 giây; dữ liệu còn nguyên, không để lại tệp thừa.

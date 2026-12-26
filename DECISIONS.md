@@ -226,6 +226,17 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Migration and test plan: không đổi cấu trúc cơ sở dữ liệu. `test_v10_update.py`; `tools/check_update.py` chạy một lần cập nhật thật giữa hai bản dựng, cả trên Windows và macOS, trước mỗi lần phát hành.
 - Approval/evidence: từ 1.0.0 lên bản giả 9.9.9 mất 37,5 giây trên Mac, 12,8 giây trên Windows 11 thật; dữ liệu còn nguyên.
 
+## ADR-028 — Bản Windows dùng cửa sổ Tauri như bản Mac — Accepted
+
+- Date / owner: 2026-12-26, người dùng yêu cầu "dùng tauri build thành app desktop" và duyệt việc cài công cụ dựng.
+- Context: bản Windows 1.0.0 mở một cửa sổ đen và một tab trình duyệt. Tắt nhầm cửa sổ đen là cả lớp mất kết nối. ADR-017 đã chọn Tauri nhưng mới dựng cho Mac.
+- Decision: dùng chung vỏ `desktop/tauri` cho hai hệ điều hành. `ExamGuard.exe` là cửa sổ; máy chủ PyInstaller nằm trong thư mục `examguard-server` cạnh nó và chạy ẩn. Vẫn là tệp `.zip` giải nén ra dùng, `ExamGuardData` nằm cạnh `ExamGuard.exe`. `ExamGuard.exe` chuyển `--version` và `--finish-update` cho máy chủ, vì bản 1.0.0 đã phát hành gọi đúng tên tệp đó khi tự cập nhật. Khi đổi bản, thư mục `_internal` của 1.0.0 được dọn. Máy không có WebView2 thì mở theo kiểu cũ: cửa sổ đen và trình duyệt.
+- Alternatives considered: bộ cài NSIS/MSI (cần thêm bước cài, đổi chỗ để dữ liệu, 1.0.0 không tự lên được); gói WebView2 vào tệp tải (thêm khoảng 150 MB trong khi Windows 11 có sẵn); giữ trình duyệt và chỉ ẩn cửa sổ đen (không còn chỗ để tắt máy chủ và hỏi trước khi đóng).
+- Consequences: dựng bản Windows cần Rust và Visual Studio Build Tools. Đường dẫn chương trình mở cổng đổi nên Windows hỏi tường lửa lại một lần sau khi cập nhật. WebView2 giữ bộ nhớ đệm ở `%LOCALAPPDATA%\vn.examguard.app`, ngoài thư mục app.
+- Security/privacy/fairness impact: như ADR-017: khóa ngẫu nhiên truyền qua stdin, trang quản trị chỉ mở trong app. Khi phải mở bằng trình duyệt thì dùng lại PIN. Chưa có chữ ký số nên SmartScreen vẫn cảnh báo.
+- Migration and test plan: không đổi cơ sở dữ liệu. `cargo test` và `test_v02_app_process.py` chạy cả trên Windows; `tools/check_update.py` thử cập nhật từ bản 1.0.0 đã phát hành.
+- Approval/evidence: trên máy bàn Windows 11 thật, bản 1.0.0 đã phát hành tự lên 1.1.0 trong 9,9 giây, dữ liệu còn nguyên; số đo khác ở `memory-bank/progress.md`.
+
 ## New ADR template
 
 ```text

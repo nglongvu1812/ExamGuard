@@ -34,7 +34,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-APP_RELEASE_VERSION = "1.0.0"
+APP_RELEASE_VERSION = "1.1.0"
 DEFAULT_STUDENT_PORT = 8000
 DEFAULT_ADMIN_PORT = 8001
 STUDENT_PORT_FILE = "student.port"

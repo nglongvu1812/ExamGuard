@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "1.0.0"
+    [string]$Version = "1.1.0"
 )
 
 $ErrorActionPreference = "Stop"
@@ -17,6 +17,10 @@ $PyInstallerExe = Join-Path $RepoRoot "backend\.venv\Scripts\pyinstaller.exe"
 if (-not (Test-Path $PyInstallerExe)) {
     throw "PyInstaller not found at $PyInstallerExe. Run: backend\.venv\Scripts\pip.exe install pyinstaller"
 }
+$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
+if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    throw "Rust is missing: install it from https://rustup.rs, with the C++ part of Visual Studio Build Tools"
+}
 
 Write-Host "=== 1. Build Offline Frontend SPA ===" -ForegroundColor Cyan
 Push-Location (Join-Path $RepoRoot "frontend")
@@ -27,29 +31,46 @@ try {
     Pop-Location
 }
 
-Write-Host "=== 2. Build Portable Onedir EXE (PyInstaller) ===" -ForegroundColor Cyan
+Write-Host "=== 2a. Build the window, ExamGuard.exe (Tauri) ===" -ForegroundColor Cyan
+Push-Location (Join-Path $RepoRoot "desktop\tauri")
+try {
+    & (Join-Path $RepoRoot "frontend\node_modules\.bin\tauri.cmd") build --no-bundle
+    Assert-Ok "tauri build"
+} finally {
+    Pop-Location
+}
+
+Write-Host "=== 2b. Build the server (PyInstaller) ===" -ForegroundColor Cyan
 $DistDir = Join-Path $RepoRoot "dist"
 $BuildDir = Join-Path $RepoRoot "build\pyinstaller"
+$ServerDir = Join-Path $RepoRoot "build\server"
 $ReleaseDir = Join-Path $DistDir "release"
 New-Item -ItemType Directory -Force -Path $DistDir, $BuildDir, $ReleaseDir | Out-Null
 
 Push-Location $RepoRoot
 try {
-    & $PyInstallerExe --noconfirm --clean --distpath $DistDir --workpath $BuildDir (Join-Path $RepoRoot "desktop\examguard.spec")
+    & $PyInstallerExe --noconfirm --clean --distpath $ServerDir --workpath $BuildDir (Join-Path $RepoRoot "desktop\examguard.spec")
     Assert-Ok "pyinstaller examguard.spec"
 } finally {
     Pop-Location
 }
 
 $BundleDir = Join-Path $DistDir "ExamGuard"
+# Start clean, but never touch exam data someone made by opening the program right here.
+New-Item -ItemType Directory -Force -Path $BundleDir | Out-Null
+Get-ChildItem -Force $BundleDir | Where-Object Name -ne "ExamGuardData" | Remove-Item -Recurse -Force
+Copy-Item -Recurse (Join-Path $ServerDir "examguard-server") (Join-Path $BundleDir "examguard-server")
 $ExePath = Join-Path $BundleDir "ExamGuard.exe"
+Copy-Item (Join-Path $RepoRoot "desktop\tauri\target\release\examguard.exe") $ExePath
 if (-not (Test-Path $ExePath)) {
     throw "Executable missing after build: $ExePath"
 }
 
 Write-Host "=== 3. Smoke Check Built EXE Version ===" -ForegroundColor Cyan
-$VerOut = & $ExePath --version
+# A window program: PowerShell waits for it, and sees its answer, only through a pipe.
+$VerOut = & $ExePath --version | Out-String
 Assert-Ok "ExamGuard.exe --version"
+if ($VerOut.Trim() -ne "ExamGuard $Version") { throw "Unexpected answer to --version: '$VerOut'" }
 Write-Host "Version check: $VerOut" -ForegroundColor Green
 
 Write-Host "=== 4. Bundle Offline Guides, Samples & Release Archive ===" -ForegroundColor Cyan
@@ -84,7 +105,8 @@ if (Test-Path $ZipPath) {
     Remove-Item -Force $ZipPath
 }
 
-Compress-Archive -Path "$BundleDir\*" -DestinationPath $ZipPath -CompressionLevel Optimal
+$Content = Get-ChildItem -Force $BundleDir | Where-Object Name -ne "ExamGuardData" | ForEach-Object FullName
+Compress-Archive -Path $Content -DestinationPath $ZipPath -CompressionLevel Optimal
 $HashObj = Get-FileHash -Path $ZipPath -Algorithm SHA256
 $ShaLine = "$($HashObj.Hash.ToLowerInvariant())  $ZipName"
 $ShaPath = "$ZipPath.sha256"

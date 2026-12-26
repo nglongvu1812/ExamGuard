@@ -4,6 +4,7 @@
 
 - Chưa thử: iPhone và Android thật, rút nguồn thật, phát Wi-Fi thật. Bản Windows đã chạy thử trên một máy bàn Windows 11 thật (không có card Wi-Fi); máy học sinh là máy ảo chạy ngay trên máy đó, nên tường lửa chưa được thử từ máy khác.
 - Windows có thể xếp mạng của lớp là Public. Khi đó phải cho phép ExamGuard trên Public networks thì điện thoại mới vào được.
+- Từ 1.1.0, bản Windows dùng WebView2: bộ nhớ đệm nằm ở `%LOCALAPPDATA%\vn.examguard.app`, ngoài thư mục app. Sau khi lên từ 1.0.0, Windows hỏi tường lửa lại một lần vì tên chương trình máy chủ đổi. Chưa thử trên Windows 10.
 - App chưa ký số nên Windows SmartScreen và macOS cảnh báo ở lần mở đầu. Bản Mac chỉ cho máy Intel.
 - Tự cập nhật: chỉ kiểm tra SHA-256 do GitHub công bố, chưa có khóa ký riêng (ADR-027). Tải dở phải tải lại từ đầu. Chỉ kiểm tra một lần mỗi khi mở app.
 - Tự cập nhật: mất điện đúng lúc đang đổi tên tệp (dưới một giây) thì app có thể thiếu tệp. Dữ liệu không bị đụng tới; bản cũ còn trong thư mục `.examguard-old` cạnh app, hoặc tải lại app.

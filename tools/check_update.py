@@ -23,6 +23,8 @@ from pathlib import Path
 
 KEY = "e" * 64
 MAC = sys.platform == "darwin"
+# Stands for the app window: the new version waits until the parent of the server is gone.
+WINDOW = [sys.executable, "-c", "import subprocess, sys; subprocess.call(sys.argv[1:])"]
 
 
 def call(port: int, path: str, token: str = "", method: str = "GET") -> dict:
@@ -64,17 +66,17 @@ def main() -> int:
         home.mkdir()
         shutil.copytree(source / "ExamGuard.app", home / "ExamGuard.app", symlinks=True)
         program = home / "ExamGuard.app/Contents/Resources/examguard-server/examguard-server"
-        # The shell stands for the app window: the new version waits until it is gone.
-        command = ["/bin/sh", "-c", '"$@"; exit 0', "sh", str(program)]
     else:
         shutil.copytree(source, home, ignore=shutil.ignore_patterns("ExamGuardData"))
-        command = [str(home / "ExamGuard.exe")]
+        program = home / "examguard-server" / "examguard-server.exe"
+        if not program.exists():
+            program = home / "ExamGuard.exe"  # 1.0.0 was the server itself
     data = home / "ExamGuardData"
     data.mkdir()
     (data / "keep.txt").write_text("bài làm", encoding="utf-8")
 
     old = subprocess.Popen(
-        [*command, "--app", "--data-dir", str(data)],
+        [*WINDOW, str(program), "--app", "--data-dir", str(data)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,

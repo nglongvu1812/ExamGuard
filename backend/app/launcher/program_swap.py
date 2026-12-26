@@ -22,6 +22,8 @@ DATA_FOLDER = "ExamGuardData"
 RESULT_FILE = "result.json"
 ASIDE = ".examguard-old"
 ARRIVING = ".examguard-new"
+# ExamGuard 1.0.0 for Windows kept its files here. Nothing uses them after the update.
+RETIRED = "_internal"
 STOP_WAIT_S = 120.0
 # Windows may keep a file for a moment after its program ended, and virus scanners look at new files.
 MOVE_WAIT_S = 20.0
@@ -62,6 +64,10 @@ def replace_program(staged: Path, home: Path, names: dict[str, str]) -> None:
             shutil.copy2(source, arriving / name)
     done: list[str] = []
     try:
+        # Only a folder PyInstaller made, never one of the teacher's own.
+        if RETIRED not in names and (home / RETIRED / "base_library.zip").is_file():
+            move(home / RETIRED, aside / RETIRED)
+            done.append(RETIRED)
         for name, wanted in names.items():
             if (home / wanted).exists():
                 move(home / wanted, aside / wanted)
@@ -93,8 +99,22 @@ def start_apart(command: list[str], cwd: Path) -> None:
 
 
 def _still_runs(pid: int) -> bool:
-    if sys.platform == "win32" or pid <= 1:
-        return False  # Windows: the lock on the data folder says it all, and os.kill would end the program
+    if pid <= 1:
+        return False
+    if sys.platform == "win32":  # os.kill would end the program there
+        import ctypes
+
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        process = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+        if not process:
+            return False
+        try:
+            return bool(kernel32.WaitForSingleObject(process, 0) == 0x102)  # WAIT_TIMEOUT: not ended yet
+        finally:
+            kernel32.CloseHandle(process)
     try:
         os.kill(pid, 0)
     except OSError:

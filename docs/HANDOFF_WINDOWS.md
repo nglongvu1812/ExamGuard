@@ -4,6 +4,8 @@ Viết ngày 26/12/2026. Phiên trước chạy trên Mac Intel. Phiên mới tr
 
 > **Cập nhật cuối ngày 26/12:** mục 3 đã làm trên máy bàn Windows 11, trừ điện thoại thật, phát Wi-Fi (máy không có card) và bốn đề thật. Kết quả ở `memory-bank/progress.md`. Mục 4 cũng đã xong: `v1.0.0` đã phát hành.
 
+> **Từ 1.1.0 (ADR-028):** dựng bản Windows cần thêm Rust và phần C++ của Visual Studio Build Tools. Các chỗ nói về cửa sổ đen bên dưới chỉ đúng với 1.0.0.
+
 ## 1. Mục tiêu người dùng đặt ra
 
 Cài GitHub CLI, làm hết những gì tự làm được để đạt bản cuối, thử với bốn đề thật và sửa lỗi, viết phần tự cập nhật, nâng version lên 1.0, gộp và push `master`, phát hành bản dựng, viết lại README theo cấu trúc cũ. Ngày 26/12 người dùng đổi cách dựng bản Windows: clone về và dựng ngay trên máy Windows thật.

@@ -241,6 +241,17 @@ Theo mục tiêu người dùng đặt ngày 2026-12-26. Nhánh `feat/v10-final`
 | V10-109 | REVIEW | Tự tìm bản mới, cập nhật bằng một nút, không chạy trong giờ thi |
 | V10-110 | REVIEW | Phiên bản 1.0.0, quy trình dựng và phát hành, tài liệu |
 
+## v1.1 — App Windows có cửa sổ riêng
+
+Người dùng duyệt ngày 2026-12-26. ADR-028.
+
+| ID | Status | Definition of Done |
+| --- | --- | --- |
+| V11-101 | REVIEW | Mở `ExamGuard.exe` ra một cửa sổ, không có cửa sổ đen; đóng app thì máy chủ dừng; đang thi thì hỏi trước |
+| V11-102 | REVIEW | Máy chủ chết thì tự chạy lại, đúng cổng cũ, không mất đáp án |
+| V11-103 | REVIEW | Bản 1.0.0 đã phát hành tự lên được 1.1.0, dữ liệu còn nguyên |
+| V11-104 | REVIEW | Script dựng, GitHub Actions và tài liệu |
+
 Vẫn chờ thiết bị: V2-114, V2-209, V3-307, V7-701, V7-706.
 
 ## Quy tắc cập nhật

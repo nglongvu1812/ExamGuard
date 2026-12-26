@@ -20,8 +20,6 @@ from conftest import Room, launch_token
 ROOT = Path(__file__).resolve().parents[2]
 KEY = "e" * 64
 
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="app shell targets macOS first")
-
 
 class Server:
     """``launcher.py --app`` as the Tauri shell runs it."""
@@ -245,6 +243,7 @@ def test_busy_is_reported_even_when_keep_awake_fails() -> None:
     assert events == [{"event": "busy", "busy": True}]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no pty module")
 @pytest.mark.parametrize("in_terminal", [True, False])
 def test_command_line_run_shows_the_key_only_in_a_terminal(tmp_path: Path, in_terminal: bool) -> None:
     """Without the app, a teacher who closes the tab reopens it from the address in the terminal."""
@@ -269,10 +268,11 @@ def test_command_line_run_shows_the_key_only_in_a_terminal(tmp_path: Path, in_te
         os.close(reader)
 
 
-PACKAGED = ROOT / "build" / "server" / "examguard-server" / "examguard-server"
+EXE = ".exe" if sys.platform == "win32" else ""
+PACKAGED = ROOT / "build" / "server" / "examguard-server" / f"examguard-server{EXE}"
 
 
-@pytest.mark.skipif(not PACKAGED.is_file(), reason="run tools/build_mac_app.sh server first")
+@pytest.mark.skipif(not PACKAGED.is_file(), reason="build the server first")
 def test_packaged_server_reaches_ready(tmp_path: Path) -> None:
     started = time.monotonic()
     server = Server(tmp_path, "--student-port", "0", program=[str(PACKAGED)])

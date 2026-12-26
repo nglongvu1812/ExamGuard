@@ -269,6 +269,55 @@ def test_when_a_file_cannot_be_replaced_the_old_version_comes_back(
     assert after.status().installed == ("failed" if step < moves else "ok")
 
 
+@pytest.mark.parametrize("blocked", [False, True])
+def test_the_old_files_of_1_0_0_go_away_with_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, blocked: bool
+) -> None:
+    """1.0.0 for Windows was the server itself, with its files in _internal. Now ExamGuard.exe is the window."""
+    home, staged = tmp_path / "home", tmp_path / "files"
+    for folder in (home / "_internal", staged / "examguard-server"):
+        folder.mkdir(parents=True)
+    (home / "_internal" / "base_library.zip").write_text("old", encoding="utf-8")
+    (home / "ExamGuard.exe").write_text("old", encoding="utf-8")
+    (staged / "ExamGuard.exe").write_text("new", encoding="utf-8")
+    names = {name: name for name in ("ExamGuard.exe", "examguard-server")}
+    if blocked:
+        real = program_swap.move
+
+        def in_use(source: Path, target: Path) -> None:
+            if target == home / "examguard-server":
+                raise PermissionError("in use")
+            real(source, target)
+
+        monkeypatch.setattr(program_swap, "move", in_use)
+        with pytest.raises(PermissionError):
+            program_swap.replace_program(staged, home, names)
+    else:
+        program_swap.replace_program(staged, home, names)
+    assert (home / "ExamGuard.exe").read_text(encoding="utf-8") == ("old" if blocked else "new")
+    assert (home / "_internal" / "base_library.zip").exists() is blocked
+    assert (home / "examguard-server").exists() is not blocked
+
+
+def test_a_folder_of_the_teacher_with_that_name_stays(tmp_path: Path) -> None:
+    home, staged = tmp_path / "home", tmp_path / "files"
+    (home / "_internal").mkdir(parents=True)
+    (home / "_internal" / "de-thi.docx").write_text("đề", encoding="utf-8")
+    staged.mkdir()
+    (staged / "ExamGuard.exe").write_text("new", encoding="utf-8")
+    program_swap.replace_program(staged, home, {"ExamGuard.exe": "ExamGuard.exe"})
+    assert (home / "_internal" / "de-thi.docx").exists()
+
+
+def test_the_swap_waits_until_the_window_is_gone() -> None:
+    window = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+    try:
+        assert program_swap._still_runs(window.pid)
+    finally:
+        window.communicate(b"\n", timeout=30)
+    assert not program_swap._still_runs(window.pid)
+
+
 def test_a_server_that_does_not_stop_is_left_alone(
     updater: Updater, releases: Releases, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng nhanh cho Giáo viên — ExamGuard 1.0
+# Hướng dẫn sử dụng nhanh cho Giáo viên — ExamGuard 1.1
 
 Tổ chức kiểm tra một lớp bằng laptop của thầy/cô và điện thoại học sinh, **không cần cài đặt và không cần Internet**.
 
@@ -15,12 +15,14 @@ Tổ chức kiểm tra một lớp bằng laptop của thầy/cô và điện th
 
 ## 1. Trên máy Windows
 
-1. Giải nén tệp `ExamGuard-v1.0.0-win64-portable.zip` vào một thư mục có quyền ghi (ví dụ `D:\ExamGuard\`).
+1. Giải nén tệp `ExamGuard-v1.1.0-win64-portable.zip` vào một thư mục có quyền ghi (ví dụ `D:\ExamGuard\`).
    > Không giải nén vào `C:\Program Files\` để tránh thiếu quyền ghi dữ liệu.
 2. Chạy tệp **`ExamGuard.exe`**.
    - Nếu Windows SmartScreen hiện cảnh báo ứng dụng chưa ký số, bấm **More info -> Run anyway**.
-   - Nếu Windows Firewall hỏi quyền mở mạng nội bộ, tick **Private networks**, tick cả **Public networks** nếu Windows đang xếp mạng của lớp là Public, rồi bấm **Allow access**.
-3. Trình duyệt tự mở giao diện quản trị tại `http://127.0.0.1:8000/` (cửa sổ đen nhỏ là máy chủ nền — **không tắt cửa sổ này khi đang coi thi**, chỉ đóng khi đã kết thúc hoặc nhấn `Ctrl+C` để dừng an toàn).
+   - Nếu Windows Firewall hỏi quyền mở mạng nội bộ, tick **Private networks**, tick cả **Public networks** nếu Windows đang xếp mạng của lớp là Public, rồi bấm **Allow access**. Sau khi lên từ bản 1.0, Windows hỏi lại một lần nữa.
+3. Trang giáo viên hiện ngay trong cửa sổ app, không cần mã PIN. Ai dùng được máy đang mở app thì dùng được trang giáo viên, nên hãy **khóa màn hình** (Windows + L) khi rời máy.
+   - Đang có phòng chờ hoặc đang thi mà đóng cửa sổ, app sẽ hỏi lại. Đóng app là máy chủ dừng.
+   - Máy thiếu WebView2 (hiếm, thường là Windows 10 cũ) thì app mở bằng trình duyệt kèm một cửa sổ đen. Khi đó **đừng tắt cửa sổ đen lúc đang thi**.
 4. Toàn bộ CSDL SQLite, ảnh đề, phiếu OMR, biên nhận và bản sao lưu nằm gọn trong thư mục **`ExamGuardData`** cạnh `ExamGuard.exe`.
 
 ---

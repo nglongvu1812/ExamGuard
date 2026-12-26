@@ -77,7 +77,7 @@ Tải bản mới nhất ở trang [**Releases**](https://github.com/nglongvu181
 
 | Máy | Tệp cần tải | Cách mở |
 | :--- | :--- | :--- |
-| Windows 10/11 64-bit | `ExamGuard-v…-win64-portable.zip` | Nhấp đúp `ExamGuard.exe`, giữ cửa sổ đen mở trong suốt buổi thi |
+| Windows 10/11 64-bit | `ExamGuard-v…-win64-portable.zip` | Giải nén, rồi nhấp đúp `ExamGuard.exe` |
 | Mac chip Intel | `ExamGuard-v…-macos-intel.zip` | Mở `ExamGuard.app` |
 
 > [!NOTE]
@@ -144,12 +144,12 @@ Chi tiết ở [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY_AND_FAIRNESS.md](SE
 | **Giao diện** | React 18, TypeScript 5 (strict), Vite 6, Tailwind CSS 4, KaTeX, Be Vietnam Pro |
 | **Đọc đề** | python-docx, lxml, pypdf, openpyxl, Tesseract (tiếng Việt), bộ đọc MathType và mô hình nhận bố cục tự viết |
 | **Đề giấy** | ReportLab, NumPy, Pillow |
-| **Đóng gói** | PyInstaller (Windows và máy chủ trên Mac), Tauri 2 và Rust (cửa sổ app Mac) |
+| **Đóng gói** | Tauri 2 và Rust (cửa sổ app), PyInstaller (máy chủ bên trong) |
 | **Chất lượng** | pytest, Vitest, Ruff, mypy, ESLint, Clippy, GitHub Actions trên Windows và macOS |
 
 ## Phát triển
 
-**Cần có:** Git, Python 3.12 và Node.js 20 trở lên (GitHub Actions dùng bản 22). Dựng app Mac cần thêm [Rust](https://rustup.rs).
+**Cần có:** Git, Python 3.12 và Node.js 20 trở lên (GitHub Actions dùng bản 22). Dựng bản phát hành cần thêm [Rust](https://rustup.rs); trên Windows cần cả phần C++ của [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/).
 
 ### Chạy từ mã nguồn
 
@@ -199,7 +199,7 @@ ExamGuard/
 │   ├── alembic/            Các bước nâng cấp cơ sở dữ liệu
 │   └── tests/
 ├── frontend/src/           Trang giáo viên và trang học sinh, dựng thành hai gói riêng
-├── desktop/                Trình khởi chạy, cấu hình PyInstaller, vỏ app Mac (Tauri)
+├── desktop/                Trình khởi chạy, cấu hình PyInstaller, cửa sổ app (Tauri)
 ├── tools/                  Kiểm tra, đóng gói, đo tải
 ├── samples/                Danh sách lớp và đề mẫu, toàn dữ liệu giả
 └── docs/                   Cẩm nang và ghi chú phát hành

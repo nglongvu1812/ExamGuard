@@ -1,6 +1,8 @@
 //! The Python server as a child process: its JSON events, and how often it may be restarted.
 
 use std::collections::VecDeque;
+use std::path::Path;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -65,16 +67,60 @@ impl RestartBudget {
     }
 }
 
-/// The packaged server inside ExamGuard.app, or (from a source checkout) the Python launcher.
-pub fn server_command(resources: &std::path::Path) -> std::process::Command {
-    let packaged = resources.join("examguard-server").join("examguard-server");
-    if packaged.is_file() {
-        return std::process::Command::new(packaged);
-    }
-    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut cmd = std::process::Command::new(repo.join("backend/.venv/bin/python"));
-    cmd.arg(repo.join("desktop/launcher.py"));
+/// The packaged server in ExamGuard.app or next to ExamGuard.exe, or (from a source checkout) the Python launcher.
+pub fn server_command(resources: &Path) -> Command {
+    let packaged = resources
+        .join("examguard-server")
+        .join(format!("examguard-server{}", std::env::consts::EXE_SUFFIX));
+    let mut cmd = if packaged.is_file() {
+        Command::new(packaged)
+    } else {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let python = if cfg!(windows) { "Scripts/python.exe" } else { "bin/python" };
+        let mut cmd = Command::new(repo.join("backend/.venv").join(python));
+        cmd.arg(repo.join("desktop/launcher.py"));
+        cmd
+    };
+    hide_console(&mut cmd);
     cmd
+}
+
+/// The server is a console program; on Windows it would open a black window of its own.
+fn hide_console(_cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        _cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+}
+
+/// What a version that updates itself asks of the new ExamGuard.exe. ExamGuard 1.0.0 was the server itself, so
+/// these have to go on working under this name. Returns the exit code, or None to open the window as usual.
+#[cfg(windows)]
+pub fn run_for_updater(resources: &Path, args: &[std::ffi::OsString]) -> Option<i32> {
+    let first = args.first()?.to_str()?;
+    if first != "--version" && first != "--finish-update" {
+        return None;
+    }
+    let mut cmd = server_command(resources);
+    cmd.args(args).stdin(std::process::Stdio::null());
+    if first == "--finish-update" {
+        // It replaces this very program, so it has to go on alone, and there is no window to print to.
+        cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        return Some(if cmd.spawn().is_ok() { 0 } else { 1 });
+    }
+    Some(cmd.status().ok().and_then(|s| s.code()).unwrap_or(1))
+}
+
+/// Without WebView2 there is no window: the server then opens the teacher page in the browser, as in 1.0.
+#[cfg(windows)]
+pub fn open_in_browser(resources: &Path, data_dir: &Path) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+    let mut cmd = server_command(resources);
+    cmd.arg("--data-dir").arg(data_dir).creation_flags(CREATE_NEW_CONSOLE);
+    cmd.spawn().map(|_| ())
 }
 
 #[cfg(test)]

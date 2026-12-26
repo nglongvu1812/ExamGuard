@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller onedir build spec: ExamGuard.exe on Windows, the server inside ExamGuard.app on macOS."""
+"""PyInstaller onedir build spec: the server that ExamGuard.exe (Windows) and ExamGuard.app (macOS) start."""
 
 import sys
 
@@ -12,8 +12,21 @@ BACKEND = ROOT / "backend"
 FRONTEND_DIST = ROOT / "frontend" / "dist"
 ICON_PATH = ROOT / "frontend" / "public" / "favicon.ico"
 IS_MAC = sys.platform == "darwin"
-# On macOS the Tauri shell is ExamGuard.app; this is only the server it starts.
-NAME = "examguard-server" if IS_MAC else "ExamGuard"
+NAME = "examguard-server"
+
+version_info = None
+if sys.platform == "win32":
+    from PyInstaller.utils.win32 import versioninfo as vi
+
+    # The Windows firewall asks about this program by its description.
+    names = [vi.StringStruct("FileDescription", "ExamGuard"), vi.StringStruct("ProductName", "ExamGuard")]
+    version_info = vi.VSVersionInfo(
+        ffi=vi.FixedFileInfo(),
+        kids=[
+            vi.StringFileInfo([vi.StringTable("042A04B0", names)]),
+            vi.VarFileInfo([vi.VarStruct("Translation", [0x042A, 1200])]),
+        ],
+    )
 
 hiddenimports = [
     *collect_submodules("app"),
@@ -79,6 +92,7 @@ exe = EXE(
     exclude_binaries=True,
     name=NAME,
     icon=str(ICON_PATH) if ICON_PATH.exists() and not IS_MAC else None,
+    version=version_info,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

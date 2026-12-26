@@ -1,4 +1,4 @@
-//! Where ExamGuardData lives: next to ExamGuard.app, so the folder can be copied as a whole.
+//! Where ExamGuardData lives: next to ExamGuard.app or ExamGuard.exe, so the folder can be copied as a whole.
 
 use std::path::{Path, PathBuf};
 
@@ -62,6 +62,19 @@ mod tests {
         assert_eq!(data_dir_for(exe), Err(DataDirError::Translocated));
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn folder_that_cannot_be_made_is_refused() {
+        // A file is in the place where the folder should be.
+        let root = std::env::temp_dir().join(format!("eg-ro-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("ExamGuardData"), b"").unwrap();
+        let got = data_dir_for(&root.join("ExamGuard.exe"));
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(got, Err(DataDirError::NotWritable(root.join("ExamGuardData"))));
+    }
+
+    #[cfg(unix)]
     #[test]
     fn read_only_dir_is_refused() {
         use std::os::unix::fs::PermissionsExt;

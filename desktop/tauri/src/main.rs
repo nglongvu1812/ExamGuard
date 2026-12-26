@@ -4,8 +4,8 @@ mod paths;
 mod server;
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::path::PathBuf;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -13,12 +13,15 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use server::{parse_event, server_command, RestartBudget, ServerEvent};
+#[cfg(target_os = "macos")]
 use tauri::menu::{Menu, MenuItem};
 use tauri::webview::DownloadEvent;
 use tauri::{
     AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult};
+#[cfg(not(windows))]
+use tauri_plugin_dialog::MessageDialogResult;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 const READY_TIMEOUT: Duration = Duration::from_secs(30);
 const UPGRADE_TIMEOUT: Duration = Duration::from_secs(300);
@@ -36,10 +39,48 @@ struct Shared {
     downloads: Mutex<HashMap<String, PathBuf>>,
 }
 
-fn new_app_key() -> std::io::Result<String> {
-    // shortcut: /dev/urandom is macOS/Linux only; use the Windows RNG with the Windows build
+const NOT_WRITABLE: &str = if cfg!(windows) {
+    "ExamGuard đang nằm trong một thư mục không ghi được. Hãy đóng app, chuyển cả thư mục ExamGuard sang chỗ khác, \
+     ví dụ D:\\ExamGuard, rồi mở lại. Đừng để trong Program Files."
+} else {
+    "ExamGuard đang chạy từ một thư mục không ghi được. Hãy kéo ExamGuard.app sang thư mục khác, ví dụ thư mục nhà \
+     của thầy/cô, rồi mở lại."
+};
+const NO_SERVER: &str = if cfg!(windows) {
+    "ExamGuard chưa khởi động được máy chủ. Nếu thầy/cô mở app ngay trong tệp .zip thì hãy giải nén cả tệp ra một \
+     thư mục rồi mở lại."
+} else {
+    "ExamGuard chưa khởi động được máy chủ."
+};
+
+/// Open a folder in Finder or File Explorer.
+fn open_folder(dir: &Path) {
+    let program = if cfg!(windows) { "explorer" } else { "open" };
+    let _ = Command::new(program).arg(dir).spawn();
+}
+
+/// Show a saved file in its folder.
+fn show_file(file: &Path) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // Explorer wants the quotes around the path only, not around the whole argument.
+        let _ = Command::new("explorer")
+            .raw_arg(format!("/select,\"{}\"", file.display()))
+            .spawn();
+    }
+    #[cfg(not(windows))]
+    let _ = Command::new("open").arg("-R").arg(file).spawn();
+}
+
+/// The page shown until the server is ready. Its address differs between macOS and Windows.
+fn is_loading_page(url: &Url) -> bool {
+    url.scheme() == "tauri" || (cfg!(windows) && url.host_str() == Some("tauri.localhost"))
+}
+
+fn new_app_key() -> Result<String, getrandom::Error> {
     let mut bytes = [0u8; 32];
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    getrandom::fill(&mut bytes)?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
@@ -60,7 +101,7 @@ fn fail(app: &AppHandle, shared: &Shared, message: &str, logs: Option<PathBuf>) 
     };
     dialog.show(move |open_logs| {
         if let (true, Some(dir)) = (open_logs, logs) {
-            let _ = Command::new("open").arg(dir).spawn();
+            open_folder(&dir);
         }
         app_for_exit.exit(1);
     });
@@ -110,12 +151,7 @@ fn supervise(app: AppHandle, shared: Arc<Shared>, data_dir: PathBuf, key: String
         let mut child = match cmd.spawn() {
             Ok(child) => child,
             Err(_) => {
-                return fail(
-                    &app,
-                    &shared,
-                    "ExamGuard chưa khởi động được máy chủ.",
-                    Some(logs),
-                )
+                return fail(&app, &shared, NO_SERVER, Some(logs));
             }
         };
         let mut stdin = child.stdin.take().expect("piped stdin");
@@ -223,19 +259,22 @@ fn bring_forward(window: &WebviewWindow) {
     let _ = window.set_focus();
 }
 
-fn ask_before_closing(app: &AppHandle, shared: &Arc<Shared>) {
-    if shared.asking.swap(true, Ordering::SeqCst) {
-        return; // already on screen
-    }
-    let app_for_exit = app.clone();
-    let shared = shared.clone();
+const EXAM_RUNNING: &str = "Đang có buổi thi";
+const WHAT_CLOSING_DOES: &str =
+    "Học sinh sẽ mất kết nối tới khi thầy/cô mở lại ExamGuard. Đáp án đã lưu vẫn còn nguyên.";
+const STAY: &str = "Ở lại";
+
+/// Asks without waiting; `then` learns whether the button that closes the app was pressed. Closing the question
+/// itself, or a dialog that could not be shown, is not a yes.
+#[cfg(not(windows))]
+fn ask(app: &AppHandle, then: impl FnOnce(bool) + Send + 'static) {
     let mut dialog = app
         .dialog()
-        .message("Học sinh sẽ mất kết nối tới khi thầy/cô mở lại ExamGuard. Đáp án đã lưu vẫn còn nguyên.")
-        .title("Đang có buổi thi")
+        .message(WHAT_CLOSING_DOES)
+        .title(EXAM_RUNNING)
         .kind(MessageDialogKind::Warning)
         // The first button is the default one, so "Ở lại" comes first.
-        .buttons(MessageDialogButtons::OkCancelCustom("Ở lại".into(), CLOSE_ANYWAY.into()));
+        .buttons(MessageDialogButtons::OkCancelCustom(STAY.into(), CLOSE_ANYWAY.into()));
     if let Some(window) = app.get_webview_window("main") {
         // Attached to the window: a free-standing alert can end up behind other apps.
         bring_forward(&window);
@@ -245,18 +284,47 @@ fn ask_before_closing(app: &AppHandle, shared: &Arc<Shared>) {
     // inside that press, an accessibility press (VoiceOver) also answered the sheet: "close".
     std::thread::spawn(move || {
         dialog.show_with_result(move |answer| {
-            shared.asking.store(false, Ordering::SeqCst);
-            // Only the button itself closes the app, not a dialog that could not be shown.
-            if answer == MessageDialogResult::Custom(CLOSE_ANYWAY.into()) {
-                shared.quitting.store(true, Ordering::SeqCst);
-                app_for_exit.exit(0);
-            }
+            then(answer == MessageDialogResult::Custom(CLOSE_ANYWAY.into()))
         });
+    });
+}
+
+/// Not through the plugin: on Windows it reports Esc, and a dialog that failed, as the second button.
+#[cfg(windows)]
+fn ask(app: &AppHandle, then: impl FnOnce(bool) + Send + 'static) {
+    let window = app.get_webview_window("main");
+    std::thread::spawn(move || {
+        let mut dialog = rfd::MessageDialog::new()
+            .set_title(EXAM_RUNNING)
+            .set_description(WHAT_CLOSING_DOES)
+            .set_level(rfd::MessageLevel::Warning)
+            .set_buttons(rfd::MessageButtons::OkCancelCustom(STAY.into(), CLOSE_ANYWAY.into()));
+        if let Some(window) = &window {
+            bring_forward(window);
+            dialog = dialog.set_parent(window);
+        }
+        then(dialog.show() == rfd::MessageDialogResult::Custom(CLOSE_ANYWAY.into()));
+    });
+}
+
+fn ask_before_closing(app: &AppHandle, shared: &Arc<Shared>) {
+    if shared.asking.swap(true, Ordering::SeqCst) {
+        return; // already on screen
+    }
+    let app_for_exit = app.clone();
+    let shared = shared.clone();
+    ask(app, move |close| {
+        shared.asking.store(false, Ordering::SeqCst);
+        if close {
+            shared.quitting.store(true, Ordering::SeqCst);
+            app_for_exit.exit(0);
+        }
     });
 }
 
 /// The stock Quit item ends the process with no event we can stop, so Cmd+Q gets our own item.
 /// Dock > Quit and logging out still skip the question; the server is stopped cleanly either way.
+#[cfg(target_os = "macos")]
 fn menu_with_own_quit(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     if let Some(app_menu) = menu.items()?.first().and_then(|item| item.as_submenu()) {
@@ -266,23 +334,47 @@ fn menu_with_own_quit(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Ok(menu)
 }
 
+/// Everything that happens on Windows before there is a window. Returns the exit code when nothing is left to do.
+#[cfg(windows)]
+fn before_the_window() -> Option<i32> {
+    let exe = std::env::current_exe().ok()?;
+    let home = exe.parent()?;
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let Some(code) = server::run_for_updater(home, &args) {
+        return Some(code);
+    }
+    if tauri::webview_version().is_ok() {
+        return None;
+    }
+    let data_dir = paths::data_dir_for(&exe).ok()?;
+    server::open_in_browser(home, &data_dir).ok().map(|_| 0)
+}
+
 fn main() {
+    #[cfg(windows)]
+    if let Some(code) = before_the_window() {
+        std::process::exit(code);
+    }
+
     let shared = Arc::new(Shared::default());
     let on_window = shared.clone();
     let on_run = shared.clone();
-    let on_menu = shared.clone();
 
-    let app = tauri::Builder::default()
-        .menu(menu_with_own_quit)
-        .on_menu_event(move |app, event| {
-            if event.id() == "quit" {
-                if on_menu.busy.load(Ordering::SeqCst) {
-                    ask_before_closing(app, &on_menu);
-                } else {
-                    app.exit(0);
-                }
+    let builder = tauri::Builder::default();
+    // Windows gets no menu bar: closing the window is the way out there.
+    #[cfg(target_os = "macos")]
+    let on_menu = shared.clone();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu_with_own_quit).on_menu_event(move |app, event| {
+        if event.id() == "quit" {
+            if on_menu.busy.load(Ordering::SeqCst) {
+                ask_before_closing(app, &on_menu);
+            } else {
+                app.exit(0);
             }
-        })
+        }
+    });
+    let app = builder
         // Opening ExamGuard again brings this window forward instead of a second server.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
@@ -301,7 +393,7 @@ fn main() {
                 .on_navigation(move |url| {
                     // Only our own loading page and this launch's teacher page; nothing from outside.
                     let admin = *nav.admin_port.lock().unwrap();
-                    (url.scheme() == "tauri" && admin.is_none())
+                    (is_loading_page(url) && admin.is_none())
                         || (url.scheme() == "http"
                             && url.host_str() == Some("127.0.0.1")
                             && admin.is_some()
@@ -316,7 +408,7 @@ fn main() {
                         DownloadEvent::Finished { url, success, .. } => {
                             let saved = dl_done.downloads.lock().unwrap().remove(url.as_str());
                             if let (true, Some(path)) = (success, saved) {
-                                let _ = Command::new("open").arg("-R").arg(path).spawn();
+                                show_file(&path);
                             }
                         }
                         _ => {}
@@ -333,13 +425,7 @@ fn main() {
                     let shared = shared.clone();
                     std::thread::spawn(move || supervise(handle, shared, data_dir, key));
                 }
-                Err(_) => fail(
-                    &handle,
-                    &shared,
-                    "ExamGuard đang chạy từ một thư mục không ghi được. Hãy kéo ExamGuard.app sang thư mục \
-                     khác, ví dụ thư mục nhà của thầy/cô, rồi mở lại.",
-                    None,
-                ),
+                Err(_) => fail(&handle, &shared, NOT_WRITABLE, None),
             }
             Ok(())
         })
