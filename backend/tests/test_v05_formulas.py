@@ -13,6 +13,7 @@ from app.converters.chart_image import render_chart_png
 from app.converters.docx_adapter import extract_docx_elements
 from app.converters.omml import OmmlConvertResult, convert_omml_to_latex
 from app.converters.segmenter import SegmentedQuestionDraft, segment_elements
+from app.converters.typed_tex import split_typed_tex
 from app.core.config import Settings
 from app.main import create_app
 from app.services.export_service import load_offline_pil_font
@@ -383,3 +384,44 @@ def test_picture_font_has_every_vietnamese_letter() -> None:
     missing = bytes(font.getmask("\uffff"))
     letters = "ăâđêôơưảạằẳẵắặầẩẫấậẻẽẹềểễếệỉịỏọồổỗốộờởỡớợủụừửữứựỳỷỹỵ"
     assert [ch for ch in letters + letters.upper() if bytes(font.getmask(ch)) == missing] == []
+
+
+@pytest.mark.parametrize(
+    ("typed", "blocks"),
+    [
+        (r"Tính $\frac{1}{2}$ của x", ["Tính ", r"<\frac{1}{2}>", " của x"]),
+        (r"Chất \(\ce{H2SO4}\).", ["Chất ", r"<\ce{H2SO4}>", "."]),
+        ("Cho $x$ và $y=f(x)$", ["Cho ", "<x>", " và ", "<y=f(x)>"]),
+        ("The book costs $5 and the pen $10.", ["The book costs $5 and the pen $10."]),
+        ("I paid $5 for it, she paid $x_1", ["I paid $5 for it, she paid $x_1"]),
+        (r"Giá 5\$", [r"Giá 5\$"]),
+    ],
+)
+def test_typed_latex_becomes_a_formula_and_money_does_not(typed: str, blocks: list[str]) -> None:
+    assert shown(split_typed_tex([{"type": "text", "text": typed}])) == blocks
+
+
+def test_typed_latex_on_its_own_line() -> None:
+    [block] = split_typed_tex([{"type": "text", "text": "$$x^2$$"}])
+    assert block == {"type": "math", "latex": "x^2", "display": True}
+
+
+def test_typed_latex_is_read_on_import_and_when_the_teacher_corrects_the_text(tmp_path: Path) -> None:
+    doc = Document()
+    doc.add_paragraph("Câu 1: Tính $x^2$")
+    doc.add_paragraph(r"A. $\sqrt{2}$   B. 2   C. 3   D. 4")
+    buf = io.BytesIO()
+    doc.save(buf)
+    with TestClient(create_app(Settings(data_dir=tmp_path / "Data")), base_url="http://127.0.0.1") as client:
+        headers = {"Authorization": f"Bearer {teacher_token(client)}"}
+        files = {"file": ("de.docx", buf.getvalue(), "application/octet-stream")}
+        draft = client.post("/api/v1/questions/import", files=files, headers=headers).json()["drafts"][0]
+        assert shown(draft["blocks"]) == ["Tính ", "<x^2>"]
+        assert shown(draft["options"][0]["blocks"]) == [r"<\sqrt{2}>"]
+        edited = client.patch(
+            f"/api/v1/questions/drafts/{draft['id']}",
+            json={"blocks": [{"type": "text", "text": "Tính $x^3$"}]},
+            headers=headers,
+        )
+    assert edited.status_code == 200, edited.text
+    assert shown(edited.json()["blocks"]) == ["Tính ", "<x^3>"]

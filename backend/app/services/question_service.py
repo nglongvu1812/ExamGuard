@@ -12,6 +12,7 @@ from app.converters.docx_adapter import extract_docx_elements
 from app.converters.ingest import store_source_file
 from app.converters.pdf_adapter import extract_pdf_elements
 from app.converters.segmenter import SegmentedQuestionDraft, segment_elements
+from app.converters.typed_tex import split_typed_tex
 from app.converters.xlsx_converter import parse_xlsx_questions
 from app.db.models import (
     AnswerKeyVersion,
@@ -69,7 +70,7 @@ def _persist_import_job_drafts(
             unknown_key_count += 1
 
         options_payload = [
-            {"option_id": opt.option_id, "label": opt.label, "blocks": opt.blocks}
+            {"option_id": opt.option_id, "label": opt.label, "blocks": split_typed_tex(opt.blocks)}
             for opt in item.options
         ]
         answer_payload = {
@@ -89,7 +90,7 @@ def _persist_import_job_drafts(
             import_job_id=job.id,
             position=item.position,
             question_type="single_choice",
-            blocks_json=json.dumps(item.blocks, ensure_ascii=False),
+            blocks_json=json.dumps(split_typed_tex(item.blocks), ensure_ascii=False),
             options_json=json.dumps(options_payload, ensure_ascii=False),
             answer_json=json.dumps(answer_payload, ensure_ascii=False),
             source_json=json.dumps(source_payload, ensure_ascii=False),
@@ -260,8 +261,9 @@ def update_question_draft(
         )
 
     if blocks is not None:
-        draft.blocks_json = json.dumps(blocks, ensure_ascii=False)
+        draft.blocks_json = json.dumps(split_typed_tex(blocks), ensure_ascii=False)
     if options is not None:
+        options = [{**opt, "blocks": split_typed_tex(opt.get("blocks", []))} for opt in options]
         draft.options_json = json.dumps(options, ensure_ascii=False)
     if correct_option_ids is not None:
         current_ans = json.loads(draft.answer_json)
