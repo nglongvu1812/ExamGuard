@@ -33,6 +33,7 @@ from app.api.questions import router as questions_router
 from app.api.results import router as results_router
 from app.api.rooms import router as rooms_router
 from app.api.roster import router as roster_router
+from app.api.updates import router as updates_router
 from app.api.wifi import router as wifi_router
 from app.api.ws import RoomConnectionManager
 from app.api.ws import router as ws_router
@@ -51,6 +52,7 @@ from app.services.monitoring_service import (
     get_room_monitoring_snapshot,
 )
 from app.services.presence_memory import PRESENCE
+from app.services.update_service import updater_for
 
 logger = logging.getLogger("examguard.app")
 
@@ -77,6 +79,7 @@ def _resolve_static_dir(settings: Settings) -> Path | None:
 API_ROUTERS = (
     system_router,
     wifi_router,
+    updates_router,
     auth_router,
     roster_router,
     rooms_router,
@@ -156,6 +159,8 @@ def create_app(settings: Settings | None = None, *, app_key: str | None = None) 
         app.state.ws_manager = RoomConnectionManager()
         app.state.bound_port = resolved_settings.port
         app.state.classroom_wifi = ClassroomWifi(this_laptops_radio(), session_factory)
+
+        app.state.updater = updater_for(resolved_settings, session_factory)
 
         PRESENCE.clear()
         with session_factory() as db:

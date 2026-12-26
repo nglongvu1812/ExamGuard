@@ -115,7 +115,7 @@ export function AppRoutes() {
                 <Route path="/results" element={<ResultsAddress />} />
                 <Route
                   path="/settings"
-                  element={<SettingsPage health={health} network={network} onSelectIp={handleSelectIp} onWifiSwitched={handleWifiSwitched} />}
+                  element={<SettingsPage network={network} onSelectIp={handleSelectIp} onWifiSwitched={handleWifiSwitched} />}
                 />
                 <Route path="/questions" element={<Navigate to="/sets" replace />} />
                 <Route path="/lan-help" element={<Navigate to="/settings" replace />} />

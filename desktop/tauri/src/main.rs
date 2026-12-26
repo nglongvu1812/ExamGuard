@@ -178,6 +178,7 @@ fn supervise(app: AppHandle, shared: Arc<Shared>, data_dir: PathBuf, key: String
                     let text = "Một ExamGuard khác đang dùng thư mục dữ liệu này. Hãy đóng nó, rồi mở lại app.";
                     return fail(&app, &shared, text, None);
                 }
+                Ok(Some(ServerEvent::QuitForUpdate)) => {} // only ever sent after "ready"
                 Ok(None) | Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {
                     stop_server(&shared);
@@ -194,6 +195,10 @@ fn supervise(app: AppHandle, shared: Arc<Shared>, data_dir: PathBuf, key: String
             for event in rx.iter() {
                 match event {
                     Some(ServerEvent::Busy(busy)) => shared.busy.store(busy, Ordering::SeqCst),
+                    Some(ServerEvent::QuitForUpdate) => {
+                        shared.quitting.store(true, Ordering::SeqCst);
+                        app.exit(0);
+                    }
                     Some(_) => {}
                     None => break,
                 }

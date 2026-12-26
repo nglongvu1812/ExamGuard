@@ -283,6 +283,30 @@ export const wifiApi = {
   },
 };
 
+/** A newer ExamGuard. Asking and installing are refused while a room is open. */
+export interface UpdateStatusDTO {
+  current_version: string;
+  can_install: boolean;
+  auto_check: boolean;
+  state: "idle" | "checking" | "current" | "available" | "unreachable" | "downloading" | "installing" | "failed";
+  latest_version: string | null;
+  notes: string;
+  size_bytes: number;
+  downloaded_bytes: number;
+  message: string | null;
+  installed: "ok" | "failed" | null;
+}
+
+const updateCall = (path = "", init?: RequestInit) =>
+  fetchJson<UpdateStatusDTO>(`/api/v1/system/update${path}`, init, "teacher");
+
+export const updateApi = {
+  get: () => updateCall(),
+  check: () => updateCall("/check", { method: "POST" }),
+  install: () => updateCall("/install", { method: "POST" }),
+  setAutoCheck: (auto_check: boolean) => updateCall("", { method: "PUT", body: JSON.stringify({ auto_check }) }),
+};
+
 export const rosterApi = {
   listClasses(includeArchived = false): Promise<ClassroomDTO[]> {
     return fetchJson<ClassroomDTO[]>(

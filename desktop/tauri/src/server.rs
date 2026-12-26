@@ -11,6 +11,8 @@ pub enum ServerEvent {
     DataDirInUse,
     Busy(bool),
     WaitingForPort(u16),
+    /// A new version is ready and takes this one's place as soon as the app is gone.
+    QuitForUpdate,
 }
 
 /// One stdout line of `launcher.py --app`; anything else (noise, unknown events) is ignored.
@@ -24,6 +26,7 @@ pub fn parse_event(line: &str) -> Option<ServerEvent> {
             admin_port: port("admin_port")?,
             student_port: port("student_port")?,
         }),
+        "quit_for_update" => Some(ServerEvent::QuitForUpdate),
         "busy" => Some(ServerEvent::Busy(value.get("busy")?.as_bool()?)),
         "waiting_for_port" => Some(ServerEvent::WaitingForPort(port("port")?)),
         _ => None,
@@ -100,6 +103,7 @@ mod tests {
             Some(ServerEvent::WaitingForPort(8000))
         );
         assert_eq!(parse_event(r#"{"event": "starting"}"#), Some(ServerEvent::Starting));
+        assert_eq!(parse_event(r#"{"event": "quit_for_update"}"#), Some(ServerEvent::QuitForUpdate));
         assert_eq!(parse_event(r#"{"event": "data_dir_in_use"}"#), Some(ServerEvent::DataDirInUse));
     }
 

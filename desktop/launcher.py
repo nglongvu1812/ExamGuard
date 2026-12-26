@@ -128,28 +128,6 @@ def allow_many_open_files() -> None:
         resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
 
 
-def claim_data_dir(data_dir: Path) -> IO[bytes] | None:
-    """Lock the data folder for this process, or return None when another ExamGuard is using it.
-
-    Keep the returned file open: the system releases the lock when the process ends, even after a crash.
-    """
-    lock_file = (data_dir / "server.lock").open("a+b")
-    try:
-        if sys.platform == "win32":
-            import msvcrt
-
-            lock_file.seek(0)
-            msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except (BlockingIOError, PermissionError):
-        lock_file.close()
-        return None
-    return lock_file
-
-
 def run_safe_migrations(settings: Settings) -> None:
     """Upgrade the database, backing it up first when the schema changes."""
     _ensure_backend_on_path()
@@ -226,6 +204,7 @@ def launch_server(
     """
     paths = _ensure_backend_on_path()
     from app.core.config import Settings
+    from app.launcher.data_dir_lock import claim_data_dir
     from app.main import create_app
     from app.services.keep_awake import KeepAwake
     from app.student_app import create_student_app
@@ -288,8 +267,18 @@ def launch_server(
         admin.state.on_busy = BusyReporter(emit, KeepAwake())
         student = create_student_app(admin)
 
+        def stop_for_update() -> None:
+            if app_mode:
+                emit({"event": "quit_for_update"})  # the app closes itself, and us with it
+            else:
+                stop.set()
+
         def on_ready() -> None:
             emit({"event": "ready", "admin_port": chosen_admin, "student_port": chosen_student})
+            updater = admin.state.updater
+            updater.quit = stop_for_update
+            updater.app_pid = os.getppid() if app_mode else 0
+            updater.after_start()
             if app_mode:
                 return
             teacher_url = f"http://127.0.0.1:{chosen_admin}/#app-key={key}"
@@ -350,6 +339,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--admin-port", type=int, default=None, help="Cổng trang giáo viên trên máy này")
     parser.add_argument("--no-browser", action="store_true", help="Không tự mở trình duyệt")
     parser.add_argument("--version", action="store_true", help="Hiển thị phiên bản và thoát")
+    parser.add_argument("--finish-update", type=Path, default=None, help=argparse.SUPPRESS)
     parser.add_argument("--app", action="store_true", help="Chạy dưới app ExamGuard: đọc khóa phiên từ stdin")
     return parser
 
@@ -366,6 +356,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.version:
         print(f"ExamGuard {APP_RELEASE_VERSION}")
         return 0
+
+    if args.finish_update:
+        _ensure_backend_on_path()
+        from app.launcher.program_swap import finish_update
+
+        return finish_update(args.finish_update)
 
     app_key = None
     if args.app:

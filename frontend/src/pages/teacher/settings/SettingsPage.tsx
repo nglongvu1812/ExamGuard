@@ -6,7 +6,6 @@ import {
   monitoringApi,
   type AuditVerifyResponse,
   type BackupManifestDTO,
-  type HealthResponse,
   type MonitoringPolicyDTO,
   type NetworkStatusResponse,
 } from "../../../api/client";
@@ -15,6 +14,7 @@ import { formatWhen } from "../../../lib/examStatus";
 import { ClassroomWifi, useClassroomWifi } from "../ClassroomWifi";
 import { AUDIT_TEXT } from "./auditText";
 import { MonitoringPolicyForm } from "./MonitoringPolicyForm";
+import { Updates } from "./Updates";
 
 const KIND_TEXT: Record<string, string> = { wifi: "Wi-Fi", ethernet: "dây mạng", hotspot: "máy tự phát Wi-Fi" };
 const WHO_TEXT: Record<string, string> = { teacher: "Thầy/cô", student: "Học sinh", system: "Máy" };
@@ -22,13 +22,12 @@ const BUTTON =
   "btn btn-plain";
 
 interface SettingsPageProps {
-  health: HealthResponse | null;
   network: NetworkStatusResponse | null;
   onSelectIp: (ip: string) => void;
   onWifiSwitched: () => void;
 }
 
-export function SettingsPage({ health, network, onSelectIp, onWifiSwitched }: SettingsPageProps) {
+export function SettingsPage({ network, onSelectIp, onWifiSwitched }: SettingsPageProps) {
   return (
     <div className="max-w-4xl space-y-6">
       <div>
@@ -40,7 +39,7 @@ export function SettingsPage({ health, network, onSelectIp, onWifiSwitched }: Se
       <Thresholds />
       <Log />
       <Part title="Phiên bản" icon={Info}>
-        <p className="text-sm">{health ? `ExamGuard ${health.app_version}` : "Chưa kết nối được với máy chủ."}</p>
+        <Updates />
       </Part>
     </div>
   );
@@ -142,7 +141,7 @@ function Backups() {
   );
 }
 
-function WifiPart({ network, onSelectIp, onWifiSwitched }: Omit<SettingsPageProps, "health">) {
+function WifiPart({ network, onSelectIp, onWifiSwitched }: SettingsPageProps) {
   const wifi = useClassroomWifi(onWifiSwitched);
   const address = network ? new URL(network.selected_url) : null;
   return (

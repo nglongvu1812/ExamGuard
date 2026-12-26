@@ -14,6 +14,7 @@ import { examStatusLabel, isUnfinished } from "../../../lib/examStatus";
 import { countRoom } from "./attention";
 import { QrImage } from "../../../components/QrImage";
 import { useJoinLink } from "./JoinPoster";
+import { UpdateNotice } from "../settings/Updates";
 
 const POLL_MS = 5_000;
 
@@ -135,6 +136,8 @@ export function HomePage({ network, networkIp, onSelectIp }: HomePageProps) {
           </Link>
         ) : null}
       </div>
+
+      {rooms.length === 0 ? <UpdateNotice /> : null}
 
       {open.length > 0 ? (
         <section aria-label="Đang mở" className="space-y-3">

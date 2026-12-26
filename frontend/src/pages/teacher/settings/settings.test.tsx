@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ApiError, auditApi, backupApi, monitoringApi, systemApi } from "../../../api/client";
+import { ApiError, auditApi, backupApi, monitoringApi, systemApi, updateApi } from "../../../api/client";
 import { AppRoutes } from "../../../App";
 
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
@@ -63,6 +63,18 @@ beforeEach(() => {
   vi.spyOn(backupApi, "listBackups").mockResolvedValue([backup]);
   vi.spyOn(auditApi, "verifyChain").mockResolvedValue(log);
   vi.spyOn(monitoringApi, "getDefaults").mockResolvedValue(policy);
+  vi.spyOn(updateApi, "get").mockResolvedValue({
+    current_version: "0.4.0",
+    can_install: true,
+    auto_check: true,
+    state: "current",
+    latest_version: null,
+    notes: "",
+    size_bytes: 0,
+    downloaded_bytes: 0,
+    message: null,
+    installed: null,
+  });
 });
 afterEach(() => vi.restoreAllMocks());
 

@@ -39,6 +39,7 @@ export const AUDIT_TEXT: Record<string, string> = {
   REJECT_LATE_ANSWERS: "Không nhận đáp án đến muộn",
   RESOLVE_INCIDENT_EXTEND_TIME: "Cộng giờ riêng cho một em",
   RESOLVE_INCIDENT_TERMINATE: "Kết thúc bài của một em",
+  INSTALL_UPDATE: "Cập nhật ExamGuard",
   RESOLVE_INCIDENT_UNLOCK: "Mở khóa bài của một em",
   RESTORE_EXAM: "Khôi phục buổi thi",
   RESTORE_QUESTION_SET: "Khôi phục đề",
