@@ -1,252 +1,262 @@
-# ExamGuard — Hệ Thống Kiểm Tra Trắc Nghiệm LAN Ngoại Tuyến Cho Trường THPT
+<div align="center">
 
-<p align="center">
-  <a href="https://github.com/nglongvu1812/ExamGuard/releases/latest"><img src="https://img.shields.io/github/v/release/nglongvu1812/ExamGuard?style=for-the-badge&label=Release&color=blue" alt="Bản phát hành mới nhất" /></a>
-  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64%20%7C%20macOS%20Intel-success?style=for-the-badge" alt="Windows 10/11 x64 và macOS Intel" />
-  <img src="https://img.shields.io/badge/Architecture-LAN%20Offline--First-orange?style=for-the-badge&logo=wi-fi" alt="Offline-First" />
-  <a href="https://github.com/nglongvu1812/ExamGuard/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/nglongvu1812/ExamGuard/release.yml?branch=master&style=for-the-badge&label=Tests" alt="Kết quả kiểm tra tự động" /></a>
-  <img src="https://img.shields.io/badge/License-MIT-purple?style=for-the-badge" alt="License" />
-</p>
+<img src="frontend/public/icon-512.png" alt="Biểu tượng ExamGuard" width="112" />
 
----
+# ExamGuard
 
-## 1. Giới thiệu tổng quan
+**Kiểm tra trắc nghiệm trong lớp học bằng laptop của giáo viên và điện thoại của học sinh, không cần Internet.**
 
-**ExamGuard** là phần mềm tổ chức kiểm tra trắc nghiệm ngoại tuyến được thiết kế chuyên biệt cho giáo viên các trường Trung học Phổ thông (THPT) tại Việt Nam.
+[![Bản phát hành](https://img.shields.io/github/v/release/nglongvu1812/ExamGuard?style=flat-square&label=release&color=1E3A5F)](https://github.com/nglongvu1812/ExamGuard/releases/latest)
+[![Build and release](https://img.shields.io/github/actions/workflow/status/nglongvu1812/ExamGuard/release.yml?branch=master&style=flat-square&label=build)](https://github.com/nglongvu1812/ExamGuard/actions/workflows/release.yml)
+[![Lượt tải](https://img.shields.io/github/downloads/nglongvu1812/ExamGuard/total?style=flat-square&label=downloads&color=0F766E)](https://github.com/nglongvu1812/ExamGuard/releases)
+[![Nền tảng](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20macOS%20Intel-475569?style=flat-square)](#bắt-đầu-nhanh)
+[![Giấy phép MIT](https://img.shields.io/badge/license-MIT-475569?style=flat-square)](LICENSE)
 
-Phần mềm giải quyết bài toán cốt lõi: **Tổ chức các bài kiểm tra 15 phút, 45 phút, định kỳ và thi thử trong điều kiện phòng học không có Internet hoặc mạng Wi-Fi trường học chập chờn**, đồng thời hỗ trợ phương án in đề và chấm phiếu trắc nghiệm (OMR) song song cho các học sinh không sử dụng điện thoại.
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-WAL-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white)
+![Pydantic](https://img.shields.io/badge/Pydantic-2-E92063?style=for-the-badge&logo=pydantic&logoColor=white)
+<br />
+![React](https://img.shields.io/badge/React-18-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white)
 
-### Mô hình hoạt động — Classroom Mode (1 Lớp · 1 Máy chủ Cục bộ · 0 Internet)
+[**Tải về**](https://github.com/nglongvu1812/ExamGuard/releases/latest) ·
+[Cẩm nang giáo viên](docs/TEACHER_QUICKSTART.md) ·
+[Hướng dẫn học sinh](docs/STUDENT_QUICKSTART.md) ·
+[Nhật ký thay đổi](CHANGELOG.md) ·
+[Báo lỗi](https://github.com/nglongvu1812/ExamGuard/issues)
 
-```mermaid
-flowchart LR
-    subgraph TeacherSide["💻 Laptop Giáo viên (Windows hoặc Mac Intel)"]
-        Launcher["ExamGuard.exe / ExamGuard.app"]
-        Server["FastAPI + SQLite WAL Engine"]
-        Launcher --> Server
-    end
-
-    subgraph Network["📶 Mạng Wi-Fi Nội bộ (Router / Access Point Độc Lập)"]
-        AP["Router Wi-Fi Không Cần Cắm Dây Internet\n(hoặc Wi-Fi do laptop Windows tự phát, lớp nhỏ)"]
-    end
-
-    subgraph StudentSide["📱 Thiết bị Học sinh (Trình duyệt Web)"]
-        S1["Điện thoại 1\n(Chrome / Safari)"]
-        S2["Điện thoại 2\n(Chrome / Safari)"]
-        S3["Điện thoại 45...\n(Chrome / Safari)"]
-    end
-
-    subgraph PaperAlternative["📝 Phương án Dự phòng Công bằng (Phiếu Giấy OMR)"]
-        P1["Đề in A4\n(Đảo mã đề xác định)"]
-        P2["Phiếu tô OMR\n(Chấm tự động qua camera)"]
-    end
-
-    Server <-->|"HTTP REST + WebSocket (LAN)"| AP
-    AP <--> S1
-    AP <--> S2
-    AP <--> S3
-    Server -.->|"In đề & Quét chấm phiếu"| PaperAlternative
-```
-
-- **Giáo viên:** Giải nén rồi mở app trên laptop Windows hoặc Mac Intel, không cần cài đặt. Laptop giáo viên là máy chủ của cả buổi thi.
-- **Học sinh:** Dùng điện thoại thông minh kết nối vào Wi-Fi lớp học, quét mã QR, chạm tên mình trong danh sách lớp rồi chờ giáo viên cho vào, làm bài trên trình duyệt (Chrome, Safari, Firefox, Edge) — **không cần tải hoặc cài đặt thêm bất kỳ ứng dụng nào, không cần mã riêng cho từng em** (ADR-018).
-- **Không có điện thoại:** Được phát cùng đề thi in giấy A4 và phiếu tô OMR, kết quả được quét và đồng bộ chung vào cùng một bảng điểm của lớp.
+</div>
 
 ---
 
-## 2. Các tính năng cốt lõi
+**Mục lục:** [Giới thiệu](#giới-thiệu) ·
+[Tính năng](#tính-năng) ·
+[Bắt đầu nhanh](#bắt-đầu-nhanh) ·
+[Kiến trúc](#kiến-trúc) ·
+[Công nghệ](#công-nghệ) ·
+[Phát triển](#phát-triển) ·
+[Kết quả đo](#kết-quả-đo) ·
+[Giới hạn hiện tại](#giới-hạn-hiện-tại) ·
+[Tài liệu](#tài-liệu) ·
+[Giấy phép](#giấy-phép)
 
-### 🚀 2.1. Chạy ngay, không cần Internet, tự cập nhật
-- **Không cần cài đặt:** Trên Windows, nhấp đúp `ExamGuard.exe`; trên Mac, mở `ExamGuard.app`. Dữ liệu nằm trong thư mục `ExamGuardData` cạnh app.
-- **Thi không cần Internet:** Phông chữ, công thức, biểu tượng và phần đọc đề đều nằm sẵn trong app. Trong buổi thi app không gọi ra Internet.
-- **Tự tìm bản mới:** Khi mở app và máy có mạng, app hỏi GitHub xem có bản mới không. Thầy/cô bấm một nút là app tải về, kiểm tra SHA-256, thay bản cũ rồi mở lại; dữ liệu giữ nguyên. Thay không được thì app quay về bản cũ. App không kiểm tra và không cập nhật khi có phòng chờ hoặc đang thi. Tắt được trong Cài đặt.
-- **Phát Wi-Fi từ laptop Windows:** Lớp nhỏ, khoảng 8 em, có thể dùng Wi-Fi do laptop tự phát, không cần bộ phát riêng. *Chức năng này chưa thử trên laptop Windows thật.*
+## Giới thiệu
 
-### 📄 2.2. Tự đọc nhiều kiểu đề, giữ nguyên nội dung gốc
-- **Đề ba phần của Bộ:** Đọc và chấm được trắc nghiệm một đáp án, đúng/sai bốn ý và trả lời ngắn. Một tệp có nhiều đề thì tách thành từng đề.
-- **Word (`.docx`):** Đọc chữ, ảnh, chỉ số trên và dưới, công thức Word (OMML) và công thức MathType 4 trở lên; hiển thị bằng KaTeX.
-- **PDF (`.pdf`):** Đọc đề một hoặc hai cột. Bản quét được đọc ngay trên máy bằng Tesseract (trên Mac cần macOS 15). Công thức trong PDF được giữ thành ảnh.
-- **Excel (`.xlsx`):** Nhập ngân hàng câu hỏi theo các mẫu có trong `samples/`.
-- **Không đoán đáp án:** App đọc đáp án đánh dấu trong câu và bảng đáp án cuối đề. Chỗ nào chưa chắc thì câu đó có cảnh báo, hiện cạnh chữ gốc để thầy/cô chọn. Câu chưa duyệt không vào đề thi.
+ExamGuard dành cho giáo viên THPT cần tổ chức kiểm tra 15 phút, 45 phút, định kỳ hoặc thi thử trong phòng học không có Internet hay Wi-Fi chập chờn.
 
-### 🔒 2.3. Động cơ Thi Đáng tin cậy & Chống mất dữ liệu (No Silent Data Loss)
-- **Cam kết giao dịch an toàn:** Mỗi câu trả lời của học sinh được lưu với `idempotency_key` và chỉ trả về trạng thái `Đã lưu` (ACK) sau khi CSDL SQLite đã thực thi COMMIT hoàn tất.
-- **Khả năng tự phục hồi thảm họa:** Nếu máy chủ bị cúp điện hoặc tắt đột ngột, toàn bộ bài làm đã thấy dấu `Đã lưu` được bảo toàn nguyên vẹn nhờ cơ chế SQLite WAL và tự động đồng bộ khi học sinh tải lại trang.
-- **Xáo trộn đề bài xác định:** Trộn thứ tự câu hỏi và phương án ngẫu nhiên theo `seed`, bảo toàn chính xác ánh xạ đáp án gốc.
+Laptop của giáo viên là máy chủ cho một lớp. Học sinh nối vào Wi-Fi của lớp, quét mã QR, chạm tên mình và làm bài ngay trên trình duyệt. Các em không phải cài ứng dụng, tạo tài khoản hay nhớ mã riêng. Em nào không có điện thoại thì làm cùng đề trên giấy, điểm vào chung một bảng.
 
-### ⏱️ 2.4. Giám sát Thời gian thực & Công bằng (Fair Monitoring)
-- **Đồng hồ máy chủ chuẩn mực (Server-Authoritative):** Thời gian làm bài do máy chủ quyết định; việc học sinh đổi giờ trên điện thoại không làm sai lệch đồng hồ thi.
-- **Giám sát nhịp tim (Heartbeat):** Theo dõi kết nối học sinh theo các ngưỡng cấu hình mềm (`SUSPECTED -> DISCONNECTED -> LOCKED_PENDING_REVIEW`).
-- **Không suy diễn gian lận tự động:** Sự kiện chuyển tab, ẩn trang hoặc rớt mạng chỉ được ghi nhận như tín hiệu kỹ thuật để giáo viên xem xét và hỗ trợ mở khóa / cộng thêm giờ trong ngăn sự cố minh bạch.
+Ba nguyên tắc của dự án:
 
-### 📊 2.5. Chấm điểm tự động, sửa điểm có Lưu vết & Bảo mật Điểm số
-- **Chấm ba loại câu:** Mỗi loại có thang điểm riêng; câu đúng/sai mặc định tính 0,1 – 0,25 – 0,5 – 1 điểm cho 1 – 2 – 3 – 4 ý đúng. Thầy/cô nên đối chiếu thang điểm với quy chế đang áp dụng.
-- **Chống lộ đề sớm (No Early Disclosure):** Học sinh không thể xem đáp án đúng hay điểm số trước khi giáo viên duyệt (`REVIEWED`) và bấm phát hành (`PUBLISHED`).
-- **Lưu vết phúc khảo minh bạch:** Khi giáo viên điều chỉnh đáp án chuẩn sau buổi thi, hệ thống tự động chấm lại toàn bộ lớp và sinh phiên bản điểm mới (`ScoreVersion v2`), lưu vết lý do và chuỗi kiểm toán `AuditEvent` băm SHA-256 không thể sửa ngầm.
-- **Biên nhận cá nhân:** Học sinh được tải biên nhận điện tử PDF và thẻ chia sẻ ảnh PNG có che thông tin nhạy cảm (PII).
-- **Xuất bảng điểm Excel an toàn:** Tự động khử độc các ký tự nguy hiểm (`=`, `+`, `-`, `@`) để chống tấn công chèn mã độc vào bảng tính (Formula Injection — `CWE-1236`).
+- **Không lẳng lặng mất bài.** Điện thoại chỉ báo "Đã lưu" sau khi đáp án đã ghi xong vào cơ sở dữ liệu.
+- **Không kết luận thay giáo viên.** Mất mạng hay rời trang chỉ là tín hiệu để giáo viên hỏi thăm, không phải bằng chứng gian lận.
+- **Không lộ đáp án sớm.** Học sinh chỉ xem được điểm và đáp án sau khi giáo viên duyệt và công bố.
 
-### 🖨️ 2.6. Cầu nối Đề Giấy A4 & Chấm Phiếu OMR Bằng Thị Giác Máy Tính
-- **Sinh đề in giấy đa mã đề:** Tạo các bản in đề thi A4 chuẩn phông tiếng Việt (`DejaVuSans.ttf`) từ cùng ngân hàng câu hỏi.
-- **Phiếu trả lời trắc nghiệm chuẩn:** Sinh phiếu tô A4 40–50 câu có 4 điểm định vị góc (corner markers) và khối nhận diện mã học sinh, mã đề.
-- **Bộ xử lý OMR thông minh:** Sử dụng thuật toán nắn góc phối cảnh (homography rectification) từ ảnh chụp camera điện thoại, tự động đo độ tương phản ô tô, gắn cờ cảnh báo các ô tô đúp hoặc nét mờ đưa về giáo viên xác nhận trước khi đưa vào bảng điểm chung.
-- **Giới hạn:** Đề giấy và phiếu tô mới dùng được cho câu chọn một phương án A–D.
+## Tính năng
 
----
+| Nhóm | Mô tả |
+| :--- | :--- |
+| **Đọc đề có sẵn** | Nhập Word, PDF và Excel. Đọc được công thức Word, MathType 4 trở lên, đề hai cột, bảng đáp án cuối đề và PDF là bản quét. App không đoán đáp án: chỗ chưa chắc thì để giáo viên chọn. |
+| **Đề ba phần của Bộ** | Chọn một phương án, đúng/sai bốn ý và trả lời ngắn, mỗi loại có thang điểm riêng. |
+| **Vào phòng bằng tên** | Quét QR, chạm tên trong danh sách lớp, giáo viên đối chiếu rồi cho vào. Mỗi tên gắn với một máy. |
+| **Chịu được sự cố** | Mất mạng vẫn làm tiếp, có mạng lại thì tự gửi. Máy chủ tắt ngang thì mở lại, tiếp tục và bù giờ nếu cần. |
+| **Theo dõi trực tiếp** | Thấy ngay ai đang làm, đã nộp, mất mạng hoặc chưa vào. Cộng giờ cho cả lớp hoặc từng em, luôn kèm lý do. |
+| **Chấm và công bố** | Chấm tự động, sửa đáp án thì chấm lại thành phiên bản điểm mới, giữ nguyên bản cũ và bài gốc. Xuất bảng điểm Excel. |
+| **Đề giấy và phiếu tô** | In đề A4 nhiều mã, chấm phiếu tô từ ảnh chụp. Ô tô đúp hoặc mờ được đánh dấu để giáo viên xem lại. |
+| **Tự cập nhật** | App báo khi có bản mới, kiểm tra SHA-256 rồi thay bằng một nút. Không bao giờ chạy khi có phòng chờ hoặc đang thi. |
 
-## 3. Cấu trúc thư mục dự án
+## Bắt đầu nhanh
 
-```text
-ExamGuard/
-├── backend/                     # Máy chủ FastAPI, SQLite WAL, Alembic và Pytest
-│   ├── app/
-│   │   ├── api/                 # REST và WebSocket (lớp, đề, buổi thi, kết quả, phiếu giấy, cập nhật)
-│   │   ├── converters/          # Đọc đề: Word, OMML, MathType, PDF, bản quét, Excel
-│   │   ├── launcher/            # Tìm cổng, khóa thư mục dữ liệu, thay bản mới
-│   │   ├── services/            # Buổi thi, chấm điểm, giám sát, OMR, sao lưu, tìm bản mới
-│   │   └── db/models.py         # Mô hình dữ liệu SQLAlchemy 2.0
-│   ├── alembic/                 # Các bước nâng cấp cơ sở dữ liệu
-│   └── tests/                   # Kiểm thử tự động của máy chủ
-│
-├── frontend/                    # Giao diện React 18, TypeScript Strict, Tailwind CSS
-│   └── src/
-│       ├── pages/teacher/       # Lớp, đề, phòng chờ, giám sát, kết quả, cài đặt
-│       ├── pages/student/       # Vào phòng, làm bài, xem kết quả
-│       └── components/          # Công thức KaTeX, ô trả lời, huy hiệu trạng thái
-│
-├── desktop/                     # Bộ khởi chạy máy chủ và vỏ app Mac
-│   ├── tauri/                   # Vỏ app Mac (Rust): cửa sổ, theo dõi và chạy lại máy chủ
-│   ├── launcher.py              # Vòng đời tiến trình, cổng, nâng cấp dữ liệu
-│   └── examguard.spec           # Cấu hình đóng gói PyInstaller
-│
-├── tools/                       # Dựng bản phát hành và kiểm tra
-│   ├── build_portable.ps1       # Dựng bản Windows
-│   ├── build_mac_app.sh         # Dựng app Mac
-│   ├── verify.ps1, verify.sh    # Chạy mọi kiểm tra (Windows; macOS và Linux)
-│   ├── check_update.py          # Thử một lần cập nhật thật giữa hai bản dựng
-│   ├── wifi_probe.py            # Thử phát Wi-Fi trên laptop Windows
-│   └── load_test.py             # Đo tải 45 học sinh ảo
-│
-├── samples/                     # Danh sách lớp và đề mẫu, toàn dữ liệu giả
-├── docs/                        # Hướng dẫn, bảng kiểm phát hành, ghi chú từng bản
-├── .github/workflows/           # Kiểm tra trên Windows và macOS, dựng và phát hành
-└── CHANGELOG.md                 # Nhật ký thay đổi
-```
+Tải bản mới nhất ở trang [**Releases**](https://github.com/nglongvu1812/ExamGuard/releases/latest) rồi giải nén vào một thư mục riêng có quyền ghi. App không cần cài đặt.
 
----
+| Máy | Tệp cần tải | Cách mở |
+| :--- | :--- | :--- |
+| Windows 10/11 64-bit | `ExamGuard-v…-win64-portable.zip` | Nhấp đúp `ExamGuard.exe`, giữ cửa sổ đen mở trong suốt buổi thi |
+| Mac chip Intel | `ExamGuard-v…-macos-intel.zip` | Mở `ExamGuard.app` |
 
-## 4. Hướng dẫn sử dụng nhanh
+> [!NOTE]
+> App chưa ký số nên hệ điều hành cảnh báo ở lần mở đầu.
+> **Windows:** bấm **More info → Run anyway**.
+> **macOS:** vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật**, bấm **Vẫn mở**.
 
-### 4.1. Dành cho Giáo viên (dùng bản dựng sẵn)
+> [!IMPORTANT]
+> Khi tường lửa Windows hỏi, hãy cho phép ExamGuard trên **Private networks**. Nếu Windows đang xếp mạng của lớp là Public thì cho phép cả **Public networks**, nếu không điện thoại sẽ không mở được trang thi.
 
-Tải bản mới nhất ở trang [**Releases**](https://github.com/nglongvu1812/ExamGuard/releases/latest).
+**Buổi thi đầu tiên**
 
-**Windows 10/11 (64-bit)**
-
-1. Tải `ExamGuard-v1.0.0-win64-portable.zip` và giải nén vào một thư mục riêng, ví dụ `D:\ExamGuard\`.
-2. Nhấp đúp **`ExamGuard.exe`**.
-   - *App chưa ký chứng thư nên Windows SmartScreen có thể cảnh báo: bấm **More info → Run anyway**.*
-   - *Windows Firewall hỏi quyền mạng thì bấm **Allow access**. Nếu có ô chọn, tick **Private networks**, và tick cả **Public networks** khi Windows đang xếp mạng của lớp là Public; nếu không điện thoại sẽ không vào được.*
-3. Trang giáo viên tự mở trong trình duyệt. Đừng tắt cửa sổ đen khi đang thi.
-
-**Mac chip Intel**
-
-1. Tải `ExamGuard-v1.0.0-macos-intel.zip`, giải nén và để `ExamGuard.app` trong một thư mục riêng.
-2. Mở app. Lần đầu macOS sẽ chặn vì app chưa ký: vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật**, bấm **Vẫn mở**.
-
-**Tạo buổi thi đầu tiên**
-
-1. **Lớp học:** nhập danh sách từ `samples/sample_roster_40.xlsx`. (Bản Mac không kèm thư mục `samples`; tải từ kho mã này.)
+1. **Lớp học:** nhập danh sách từ `samples/sample_roster_40.xlsx`.
 2. **Ngân hàng đề:** nhập `samples/sample_exam_math_physics_20q.docx`, xem lại rồi duyệt câu.
 3. **Tổng quan:** tạo bài kiểm tra, mở phòng chờ và cho học sinh quét mã QR.
 
-Đang dùng bản v0.1 thì cập nhật tay một lần: đóng app, sao lưu thư mục `ExamGuardData`, rồi chép thư mục đó sang cạnh app mới. Từ bản 1.0 app tự báo khi có bản mới. Hướng dẫn đầy đủ ở [cẩm nang giáo viên](docs/TEACHER_QUICKSTART.md).
+Bản Windows có sẵn thư mục `samples`; với bản Mac, tải từ [kho mã này](samples). Lớp, đề và bài làm nằm trong thư mục `ExamGuardData` cạnh app: muốn chuyển máy thì đóng app rồi chép cả hai.
 
-### 4.2. Dành cho Lập trình viên (Chạy từ mã nguồn)
+<details>
+<summary><b>Nâng cấp từ v0.1</b></summary>
 
-#### Yêu cầu môi trường
-- Hệ điều hành: Windows 10/11 x64, macOS hoặc Linux.
-- Python: Phiên bản 3.12 trở lên.
-- Node.js: Phiên bản 20 trở lên.
+<br />
 
-#### Các bước cài đặt và khởi chạy:
+Bản v0.1 chưa tự cập nhật được nên phải thay tay một lần:
+
+1. Đóng app và sao lưu thư mục `ExamGuardData`.
+2. Giải nén bản mới, chép `ExamGuardData` sang cạnh app mới.
+3. Mở app. App tự sao lưu dữ liệu trước khi nâng cấp cấu trúc.
+
+</details>
+
+## Kiến trúc
+
+```mermaid
+flowchart LR
+    subgraph laptop["Laptop giáo viên"]
+        console["Trang giáo viên<br/>chỉ mở trên máy này"]
+        server["Máy chủ FastAPI"]
+        db[("SQLite WAL")]
+        console <--> server
+        server <--> db
+    end
+    wifi(["Wi-Fi của lớp<br/>không cần Internet"])
+    phones["Điện thoại học sinh<br/>trình duyệt"]
+    paper["Đề giấy và phiếu tô"]
+    server <-->|"HTTP + WebSocket"| wifi
+    wifi <--> phones
+    server -.->|"in đề, chấm ảnh chụp"| paper
+```
+
+- **Hai cổng tách biệt.** Trang giáo viên chỉ nghe ở `127.0.0.1`. Cổng cho điện thoại chỉ có các đường dẫn của học sinh.
+- **Máy chủ quyết định.** Đồng hồ, trạng thái buổi thi, điểm và quyền công bố đều do máy chủ giữ; đổi giờ trên điện thoại không có tác dụng.
+- **Lưu một lần, đúng một lần.** Mỗi đáp án có khóa chống trùng và số phiên bản, nên gửi lại sau khi mất mạng không tạo bản thừa.
+- **Lưu vết.** Mọi thao tác của giáo viên vào nhật ký có chuỗi băm SHA-256, phát hiện được nếu bị sửa bên ngoài app.
+- **Ngoại tuyến hoàn toàn khi thi.** Phông chữ, công thức và bộ đọc bản quét nằm sẵn trong app, không dùng CDN hay dịch vụ đám mây.
+
+Chi tiết ở [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY_AND_FAIRNESS.md](SECURITY_AND_FAIRNESS.md) và [DECISIONS.md](DECISIONS.md).
+
+## Công nghệ
+
+| Lớp | Thành phần |
+| :--- | :--- |
+| **Máy chủ** | Python 3.12, FastAPI, Uvicorn, Pydantic 2, SQLAlchemy 2, Alembic, SQLite (WAL) |
+| **Giao diện** | React 18, TypeScript 5 (strict), Vite 6, Tailwind CSS 4, KaTeX, Be Vietnam Pro |
+| **Đọc đề** | python-docx, lxml, pypdf, openpyxl, Tesseract (tiếng Việt), bộ đọc MathType và mô hình nhận bố cục tự viết |
+| **Đề giấy** | ReportLab, NumPy, Pillow |
+| **Đóng gói** | PyInstaller (Windows và máy chủ trên Mac), Tauri 2 và Rust (cửa sổ app Mac) |
+| **Chất lượng** | pytest, Vitest, Ruff, mypy, ESLint, Clippy, GitHub Actions trên Windows và macOS |
+
+## Phát triển
+
+**Cần có:** Git, Python 3.12 và Node.js 20 trở lên (GitHub Actions dùng bản 22). Dựng app Mac cần thêm [Rust](https://rustup.rs).
+
+### Chạy từ mã nguồn
+
+**Windows (PowerShell)**
 
 ```powershell
-# 1. Clone mã nguồn
 git clone https://github.com/nglongvu1812/ExamGuard.git
 cd ExamGuard
-
-# 2. Cài đặt môi trường Backend
-cd backend
-python -m venv .venv
-.\.venv\Scripts\pip.exe install -r requirements.lock.txt
-cd ..
-
-# 3. Cài đặt môi trường Frontend
-cd frontend
-npm ci
-npm run build
-cd ..
-
-# 4. Khởi chạy máy chủ phát triển
-.\backend\.venv\Scripts\python.exe desktop\launcher.py
+py -3.12 -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.lock.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+backend\.venv\Scripts\python.exe desktop\launcher.py
 ```
 
-#### Khởi chạy trên macOS / Linux (từ mã nguồn)
+**macOS và Linux**
 
-Nhấp đúp `ExamGuard.command` trong Finder, hoặc chạy `./ExamGuard.command` trong Terminal (hỗ trợ `--port`, `--no-browser`, `--data-dir`). Script tự tạo `backend/.venv`, cài thư viện (cần Internet ở lần đầu), build `frontend/dist` nếu thiếu (cần Node.js 20+), rồi chạy `desktop/launcher.py`. Sau lần thiết lập đầu, chạy hoàn toàn offline.
-
-#### Dựng app cho macOS (Intel)
-
-Cần thêm Rust (https://rustup.rs). `tools/build_mac_app.sh` dựng hai gói web, đóng gói máy chủ bằng PyInstaller, rồi tạo `build/ExamGuard.app` và tệp `.zip` để phát hành. App chưa ký Developer ID; xem cách mở lần đầu trong `docs/TEACHER_QUICKSTART.md`. Kiểm tra tự động trên macOS/Linux: `tools/verify.sh`.
-
-#### Chạy toàn bộ bộ kiểm thử nghiệm thu tự động (Gate Verification):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File tools\verify.ps1
+```bash
+git clone https://github.com/nglongvu1812/ExamGuard.git
+cd ExamGuard
+./ExamGuard.command
 ```
 
-#### Phát hành một bản mới
+Lần đầu, script tự tạo môi trường, cài thư viện và dựng giao diện nên cần Internet. Các lần sau chạy ngoại tuyến.
 
-Đổi số phiên bản ở mọi nơi (test `test_every_file_names_the_same_version` báo chỗ còn sót), viết `docs/releases/vX.Y.Z.md`, rồi đẩy lên `master`. GitHub Actions chạy mọi kiểm tra, dựng hai bản và thử một lần cập nhật thật với mỗi bản. Muốn phát hành thì vào tab Actions, chọn **Build and release** và bấm **Run workflow**; bản mới chỉ được công bố khi tất cả đều đạt.
+### Kiểm tra và đóng gói
 
----
-
-## 5. Kết quả đo kiểm & Benchmark thực tế
-
-Số đo lấy tháng 12/2026 trên máy Intel Core i3-12100F, 16 GB RAM, SSD SATA, macOS 15.8.3. Dòng ghi *v0.1* đo trên Windows 11 Pro ở bản cũ và chưa đo lại. Học sinh trong các phép đo là máy ảo; **chưa thử với điện thoại thật ở bản này**. Bản Windows đã dựng và chạy thử trên một máy bàn Windows 11 thật.
-
-| Hạng mục kiểm thử | Công cụ / Kịch bản | Kết quả thực tế đạt được |
+| Việc | Windows | macOS |
 | :--- | :--- | :--- |
-| **Thi thử trọn buổi với bốn đề thật** (Toán bản quét, Lý, Hóa, Anh) | 40 máy ảo; giữa giờ máy chủ bị tắt ngang bằng `kill -9` | **0 đáp án mất, 0 điểm lệch**<br>Lưu đáp án p95: 336–474 ms |
-| **Đọc bốn đề thật đó** | Đếm câu và so với bản gốc | Tách đủ câu: Toán 22, Lý 28, Hóa 28, Anh 20 đề × 40<br>Không cần sửa trước khi duyệt: Lý 26/28, Hóa 19/28, Toán 0/22 (bản quét luôn phải so lại), Anh 29/40 (đề 1) |
-| **Đọc đề tự tạo** | 60 đề, `tools/layout_model` | Word 97–100% câu tách đúng, PDF 91–99%; 0 câu báo "rõ" mà sai |
-| **Tự cập nhật trên Mac** | `tools/check_update.py`, từ 1.0.0 lên bản giả 9.9.9 | Chạy bản mới sau **37,5 giây**, dữ liệu giữ nguyên |
-| **45 máy, trung bình 3 giây một câu** (chỉ vào phòng, tải đề, lưu và nộp; không mở WebSocket hay màn hình giáo viên) | `tools/load_test.py --clients 45 --questions 40 --rounds 12 --think-s 3`, 3 lượt | Lưu đáp án p95: **33, 34, 23 ms**<br>1.620/1.620 xác nhận có trong CSDL sau khi tắt máy chủ |
-| **45 máy, gửi liên tục không nghỉ** | `tools/load_test.py --clients 45 --questions 40 --rounds 40`, 3 lượt | Lưu đáp án p95: **617, 1.020, 909 ms** (một lượt vượt mục tiêu 1 giây vì ổ đĩa của máy đo có lúc ghi chậm 70–360 ms)<br>5.400/5.400 xác nhận có trong CSDL |
-| **RAM đỉnh của máy chủ** | `getrusage` sau khi tiến trình dừng | **133–135 MB** |
-| **App Mac Intel** | Kích thước `build/ExamGuard.app`; RAM lúc rảnh (đo ở v0.2 đợt 2) | **100 MB**, tệp tải về 54 MB<br>RAM vỏ 50 MB + máy chủ 119 MB, chưa tính tiến trình web của macOS |
-| **Kiểm toán mạng ngoại tuyến** *(v0.1)* | Phân tích socket tiến trình qua `Get-NetTCPConnection` | **0 socket WAN kết nối ra ngoài Internet** |
-| **Kiểm toán tài nguyên CDN** | Quét tĩnh mã nguồn HTML/CSS/JS gói `dist/` | **100% tài nguyên nội bộ, 0 thẻ CDN ngoài** |
-| **Khả năng phục hồi sự cố** | Sập tiến trình máy chủ đột ngột giữa giờ thi | **100% câu trả lời đã ACK phục hồi nguyên vẹn qua WAL** |
-| **Xử lý an toàn khi đầy đĩa** *(v0.1)* | Giả lập lỗi hết dung lượng ổ đĩa khi sao lưu | **Trả về HTTP 507, dọn sạch tệp tạm, CSDL thi gốc không hỏng** |
-| **Di trú dữ liệu đa máy tính** *(v0.1)* | Khôi phục bản backup sang máy tính sạch thứ hai | **Bảo toàn 100% CSDL, ảnh đề, scan OMR và chuỗi AuditEvent** |
-| **Tốc độ xử lý OMR** *(v0.1)* | Nắn góc ảnh nghiêng -6°, giảm sáng, nhận dạng 40 câu | **Nhận dạng chính xác 40/40 câu trong 161.8 ms** |
+| Chạy mọi kiểm tra | `powershell -ExecutionPolicy Bypass -File tools\verify.ps1` | `tools/verify.sh` |
+| Dựng bản phát hành | `powershell -ExecutionPolicy Bypass -File tools\build_portable.ps1` | `tools/build_mac_app.sh all` |
 
----
+`tools/load_test.py` đo tải với học sinh ảo. `tools/check_update.py` thử một lần cập nhật thật giữa hai bản dựng.
 
-## 6. Danh mục tài liệu kỹ thuật đi kèm
+### Cấu trúc thư mục
 
-- 📘 [**Cẩm nang sử dụng cho Giáo viên (TEACHER_QUICKSTART.md)**](docs/TEACHER_QUICKSTART.md): Hướng dẫn chi tiết 5 bước từ lúc mở app đến khi xuất điểm và lưu trữ.
-- 📱 [**Cẩm nang dành cho Học sinh (STUDENT_QUICKSTART.md)**](docs/STUDENT_QUICKSTART.md): Hướng dẫn kết nối Wi-Fi, quét mã QR và quy định làm bài.
-- 📶 [**Hướng dẫn Mạng LAN & Router Wi-Fi (LAN_AP_GUIDE.md)**](docs/LAN_AP_GUIDE.md): Kiến trúc mạng đề nghị, lưu ý tắt AP Isolation và cảnh báo về Hotspot.
-- 📋 [**Bảng kiểm duyệt Phát hành & Bản quyền (RELEASE_CHECKLIST.md)**](docs/RELEASE_CHECKLIST.md): Kiểm kê giấy phép, bảo mật và những việc chưa thử được.
-- 📝 [**Nhật ký phát hành (CHANGELOG.md)**](CHANGELOG.md): Thay đổi của từng bản.
-- 🧭 [**Quyết định kiến trúc (DECISIONS.md)**](DECISIONS.md) và [**vấn đề đã biết (knownIssues.md)**](memory-bank/knownIssues.md): Lý do của các lựa chọn lớn và những giới hạn hiện tại.
-- 📊 [**Báo cáo Nghiệm thu Kỹ thuật P7 (PHASE_P7_REPORT.md)**](docs/phase-reports/PHASE_P7_REPORT.md): Báo cáo tổng kết đầy đủ 6 phần theo quy chuẩn.
+```text
+ExamGuard/
+├── backend/
+│   ├── app/
+│   │   ├── api/            REST và WebSocket
+│   │   ├── converters/     Đọc Word, MathType, PDF, bản quét, Excel
+│   │   ├── services/       Buổi thi, chấm điểm, giám sát, phiếu tô, sao lưu, cập nhật
+│   │   ├── launcher/       Mạng, phát Wi-Fi, thay bản mới
+│   │   ├── security/       Phiên đăng nhập và phân quyền
+│   │   └── db/             Mô hình dữ liệu
+│   ├── alembic/            Các bước nâng cấp cơ sở dữ liệu
+│   └── tests/
+├── frontend/src/           Trang giáo viên và trang học sinh, dựng thành hai gói riêng
+├── desktop/                Trình khởi chạy, cấu hình PyInstaller, vỏ app Mac (Tauri)
+├── tools/                  Kiểm tra, đóng gói, đo tải
+├── samples/                Danh sách lớp và đề mẫu, toàn dữ liệu giả
+└── docs/                   Cẩm nang và ghi chú phát hành
+```
 
----
+<details>
+<summary><b>Phát hành một phiên bản mới</b></summary>
 
-## 7. Giấy phép bản quyền (License)
+<br />
 
-Dự án được phân phối dưới giấy phép [**MIT License**](LICENSE). Thư viện và phông chữ đi kèm đều là mã nguồn mở; nguyên văn từng giấy phép nằm trong tệp `THIRD_PARTY_LICENSES.txt` của mỗi bản dựng.
+1. Đổi số phiên bản ở mọi nơi; test `test_every_file_names_the_same_version` báo chỗ còn sót.
+2. Viết `docs/releases/vX.Y.Z.md` và đẩy lên `master`.
+3. Vào tab **Actions**, chọn **Build and release**, bấm **Run workflow**.
+
+Workflow chạy mọi kiểm tra, dựng cả hai bản và thử cập nhật thật với từng bản. Phiên bản chỉ được công bố khi tất cả đều đạt.
+
+</details>
+
+## Kết quả đo
+
+Đo tháng 12/2026 với học sinh ảo, chưa phải điện thoại thật.
+
+| Phép thử | Kết quả |
+| :--- | :--- |
+| Bốn đề thật (Toán bản quét, Lý, Hóa, Anh), 40 máy, tắt ngang máy chủ giữa giờ ¹ | 0 đáp án mất, 0 điểm lệch |
+| 45 máy, trung bình 3 giây một câu, 3 lượt ¹ | Lưu đáp án p95: 23–34 ms; đủ 1.620/1.620 đáp án |
+| 45 máy, gửi liên tục không nghỉ, 3 lượt ¹ | Lưu đáp án p95: 617–1.020 ms; đủ 5.400/5.400 đáp án |
+| 45 máy trên bản Windows đóng gói, rồi tắt ngang app ² | Lưu đáp án p95: 51 ms; đủ 270/270 đáp án |
+| Đọc 60 đề tự tạo ¹ | Tách câu đúng: Word 97–100%, PDF 91–99%; không câu nào báo "rõ" mà sai |
+| Tự cập nhật, dữ liệu giữ nguyên | Windows 12,8 giây ², Mac 37,5 giây ¹ |
+| RAM cao nhất của máy chủ ¹ | 133–135 MB |
+
+<sub>¹ Intel Core i3-12100F, 16 GB RAM, SSD SATA, macOS 15.8.3. &nbsp; ² Máy bàn Windows 11 Pro.</sub>
+
+## Giới hạn hiện tại
+
+- **Chưa thử với điện thoại iPhone và Android thật.** Hãy thi thử một buổi không lấy điểm trước khi dùng cho bài kiểm tra thật.
+- **Phát Wi-Fi từ laptop Windows** đã có trong app nhưng chưa thử trên máy thật. Nên mang theo bộ phát Wi-Fi riêng.
+- **Thang điểm** câu đúng/sai và trả lời ngắn chưa đối chiếu với văn bản gốc của Bộ. Giáo viên cần so với quy chế đang áp dụng.
+- **Đề quét** luôn phải so lại từng câu. Trên Mac, chức năng này cần macOS 15 trở lên.
+- **Đề giấy và phiếu tô** mới dùng được cho câu chọn một phương án A–D.
+- **App không chống gian lận tuyệt đối** và không tự xác minh danh tính. Giáo viên vẫn là người coi thi.
+- **Kết nối trong lớp dùng HTTP, không mã hóa.** Chỉ dùng trên Wi-Fi của lớp, không dùng Wi-Fi công cộng.
+
+Danh sách đầy đủ ở [knownIssues.md](memory-bank/knownIssues.md).
+
+## Tài liệu
+
+| Dành cho | Tài liệu |
+| :--- | :--- |
+| Giáo viên | [Cẩm nang sử dụng](docs/TEACHER_QUICKSTART.md) · [Mạng và bộ phát Wi-Fi](docs/LAN_AP_GUIDE.md) |
+| Học sinh | [Vào phòng và làm bài](docs/STUDENT_QUICKSTART.md) |
+| Người vận hành | [Sổ tay vận hành](OPERATIONS_RUNBOOK.md) · [Bảng kiểm phát hành](docs/RELEASE_CHECKLIST.md) |
+| Lập trình viên | [Kiến trúc](ARCHITECTURE.md) · [Mô hình dữ liệu](DATA_MODEL.md) · [Bộ đọc đề](CONVERTER_SPEC.md) · [Chiến lược kiểm thử](TEST_STRATEGY.md) · [Quyết định kiến trúc](DECISIONS.md) |
+
+Khi báo lỗi, **đừng đính kèm đề thật, danh sách lớp hay bài làm của học sinh**. Hãy dùng dữ liệu giả để mô tả lại lỗi.
+
+## Giấy phép
+
+ExamGuard phát hành theo [giấy phép MIT](LICENSE). Giấy phép của các thư viện và phông chữ đi kèm nằm trong tệp `THIRD_PARTY_LICENSES.txt` của mỗi bản dựng.

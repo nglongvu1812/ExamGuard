@@ -2,7 +2,7 @@
 
 Viết ngày 26/12/2026. Phiên trước chạy trên Mac Intel. Phiên mới trên Windows đọc file này sau `AGENTS.md` và `memory-bank/activeContext.md`, rồi làm tiếp từ mục 3.
 
-> **Cập nhật cuối ngày 26/12:** mục 3 đã làm trên máy bàn Windows 11, trừ điện thoại thật, phát Wi-Fi (máy không có card) và bốn đề thật. Kết quả ở `memory-bank/progress.md`. Còn lại: mục 4.
+> **Cập nhật cuối ngày 26/12:** mục 3 đã làm trên máy bàn Windows 11, trừ điện thoại thật, phát Wi-Fi (máy không có card) và bốn đề thật. Kết quả ở `memory-bank/progress.md`. Mục 4 cũng đã xong: `v1.0.0` đã phát hành.
 
 ## 1. Mục tiêu người dùng đặt ra
 

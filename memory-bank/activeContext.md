@@ -2,7 +2,7 @@
 
 ## Current focus (2026-12-26)
 
-- Bản 1.0.0 (V10-101..110 `REVIEW`) đã kiểm tra, dựng và chạy thử trên máy bàn Windows 11 thật ngày 26/12; sửa hai lỗi chỉ có trên Windows (xem `progress.md`). Chưa phát hành. Bước tiếp theo: chạy workflow **Build and release** trên `master`, thử bằng điện thoại thật, thử phát Wi-Fi trên laptop có card Wi-Fi.
+- Bản 1.0.0 (V10-101..110 `REVIEW`) đã kiểm tra, dựng và chạy thử trên máy bàn Windows 11 thật ngày 26/12; sửa hai lỗi chỉ có trên Windows (xem `progress.md`). Đã phát hành công khai `v1.0.0` ngày 26/12 từ commit `398cfb2`. Bước tiếp theo: thử bằng điện thoại thật, thử phát Wi-Fi trên laptop có card Wi-Fi.
 
 - Đợt 7 "Phát Wi-Fi" (nhánh `feat/v07-phat-wifi`, dựng trên nhánh đợt 6, chưa gộp, chưa push): V7-702..705 `REVIEW`; V7-701 và V7-706 `BLOCKED` vì chưa có laptop Windows (ADR-024 `Proposed`). Bước tiếp theo: trên laptop Windows cài `requirements.lock.txt`, chạy `tools/wifi_probe.py` theo bảng thử trong plan, rồi dựng `ExamGuard.exe`. Hỏi trước khi tải `winrt-*` (0,36 MB) và `tesserocr` cho Windows (khoảng 23 MB).
 
