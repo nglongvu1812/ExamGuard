@@ -52,13 +52,6 @@ def _blocks_to_dicts(blocks: list[ContentBlock]) -> list[dict[str, Any]]:
     return [{"type": b.type, **b.data} for b in blocks]
 
 
-def _has_answer_style_clue(para: ExtractedParagraph) -> bool:
-    for text, clue in para.style_clues:
-        if text.strip() and (clue.underline or clue.highlight or clue.colored):
-            return True
-    return False
-
-
 def _strip_prefix_from_blocks(blocks: list[ContentBlock], prefix_len: int) -> list[ContentBlock]:
     remaining = prefix_len
     new_blocks: list[ContentBlock] = []
@@ -88,7 +81,7 @@ def _split_inline_options(para: ExtractedParagraph) -> list[tuple[str, list[Cont
             label = m.group(1).upper()
             prefix_len = len(text) - len(m.group(2))
             stripped = _strip_prefix_from_blocks(para.blocks, prefix_len)
-            return [(label, stripped, _has_answer_style_clue(para))]
+            return [(label, stripped, _is_styled(para, 0, sum(len(t) for t, _ in para.style_clues)))]
         return []
 
     options: list[tuple[str, list[ContentBlock], int]] = []
@@ -128,14 +121,21 @@ def _trim(blocks: list[ContentBlock]) -> list[ContentBlock]:
 
 
 def _is_styled(para: ExtractedParagraph, start: int, end: int) -> bool:
-    """Whether the author marked any letter typed between two positions of the paragraph."""
-    at = 0
-    for text, clue in para.style_clues:
-        inside = text[max(0, start - at) : max(0, end - at)]
-        if inside.strip() and (clue.underline or clue.highlight or clue.colored):
-            return True
-        at += len(text)
-    return False
+    """Whether the author marked the label, or the whole text, of the option typed between two positions.
+
+    A partly marked option is no answer: pronunciation questions underline a sound in every word.
+    """
+    typed = [
+        (ch, clue.underline or clue.highlight or clue.colored) for text, clue in para.style_clues for ch in text
+    ]
+    letters = [(ch, marked) for ch, marked in typed[start:end] if not ch.isspace()]
+    label = next((i for i, (ch, _) in enumerate(letters) if ch.isalnum()), None)
+    if label is None:
+        return False
+    body = letters[label + 1 :]
+    while body and body[0][0] in ".)":
+        body.pop(0)
+    return letters[label][1] or (bool(body) and all(marked for _, marked in body))
 
 
 def segment_elements(elements: list[ExtractedElement]) -> list[SegmentedQuestionDraft]:

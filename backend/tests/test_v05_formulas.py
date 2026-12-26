@@ -495,3 +495,31 @@ def test_question_on_paper_joins_words_and_formulas() -> None:
     )
     assert text == "Cho H<sub>2</sub>O &amp; &lt;b&gt; x. [Xem hình minh họa]"
     assert assets == ["a1"]
+
+
+@pytest.mark.parametrize(
+    ("options", "answer"),
+    [
+        # Pronunciation questions underline a part of each word: that marks a sound, not the answer.
+        (["A. h_ea_t   B. gr_ea_t   C. m_ea_t   D. s_ea_t"], None),
+        (["A. h_ea_t", "B. gr_ea_t", "C. m_ea_t", "D. s_ea_t"], None),
+        (["A. heat   B. gr_ea_t   C. meat   D. seat"], None),
+        (["A. heat", "B. gr_ea_t", "C. meat", "D. seat"], None),
+        (["A. heat   _B_. great   C. meat   D. seat"], "B"),
+        (["A. heat   B. _great_   C. meat   D. seat"], "B"),
+        (["A. heat", "_B. great_", "C. meat", "D. seat"], "B"),
+        (["A. heat", "(_B_) great", "C. meat", "D. seat"], "B"),
+    ],
+)
+def test_only_a_marked_label_or_whole_option_is_an_answer(options: list[str], answer: str | None) -> None:
+    doc = Document()
+    doc.add_paragraph("Câu 1: Chọn từ có phần gạch chân phát âm khác")
+    for line in options:
+        paragraph = doc.add_paragraph()
+        for i, part in enumerate(line.split("_")):
+            paragraph.add_run(part).underline = bool(i % 2) or None
+    [draft] = segmented(doc)
+    assert [o.label for o in draft.options] == ["A", "B", "C", "D"]
+    chosen = [o.label for o in draft.options if o.option_id in draft.correct_option_ids]
+    assert chosen == ([answer] if answer else [])
+    assert ("ANSWER_NOT_FOUND" in draft.warnings) == (answer is None)
