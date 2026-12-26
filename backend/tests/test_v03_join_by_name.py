@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from fastapi import WebSocketDisconnect
 from httpx import Response
 from sqlalchemy import func, select
 
-from conftest import Room
+from conftest import Room, join_by_name, roster_ids
 
 V009 = "0009_no_lost_answers"
 
@@ -565,3 +566,17 @@ def test_dismiss_never_lets_a_rebound_phone_in(room: Room) -> None:
     assert room.teacher("POST", f"/rooms/{room.exam_id}/attempts/{att_id}/dismiss-review").status_code == 200
     assert attempt_of(room, room.exam_id, s.principal.student_id).join_flags == ["REBOUND"]
     assert room.phone.get("/api/v1/attempts/me/paper", headers=headers).status_code == 403
+
+
+def test_a_class_behind_one_address_joins_at_once(room: Room) -> None:
+    """Some routers show every phone under one address, and a whole class taps its names in the same second."""
+    count = 20
+    for i in range(count):
+        student = {"roster_code": f"NAT{i:02}", "full_name": f"Em {i}"}
+        assert room.teacher("POST", f"/classes/{room.class_id}/students", json=student).status_code == 201
+    ids = [i for c, i in roster_ids(room.client, room.headers, room.class_id).items() if c.startswith("NAT")]
+    with room.db() as db:
+        code = db.get(Exam, room.exam_id).room_code
+    with ThreadPoolExecutor(count) as phones:
+        codes = list(phones.map(lambda i: join_by_name(room.client, code, i, f"browser-{i}").status_code, ids))
+    assert codes == [200] * count

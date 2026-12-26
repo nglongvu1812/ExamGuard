@@ -424,7 +424,8 @@ def post_join_room(
     # Wrong room codes share one count with the list of names, so neither can be used to guess a code.
     limiter.check_and_record(f"{client_ip}:names", record=False)
     rate_key = f"{client_ip}:{room_code.strip().upper()}"
-    limiter.check_and_record(rate_key)
+    # Only failures count: behind some routers a whole class shares one address.
+    limiter.check_and_record(rate_key, record=False)
 
     secret: bytes = request.app.state.server_secret
     user_agent = request.headers.get("user-agent", "")
@@ -438,6 +439,7 @@ def post_join_room(
             server_secret=secret,
         )
     except HTTPException as exc:
+        limiter.check_and_record(rate_key)
         if exc.status_code == status.HTTP_404_NOT_FOUND:  # only an unknown room gives 404
             limiter.check_and_record(f"{client_ip}:names")
         raise
