@@ -184,6 +184,20 @@ Plan: `docs/superpowers/plans/2026-12-22-dot-4-giao-dien-giao-vien.md`. Đã g�
 | V4-410 | REVIEW | Không còn từ kỹ thuật trong chữ hiển thị (có test); ADR-019; đi thử trong app |
 | V4-411 | REVIEW | Giao diện theo kiểu bản cũ, bớt thừa: năm mục, Tổng quan, Lịch sử & Kết quả (ADR-020) |
 
+## v0.2, đợt 5 — Công thức chuẩn
+
+Plan: `docs/superpowers/plans/2026-12-26-cong-thuc.md`. Nhánh `feat/v05-cong-thuc`.
+
+| ID | Status | Definition of Done |
+| --- | --- | --- |
+| V5-501 | IN_PROGRESS | Công thức Word chuyển đúng hoặc có cảnh báo |
+| V5-502 | TODO | Giữ chỉ số trên/dưới gõ trong chữ Word |
+| V5-503 | TODO | Biểu đồ vẽ lại thành ảnh; hình vẽ không đọc được thì báo |
+| V5-504 | TODO | LaTeX gõ trong `$...$` thành công thức |
+| V5-505 | TODO | Một cách hiển thị cho duyệt đề, bài thi, kết quả |
+| V5-506 | TODO | Đề giấy có chỉ số trên/dưới, không lộ mã LaTeX |
+| V5-507 | TODO | Kiểm tra toàn bộ, tài liệu |
+
 ## Quy tắc cập nhật
 
 Agent bắt đầu một task -> `IN_PROGRESS` + ghi `activeContext`; hoàn tất test và báo cáo -> `REVIEW`; người dùng chấp thuận/gate pass -> `DONE`. Nếu không chạy được test (thiếu Windows/AP/điện thoại), ghi `BLOCKED`, không tự đánh dấu DONE.

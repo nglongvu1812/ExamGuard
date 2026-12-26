@@ -149,6 +149,16 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Security/privacy/fairness impact: không có. Không thêm đường dẫn cho học sinh, không tải gì từ Internet.
 - Test: `HomePage.test.tsx`, `HistoryPage.test.tsx`, `ClassesPage.test.tsx`, `App.test.tsx` và các test màn hình buổi thi.
 
+## ADR-021 — Mọi công thức quy về LaTeX, không chắc thì cảnh báo — Accepted
+
+- Date / owner: 2026-12-26, người dùng duyệt thiết kế `docs/superpowers/specs/2026-12-26-cong-thuc-ai-wifi-design.md`.
+- Context: bộ đọc Word làm sai công thức mà không báo: tích phân thành tổng, hệ phương trình dính một dòng, mất chỉ số trên/dưới (H₂SO₄ thành H2SO4), phần sau dấu `%` biến mất.
+- Decision: công thức Word và cụm chữ có chỉ số trên/dưới đều thành khối `math` chứa LaTeX, vẽ bằng KaTeX đi kèm app. Cấu trúc chưa biết luôn có cảnh báo. Biểu đồ Word được vẽ lại thành ảnh từ số liệu và luôn có cảnh báo. LaTeX gõ trong `$...$` cũng thành công thức.
+- Alternatives considered: vẽ công thức thành ảnh (mờ khi phóng to, máy đọc màn hình không đọc được); tự nhận "H2SO4" gõ thường (dễ đổi nghĩa, ví dụ BC2 là BC²).
+- Consequences: nhiều câu có cảnh báo hơn nên giáo viên phải xem từng câu đó. Câu đã duyệt trước đây không tự đổi; muốn sửa phải nhập lại tệp. MathType kiểu cũ vẫn chưa đọc được.
+- Migration: không đổi cơ sở dữ liệu.
+- Test: `backend/tests/test_v05_formulas.py`, `frontend/src/components/RichContentBlocks.test.tsx`.
+
 ## New ADR template
 
 ```text
