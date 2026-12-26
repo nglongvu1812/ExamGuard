@@ -310,6 +310,16 @@ def test_chart_is_drawn_from_its_numbers(xml: bytes) -> None:
         chart_xml("radarChart", series("a", YEARS, points("val", ["1", "2", "3"]))),
         chart_xml("barChart", '<c:barDir val="bar"/>' + series("a", YEARS, points("val", ["1", "2", "3"]))),
         chart_xml("barChart", ""),
+        # Twenty columns with their values printed: the numbers would cover each other.
+        chart_xml(
+            "barChart",
+            series(
+                "a",
+                '<c:dLbls><c:showVal val="1"/></c:dLbls>',
+                points("cat", [str(i) for i in range(20)]),
+                points("val", ["12345.6"] * 20),
+            ),
+        ),
         chart_xml("lineChart", series("a", YEARS, points("val", ["1", "nan", "3"]))),
         chart_xml("pieChart", series("a", YEARS, points("val", ["0", "0", "0"]))),
         b"<broken",

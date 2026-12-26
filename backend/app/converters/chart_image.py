@@ -14,8 +14,9 @@ _C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 _PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
 
-WIDTH, HEIGHT = 1000, 620
-LEFT, RIGHT, TOP, BOTTOM = 90, 30, 70, 130
+# Letters are large because a phone shows the picture at about a third of this width.
+WIDTH, HEIGHT = 1000, 780
+LEFT, RIGHT, TOP, BOTTOM = 130, 30, 110, 210
 MAX_POINTS, MAX_SERIES = 500, 8
 INK, GRID = "#0F172A", "#CBD5E1"
 # Okabe-Ito: told apart by colour-blind students and in black-and-white print.
@@ -99,8 +100,8 @@ class _Canvas:
     def __init__(self) -> None:
         self.image = Image.new("RGB", (WIDTH, HEIGHT), "white")
         self.draw = ImageDraw.Draw(self.image)
-        self.font = load_offline_pil_font(20)
-        self.bold = load_offline_pil_font(24, bold=True)
+        self.font = load_offline_pil_font(30)
+        self.bold = load_offline_pil_font(34, bold=True)
 
     def text(self, x: float, y: float, text: str, anchor: str = "mm", *, bold: bool = False) -> None:
         self.draw.text((x, y), text, fill=INK, font=self.bold if bold else self.font, anchor=anchor)
@@ -108,15 +109,28 @@ class _Canvas:
     def width(self, text: str) -> float:
         return float(self.draw.textlength(text, font=self.font))
 
+    def label_below(self, x: float, y: float, text: str, room: float) -> None:
+        """A label on up to three lines, each narrower than ``room``."""
+        lines = [""]
+        for word in text.split():
+            longer = f"{lines[-1]} {word}".strip()
+            if self.width(longer) <= room:
+                lines[-1] = longer
+            else:
+                lines.append(word)
+        if len(lines) > 3 or max(self.width(line) for line in lines) > room:
+            raise _Unsupported
+        self.draw.multiline_text((x, y), "\n".join(lines), fill=INK, font=self.font, anchor="ma", align="center")
+
     def legend(self, names: list[str]) -> None:
-        total = sum(self.width(n) + 60 for n in names)
+        total = sum(self.width(n) + 70 for n in names)
         if total > WIDTH:
             raise _Unsupported
         x = (WIDTH - total) / 2
         for i, name in enumerate(names):
-            self.draw.rectangle((x, HEIGHT - 37, x + 20, HEIGHT - 17), fill=COLOURS[i], outline=INK)
-            self.text(x + 28, HEIGHT - 27, name, "lm")
-            x += self.width(name) + 60
+            self.draw.rectangle((x, HEIGHT - 42, x + 28, HEIGHT - 14), fill=COLOURS[i], outline=INK)
+            self.text(x + 36, HEIGHT - 28, name, "lm")
+            x += self.width(name) + 70
 
 
 def _pie(c: _Canvas, series: _Series) -> None:
@@ -124,7 +138,7 @@ def _pie(c: _Canvas, series: _Series) -> None:
     total = sum(values)
     if total <= 0 or min(values) < 0 or len(values) > MAX_SERIES:
         raise _Unsupported
-    cx, cy, radius = WIDTH / 2, (TOP + HEIGHT - 60) / 2, (HEIGHT - TOP - 80) / 2
+    cx, cy, radius = WIDTH / 2, (TOP + HEIGHT - 70) / 2, (HEIGHT - TOP - 150) / 2
     angle = -90.0
     for i, value in enumerate(values):
         sweep = 360 * value / total
@@ -172,16 +186,14 @@ def _axes(c: _Canvas, plot: etree._Element, all_series: list[_Series], kind: str
         for tick in x_ticks:
             x = LEFT + (tick - x_ticks[0]) / (x_ticks[-1] - x_ticks[0]) * (right - LEFT)
             c.draw.line((x, TOP, x, bottom), fill=GRID)
-            c.text(x, bottom + 20, _format(tick))
+            c.text(x, bottom + 24, _format(tick))
         if x_ticks[0] <= 0 <= x_ticks[-1]:
             x = LEFT - x_ticks[0] / (x_ticks[-1] - x_ticks[0]) * (right - LEFT)
             c.draw.line((x, TOP, x, bottom), fill=INK, width=2)
     else:
         labels = max(all_series, key=lambda s: len(s.labels)).labels
-        if max(c.width(label) for label in labels) > slot:
-            raise _Unsupported
         for i, label in enumerate(labels):
-            c.text(LEFT + slot * (i + 0.5), bottom + 20, label)
+            c.label_below(LEFT + slot * (i + 0.5), bottom + 8, label, slot - 8)
         c.draw.line((LEFT, TOP, LEFT, bottom), fill=INK, width=2)
     base = at_y(min(max(0.0, y_ticks[0]), y_ticks[-1]))
     c.draw.line((LEFT, base, right, base), fill=INK, width=2)
@@ -200,13 +212,15 @@ def _axes(c: _Canvas, plot: etree._Element, all_series: list[_Series], kind: str
                 x0 = LEFT + slot * i + slot * 0.15 + (0 if stack != "none" else n * group)
                 ends = sorted((at_y(heights[i]), at_y(heights[i] + shown)))
                 c.draw.rectangle((x0, ends[0], x0 + group, ends[1]), fill=COLOURS[n], outline=INK)
-                spot = (x0 + group / 2, (ends[0] + ends[1]) / 2 if stack != "none" else ends[0] - 14)
+                spot = (x0 + group / 2, (ends[0] + ends[1]) / 2 if stack != "none" else ends[0] - 20)
                 if stack != "none":
                     heights[i] += shown
             else:
                 path.append((at_x(s, i), at_y(shown)))
-                spot = (path[-1][0], path[-1][1] - 18)
+                spot = (path[-1][0], path[-1][1] - 26)
             if s.shows_value:
+                if c.width(_format(value)) > (group if kind == "bar" else slot) + 10:
+                    raise _Unsupported  # the numbers would run into each other
                 c.text(*spot, _format(value))
         if path and s.joined:
             c.draw.line(path, fill=COLOURS[n], width=4, joint="curve")
@@ -220,8 +234,8 @@ def _axes(c: _Canvas, plot: etree._Element, all_series: list[_Series], kind: str
     y_title = _text_of(axes[-1].find(f"{_C}title")) if axes else ""
     x_axis = axes[0] if kind == "scatter" and axes else plot.find(f"{_C}catAx")
     x_title = _text_of(x_axis.find(f"{_C}title")) if x_axis is not None else ""
-    c.text(12, TOP - 22, y_title, "lm")
-    c.text((LEFT + right) / 2, bottom + 52, x_title)
+    c.text(12, TOP - 36, y_title, "lm")
+    c.text((LEFT + right) / 2, HEIGHT - 72, x_title)
 
 
 def render_chart_png(chart_xml: bytes) -> bytes | None:
@@ -251,7 +265,7 @@ def render_chart_png(chart_xml: bytes) -> bytes | None:
         title = _text_of(chart.find(f"{_C}title"))
         if canvas.draw.textlength(title, font=canvas.bold) > WIDTH - 20:
             return None
-        canvas.text(WIDTH / 2, 24, title, bold=True)
+        canvas.text(WIDTH / 2, 30, title, bold=True)
         if kind == "pie":
             _pie(canvas, all_series[0])
         else:

@@ -361,7 +361,9 @@ def render_paper_booklet_pdf(
                         ir = ImageReader(str(ap))
                         iw, ih = ir.getSize()
                         max_w = min(content_width * 0.75, 110 * mm)
-                        scale = min(max_w / max(iw, 1), 36 * mm / max(ih, 1))
+                        # Taller than 36 mm only when it has the pixels (150 per inch), such as a chart.
+                        max_h = min(70 * mm, max(36 * mm, ih * 72 / 150))
+                        scale = min(max_w / max(iw, 1), max_h / max(ih, 1))
                         dw, dh = iw * scale, ih * scale
                         if y - dh < 25 * mm:
                             c.showPage()

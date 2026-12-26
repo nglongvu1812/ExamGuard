@@ -48,8 +48,9 @@ export function RichContentBlocks({ blocks }: RichContentBlocksProps) {
 
   return (
     <div className="min-w-0 space-y-1.5 text-slate-900 leading-relaxed">
-      {/* Text and formulas share one line and one baseline; a formula wider than the phone scrolls sideways. */}
-      <div className="overflow-x-auto overflow-y-hidden py-0.5 whitespace-pre-wrap">
+      {/* Text and formulas share one line and one baseline; a formula wider than the phone scrolls sideways.
+          KaTeX draws up to 2px past its own box: without the right padding every short formula gets a scrollbar. */}
+      <div className="overflow-x-auto overflow-y-hidden pt-0.5 pr-1 pb-1.5 whitespace-pre-wrap">
         {blocks.map((block, index) => {
           if (block.type === "text") {
             return <span key={index}>{block.text ?? ""}</span>;
