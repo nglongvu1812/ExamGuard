@@ -19,6 +19,8 @@ import { SetPage } from "./pages/teacher/sets/SetPage";
 import { SettingsPage } from "./pages/teacher/settings/SettingsPage";
 
 const NETWORK_POLL_MS = 10_000;
+/** The computer takes a few seconds to give its own new Wi-Fi an address. */
+const WIFI_SWITCH_MS = 30_000;
 
 function OldRoomAddress() {
   const { examId = "" } = useParams();
@@ -42,6 +44,7 @@ export function AppRoutes() {
   // Address phones were last given, per chosen interface: a change means the QR in their hands is stale.
   const lastAddress = useRef<{ ip: string | undefined; host: string } | null>(null);
   const [addressChanged, setAddressChanged] = useState(false);
+  const wifiSwitchedAt = useRef(-Infinity);
 
   const loadSystemState = useCallback(async (ip?: string) => {
     try {
@@ -57,7 +60,9 @@ export function AppRoutes() {
       const n = await systemApi.getNetworkStatus(ip);
       const host = new URL(n.selected_url).hostname;
       const last = lastAddress.current;
-      if (last && last.ip === ip && last.host !== host) setAddressChanged(true);
+      if (last && last.ip === ip && last.host !== host && Date.now() - wifiSwitchedAt.current > WIFI_SWITCH_MS) {
+        setAddressChanged(true);
+      }
       lastAddress.current = { ip, host };
       setNetwork(n);
     } catch {
@@ -74,6 +79,13 @@ export function AppRoutes() {
   const handleSelectIp = (ip: string) => {
     setSelectedIp(ip || undefined);
   };
+
+  // The teacher did this, so the new address is no surprise, and an earlier choice of network no longer fits.
+  const handleWifiSwitched = useCallback(() => {
+    wifiSwitchedAt.current = Date.now();
+    setSelectedIp(undefined);
+    void loadSystemState(undefined);
+  }, [loadSystemState]);
 
   return (
     <ConfirmProvider>
@@ -95,12 +107,12 @@ export function AppRoutes() {
                 <Route path="/sets" element={<SetListPage />} />
                 <Route path="/sets/:setId" element={<SetPage />} />
                 <Route path="/exams/new" element={<NewExamPage />} />
-                <Route path="/exams/:examId" element={<ExamPage networkIp={selectedIp} onFinished={setFinishedExamId} />} />
+                <Route path="/exams/:examId" element={<ExamPage networkIp={selectedIp} onWifiSwitched={handleWifiSwitched} onFinished={setFinishedExamId} />} />
                 <Route path="/exams/:examId/paper" element={<PaperBridgePage />} />
                 <Route path="/results" element={<ResultsAddress />} />
                 <Route
                   path="/settings"
-                  element={<SettingsPage health={health} network={network} onSelectIp={handleSelectIp} />}
+                  element={<SettingsPage health={health} network={network} onSelectIp={handleSelectIp} onWifiSwitched={handleWifiSwitched} />}
                 />
                 <Route path="/questions" element={<Navigate to="/sets" replace />} />
                 <Route path="/lan-help" element={<Navigate to="/settings" replace />} />

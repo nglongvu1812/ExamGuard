@@ -247,6 +247,33 @@ export const systemApi = {
   },
 };
 
+/** The Wi-Fi this laptop gives out. */
+export interface ClassroomWifiDTO {
+  /** False on a Mac: the teacher turns it on by hand, following `manual_steps`. */
+  can_host: boolean;
+  on: boolean;
+  name: string;
+  password: string;
+  qr_svg: string;
+  connected: number;
+  /** Why it went off by itself, in words for the teacher. */
+  problem: string | null;
+  exam_open: boolean;
+  manual_steps: string[];
+}
+
+export const wifiApi = {
+  get(): Promise<ClassroomWifiDTO> {
+    return fetchJson<ClassroomWifiDTO>("/api/v1/system/wifi", undefined, "teacher");
+  },
+  start(): Promise<ClassroomWifiDTO> {
+    return fetchJson<ClassroomWifiDTO>("/api/v1/system/wifi/start", { method: "POST" }, "teacher");
+  },
+  stop(): Promise<ClassroomWifiDTO> {
+    return fetchJson<ClassroomWifiDTO>("/api/v1/system/wifi/stop", { method: "POST" }, "teacher");
+  },
+};
+
 export const rosterApi = {
   listClasses(includeArchived = false): Promise<ClassroomDTO[]> {
     return fetchJson<ClassroomDTO[]>(

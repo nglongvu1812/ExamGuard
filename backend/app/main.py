@@ -218,7 +218,7 @@ def create_app(settings: Settings | None = None, *, app_key: str | None = None) 
             with session_factory() as db:
                 await run_in_threadpool(flush_presence, db)
             try:
-                await run_in_threadpool(app.state.classroom_wifi.stop)
+                await run_in_threadpool(app.state.classroom_wifi.close)
             except Exception:
                 logger.exception("Could not turn the classroom Wi-Fi off")
             engine.dispose()

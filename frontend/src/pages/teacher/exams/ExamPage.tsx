@@ -13,6 +13,8 @@ const BAR = "rounded-lg border p-3 text-sm";
 
 interface ExamPageProps {
   networkIp?: string;
+  /** The teacher turned this laptop's Wi-Fi on or off. */
+  onWifiSwitched?: () => void;
   /** Told once the exam is over, so the menu can move to the results section. */
   onFinished?: (examId: string) => void;
 }
@@ -23,7 +25,7 @@ export function ExamPage(props: ExamPageProps) {
   return <Exam key={examId} examId={examId} {...props} />;
 }
 
-function Exam({ examId, networkIp, onFinished }: ExamPageProps & { examId: string }) {
+function Exam({ examId, networkIp, onWifiSwitched, onFinished }: ExamPageProps & { examId: string }) {
   const room = useRoom(examId);
   const { exam, snapshot, run } = room;
   const [classNames, setClassNames] = useState<Map<string, string> | null>(null);
@@ -87,13 +89,21 @@ function Exam({ examId, networkIp, onFinished }: ExamPageProps & { examId: strin
       {!exam || !snapshot ? (
         <p className="text-sm text-slate-600">Đang tải buổi thi…</p>
       ) : exam.status === "WAITING" ? (
-        <WaitingRoomView exam={exam} snapshot={snapshot} heading={heading} networkIp={networkIp} run={run} />
+        <WaitingRoomView
+          exam={exam}
+          snapshot={snapshot}
+          heading={heading}
+          networkIp={networkIp}
+          onWifiSwitched={onWifiSwitched}
+          run={run}
+        />
       ) : exam.status === "RUNNING" ? (
         <RunningView
           exam={exam}
           snapshot={snapshot}
           heading={heading}
           networkIp={networkIp}
+          onWifiSwitched={onWifiSwitched}
           room={room}
         />
       ) : closed ? (

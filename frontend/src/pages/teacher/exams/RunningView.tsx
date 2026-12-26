@@ -29,6 +29,7 @@ import {
 import { useAskReason, useConfirm } from "../../../components/ConfirmDialog";
 import { ExamStatusBadge } from "../../../components/ExamStatusBadge";
 import { StatusBadge, type BadgeTone } from "../../../components/StatusBadge";
+import { useClassroomWifi, WifiLostAlert } from "../ClassroomWifi";
 import { isClassTimeUp, RoomAlerts } from "../RoomAlerts";
 import { MonitoringPolicyForm } from "../settings/MonitoringPolicyForm";
 import { AttemptDrawer } from "./AttemptDrawer";
@@ -44,6 +45,7 @@ interface RunningViewProps {
   /** Exam name and class. */
   heading: string;
   networkIp?: string;
+  onWifiSwitched?: () => void;
   room: Room;
 }
 
@@ -126,12 +128,13 @@ function Count({ icon: Icon, label, n, look }: { icon: LucideIcon; label: string
   );
 }
 
-export function RunningView({ exam, snapshot, heading, networkIp, room }: RunningViewProps) {
+export function RunningView({ exam, snapshot, heading, networkIp, onWifiSwitched, room }: RunningViewProps) {
   const { run } = room;
   const confirm = useConfirm();
   const askReason = useAskReason();
   const actions = useStudentActions(exam.exam_id, run);
-  const link = useJoinLink(exam.exam_id, networkIp);
+  const wifi = useClassroomWifi(onWifiSwitched);
+  const link = useJoinLink(exam.exam_id, networkIp, wifi.status?.on);
   const [open, setOpen] = useState<"poster" | "extend" | null>(null);
   const [studentId, setStudentId] = useState<string | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -242,6 +245,7 @@ export function RunningView({ exam, snapshot, heading, networkIp, room }: Runnin
         </div>
       </div>
 
+      <WifiLostAlert wifi={wifi} />
       <RoomAlerts snapshot={snapshot} onResume={(c) => void resume(c)} onClose={() => void close()} />
 
       <section className="card grid gap-4 p-4 md:grid-cols-[260px_minmax(0,1fr)]">
@@ -413,7 +417,13 @@ export function RunningView({ exam, snapshot, heading, networkIp, room }: Runnin
       </details>
 
       {open === "poster" && link ? (
-        <JoinPoster link={link} joined={roster.length - counts.absent} total={roster.length} onClose={closeOverlay} />
+        <JoinPoster
+          link={link}
+          joined={roster.length - counts.absent}
+          total={roster.length}
+          wifi={wifi.status}
+          onClose={closeOverlay}
+        />
       ) : null}
       {open === "extend" ? (
         <ExtendDialog

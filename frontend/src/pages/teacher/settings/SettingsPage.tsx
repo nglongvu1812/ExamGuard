@@ -12,6 +12,7 @@ import {
 } from "../../../api/client";
 import { errorText } from "../../../lib/errorText";
 import { formatWhen } from "../../../lib/examStatus";
+import { ClassroomWifi, useClassroomWifi } from "../ClassroomWifi";
 import { AUDIT_TEXT } from "./auditText";
 import { MonitoringPolicyForm } from "./MonitoringPolicyForm";
 
@@ -24,9 +25,10 @@ interface SettingsPageProps {
   health: HealthResponse | null;
   network: NetworkStatusResponse | null;
   onSelectIp: (ip: string) => void;
+  onWifiSwitched: () => void;
 }
 
-export function SettingsPage({ health, network, onSelectIp }: SettingsPageProps) {
+export function SettingsPage({ health, network, onSelectIp, onWifiSwitched }: SettingsPageProps) {
   return (
     <div className="max-w-4xl space-y-6">
       <div>
@@ -34,7 +36,7 @@ export function SettingsPage({ health, network, onSelectIp }: SettingsPageProps)
         <p className="mt-1 text-sm text-slate-600">Sao lưu dữ liệu, chọn mạng cho học sinh và xem lại nhật ký.</p>
       </div>
       <Backups />
-      <WifiPart network={network} onSelectIp={onSelectIp} />
+      <WifiPart network={network} onSelectIp={onSelectIp} onWifiSwitched={onWifiSwitched} />
       <Thresholds />
       <Log />
       <Part title="Phiên bản" icon={Info}>
@@ -140,7 +142,8 @@ function Backups() {
   );
 }
 
-function WifiPart({ network, onSelectIp }: Pick<SettingsPageProps, "network" | "onSelectIp">) {
+function WifiPart({ network, onSelectIp, onWifiSwitched }: Omit<SettingsPageProps, "health">) {
+  const wifi = useClassroomWifi(onWifiSwitched);
   const address = network ? new URL(network.selected_url) : null;
   return (
     <Part title="Mạng Wi-Fi" icon={Wifi}>
@@ -171,6 +174,12 @@ function WifiPart({ network, onSelectIp }: Pick<SettingsPageProps, "network" | "
           </fieldset>
         </>
       )}
+      {wifi.status ? (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold">Wi-Fi của máy này</h3>
+          <ClassroomWifi wifi={wifi} />
+        </div>
+      ) : null}
       {network && network.firewall_guide.length > 0 ? (
         <div className="text-sm">
           <h3 className="font-semibold">Khi điện thoại không mở được trang thi</h3>

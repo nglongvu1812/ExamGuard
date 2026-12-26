@@ -261,3 +261,43 @@ def test_failed_start_explains_itself(room: Room, problem: WifiProblem) -> None:
 def test_a_mac_says_it_cannot_start(room: Room) -> None:
     room.app.state.classroom_wifi = ClassroomWifi(None, room.app.state.session_factory)
     assert room.teacher("POST", "/system/wifi/start").status_code == 409
+
+
+def test_restart_during_an_exam_asks_to_turn_it_on_again(room: Room) -> None:
+    wifi, _ = host(room)
+    wifi.start()
+    after_crash, _ = host(room)
+    problem = after_crash.status().problem
+    assert problem is not None
+    assert "vừa mở lại" in problem
+    assert after_crash.stop().problem is None  # "I know, leave it off"
+    assert after_crash.start().problem is None
+
+    after_crash.stop()
+    later, _ = host(room)
+    assert later.status().problem is None
+
+
+def test_restart_with_no_exam_open_says_nothing(room: Room) -> None:
+    wifi, _ = host(room)
+    wifi.start()
+    end_exam(room)
+    after_restart, _ = host(room)
+    assert after_restart.status().problem is None
+
+
+def test_closing_the_app_is_not_the_teacher_turning_it_off(room: Room) -> None:
+    wifi, _ = host(room)
+    wifi.start()
+    room.reopen()
+    again, _ = host(room)
+    assert again.status().problem is not None
+
+
+def test_mac_steps_start_with_what_the_mac_needs(room: Room) -> None:
+    steps = ClassroomWifi(None, room.app.state.session_factory).status().manual_steps
+    assert "bộ phát Wi-Fi riêng" in steps[0]
+    assert any("Chia sẻ internet" in step for step in steps)
+    assert any("có Internet" in step for step in steps)
+    wifi, _ = host(room)
+    assert wifi.status().manual_steps == []

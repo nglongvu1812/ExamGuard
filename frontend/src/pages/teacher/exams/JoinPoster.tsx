@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { roomApi, type JoinLinkResponse } from "../../../api/client";
+import { roomApi, type ClassroomWifiDTO, type JoinLinkResponse } from "../../../api/client";
+import { QrImage } from "../../../components/QrImage";
+import { WifiNameAndPassword } from "../ClassroomWifi";
 
 const REFRESH_MS = 10_000;
 
-/** The room's address and QR; asked for again now and then, because the laptop's Wi-Fi address can change. */
-export function useJoinLink(examId: string, networkIp?: string): JoinLinkResponse | null {
+/** The room's address and QR; asked for again now and then, because the laptop's Wi-Fi address can change.
+ * `hosting`: this laptop's own Wi-Fi is on, which also moves the address. */
+export function useJoinLink(examId: string, networkIp?: string, hosting = false): JoinLinkResponse | null {
   const [link, setLink] = useState<JoinLinkResponse | null>(null);
   useEffect(() => {
     let live = true;
@@ -22,32 +25,26 @@ export function useJoinLink(examId: string, networkIp?: string): JoinLinkRespons
       live = false;
       window.clearInterval(timer);
     };
-  }, [examId, networkIp]);
+  }, [examId, networkIp, hosting]);
   return link;
 }
 
-export function QrImage({ link, className }: { link: JoinLinkResponse; className: string }) {
-  return (
-    <div
-      role="img"
-      aria-label={`Mã QR vào phòng ${link.room_code}`}
-      className={`mx-auto [&>svg]:h-full [&>svg]:w-full ${className}`}
-      dangerouslySetInnerHTML={{ __html: link.qr_svg }}
-    />
-  );
-}
+const SIDE_BY_SIDE = "aspect-square w-[min(48vh,34vw)]";
 
 interface JoinPosterProps {
   link: JoinLinkResponse;
   joined: number;
   total: number;
+  /** Shown first when this laptop gives out the Wi-Fi. */
+  wifi?: ClassroomWifiDTO | null;
   onClose: () => void;
 }
 
 /** The whole window for the class to scan. No student names: everyone in the room can see it. */
-export function JoinPoster({ link, joined, total, onClose }: JoinPosterProps) {
+export function JoinPoster({ link, joined, total, wifi, onClose }: JoinPosterProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => closeRef.current?.focus(), []);
+  const roomQr = { svg: link.qr_svg, label: `Mã QR vào phòng ${link.room_code}` };
   return (
     <div
       role="dialog"
@@ -57,7 +54,9 @@ export function JoinPoster({ link, joined, total, onClose }: JoinPosterProps) {
         if (e.key === "Escape") onClose();
         if (e.key === "Tab") e.preventDefault(); // one button, nothing else to reach
       }}
-      className="fixed inset-0 z-40 m-0 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-[4vw] overflow-auto bg-white p-[4vw]"
+      className={`fixed inset-0 z-40 m-0 grid items-center gap-[4vw] overflow-auto bg-white p-[4vw] ${
+        wifi?.on ? "" : "grid-cols-[auto_minmax(0,1fr)]"
+      }`}
     >
       <button
         ref={closeRef}
@@ -68,17 +67,45 @@ export function JoinPoster({ link, joined, total, onClose }: JoinPosterProps) {
         <X className="h-4 w-4" aria-hidden="true" />
         Đóng
       </button>
-      <QrImage link={link} className="h-[min(74vh,46vw)] w-[min(74vh,46vw)]" />
-      <div>
-        <p className="text-[clamp(1.25rem,2.6vw,2.5rem)] font-semibold">Quét mã rồi chạm tên mình</p>
-        <p className="mt-[3vh] text-[clamp(1rem,1.6vw,1.5rem)] text-slate-600">Không quét được: mở</p>
-        <p className="font-mono-data text-[clamp(1rem,2.2vw,2.25rem)] font-semibold break-all">{link.short_url}</p>
-        <p className="mt-[1vh] text-[clamp(1rem,1.6vw,1.5rem)] text-slate-600">rồi gõ mã</p>
-        <p className="font-mono-data text-[clamp(2.5rem,6.5vw,6.5rem)] leading-tight font-semibold tracking-wider text-[#1E3A5F]">
-          {link.room_code}
-        </p>
-        <p className="mt-[3vh] text-[clamp(1.25rem,2.6vw,2.5rem)]">{`${joined} trên ${total} em đã vào`}</p>
-      </div>
+      {wifi?.on ? (
+        <div className="space-y-[3vh]">
+          <div className="grid grid-cols-2 gap-[4vw] text-[clamp(1rem,1.6vw,1.5rem)]">
+            <section className="space-y-[2vh]">
+              <h2 className="text-center text-[clamp(1.25rem,2.6vw,2.5rem)] font-semibold">1. Vào Wi-Fi</h2>
+              <QrImage svg={wifi.qr_svg} label={`Mã QR vào Wi-Fi ${wifi.name}`} className={SIDE_BY_SIDE} />
+              <div className="flex justify-center">
+                <WifiNameAndPassword wifi={wifi} />
+              </div>
+            </section>
+            <section className="space-y-[2vh]">
+              <h2 className="text-center text-[clamp(1.25rem,2.6vw,2.5rem)] font-semibold">2. Vào phòng thi</h2>
+              <QrImage {...roomQr} className={SIDE_BY_SIDE} />
+              <p className="text-center text-slate-600">
+                Quét mã rồi chạm tên mình. Không quét được: mở{" "}
+                <span className="font-mono-data inline-block font-semibold break-all text-slate-900">{link.short_url}</span> rồi gõ mã <span className="font-mono-data font-semibold text-slate-900">{link.room_code}</span>
+              </p>
+            </section>
+          </div>
+          <p className="text-center text-[clamp(1rem,1.6vw,1.5rem)]">
+            Điện thoại báo không có Internet thì vẫn chọn dùng mạng này.
+            <span className="ml-[2vw] font-semibold">{`${joined} trên ${total} em đã vào`}</span>
+          </p>
+        </div>
+      ) : (
+        <>
+          <QrImage {...roomQr} className="h-[min(74vh,46vw)] w-[min(74vh,46vw)]" />
+          <div>
+            <p className="text-[clamp(1.25rem,2.6vw,2.5rem)] font-semibold">Quét mã rồi chạm tên mình</p>
+            <p className="mt-[3vh] text-[clamp(1rem,1.6vw,1.5rem)] text-slate-600">Không quét được: mở</p>
+            <p className="font-mono-data text-[clamp(1rem,2.2vw,2.25rem)] font-semibold break-all">{link.short_url}</p>
+            <p className="mt-[1vh] text-[clamp(1rem,1.6vw,1.5rem)] text-slate-600">rồi gõ mã</p>
+            <p className="font-mono-data text-[clamp(2.5rem,6.5vw,6.5rem)] leading-tight font-semibold tracking-wider text-[#1E3A5F]">
+              {link.room_code}
+            </p>
+            <p className="mt-[3vh] text-[clamp(1.25rem,2.6vw,2.5rem)]">{`${joined} trên ${total} em đã vào`}</p>
+          </div>
+        </>
+      )}
     </div>
   );
 }

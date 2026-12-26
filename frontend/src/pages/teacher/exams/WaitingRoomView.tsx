@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { AlertTriangle, CheckCheck, Maximize2, Play, UserCheck, UserX, X } from "lucide-react";
+import { AlertTriangle, CheckCheck, Maximize2, Play, UserCheck, UserX, Wifi, X } from "lucide-react";
 import {
   examApi,
   roomApi,
@@ -9,8 +9,10 @@ import {
 } from "../../../api/client";
 import { useConfirm } from "../../../components/ConfirmDialog";
 import { ExamStatusBadge } from "../../../components/ExamStatusBadge";
+import { QrImage } from "../../../components/QrImage";
+import { ClassroomWifi, useClassroomWifi } from "../ClassroomWifi";
 import { JOIN_FLAG_TEXT } from "./joinFlags";
-import { JoinPoster, QrImage, useJoinLink } from "./JoinPoster";
+import { JoinPoster, useJoinLink } from "./JoinPoster";
 import type { Room } from "./useRoom";
 import { useStudentActions } from "./useStudentActions";
 
@@ -20,16 +22,18 @@ interface WaitingRoomViewProps {
   /** Exam name and class. */
   heading: string;
   networkIp?: string;
+  onWifiSwitched?: () => void;
   run: Room["run"];
 }
 
 const CARD = "card p-5";
 const SMALL = "btn btn-plain btn-sm";
 
-export function WaitingRoomView({ exam, snapshot, heading, networkIp, run }: WaitingRoomViewProps) {
+export function WaitingRoomView({ exam, snapshot, heading, networkIp, onWifiSwitched, run }: WaitingRoomViewProps) {
   const confirm = useConfirm();
   const actions = useStudentActions(exam.exam_id, run);
-  const link = useJoinLink(exam.exam_id, networkIp);
+  const wifi = useClassroomWifi(onWifiSwitched);
+  const link = useJoinLink(exam.exam_id, networkIp, wifi.status?.on);
   const [poster, setPoster] = useState(false);
   const enlargeRef = useRef<HTMLButtonElement>(null);
 
@@ -141,7 +145,8 @@ export function WaitingRoomView({ exam, snapshot, heading, networkIp, run }: Wai
             <h2 className="font-semibold">Quét mã rồi chạm tên mình</h2>
             {link ? (
               <QrImage
-                link={link}
+                svg={link.qr_svg}
+                label={`Mã QR vào phòng ${link.room_code}`}
                 className="mt-4 aspect-square w-full max-w-72 rounded-xl border border-slate-200 p-2"
               />
             ) : (
@@ -169,6 +174,15 @@ export function WaitingRoomView({ exam, snapshot, heading, networkIp, run }: Wai
         </section>
 
         <div className="space-y-6">
+          {wifi.status ? (
+            <section aria-labelledby="own-wifi" className={`${CARD} space-y-3`}>
+              <h2 id="own-wifi" className="section-title">
+                <Wifi aria-hidden="true" />
+                Wi-Fi của máy này
+              </h2>
+              <ClassroomWifi wifi={wifi} classSize={roster.length} />
+            </section>
+          ) : null}
           <section className={CARD}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -251,6 +265,7 @@ export function WaitingRoomView({ exam, snapshot, heading, networkIp, run }: Wai
           link={link}
           joined={joined}
           total={roster.length}
+          wifi={wifi.status}
           onClose={() => {
             setPoster(false);
             enlargeRef.current?.focus();

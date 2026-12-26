@@ -12,7 +12,8 @@ import {
 } from "../../../api/client";
 import { examStatusLabel, isUnfinished } from "../../../lib/examStatus";
 import { countRoom } from "./attention";
-import { QrImage, useJoinLink } from "./JoinPoster";
+import { QrImage } from "../../../components/QrImage";
+import { useJoinLink } from "./JoinPoster";
 
 const POLL_MS = 5_000;
 
@@ -283,7 +284,7 @@ function RoomQr({ examId, title, networkIp }: { examId: string; title?: string; 
       <p className="mt-1 text-sm text-slate-600">{title ? `Phòng: ${title}` : "Quét mã rồi chạm tên mình"}</p>
       {link ? (
         <>
-          <QrImage link={link} className="mt-3 h-36 w-36 rounded-xl border border-slate-200 p-2" />
+          <QrImage svg={link.qr_svg} label={`Mã QR vào phòng ${link.room_code}`} className="mt-3 h-36 w-36 rounded-xl border border-slate-200 p-2" />
           <p className="font-mono-data mt-3 text-xl font-semibold tracking-widest text-navy">{link.room_code}</p>
         </>
       ) : (
