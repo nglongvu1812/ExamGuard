@@ -25,6 +25,8 @@ Tài liệu rà soát điều kiện kỹ thuật, bản quyền phụ thuộc, 
 | `fastapi`, `pydantic`, `pydantic-settings`, `sqlalchemy`, `alembic`, `openpyxl`, `python-docx`, `httptools`, `h11`, `anyio`, `watchfiles` | API server, validation, ORM/migrations, DOCX/XLSX | **MIT** | An toàn (permissive) |
 | `uvicorn`, `starlette`, `websockets`, `lxml`, `numpy`, `pypdf`, `reportlab`, `qrcode`, `click`, `httpx`, `python-dotenv`, `MarkupSafe`, `Pygments` | HTTP/WS server, XML/OMML, xử lý OMR, PDF/QR | **BSD-2/3-Clause** (trừ `python-multipart`: **Apache-2.0**, `pillow`: **MIT-CMU**, `certifi`/`pathspec`: **MPL-2.0**) | An toàn (permissive, **0 thư viện AGPL như PyMuPDF**) |
 | Font bundled (`DejaVuSans.ttf`, `Ubuntu-R/B.ttf`) | Nhúng offline render PDF/PNG tiếng Việt & Toán | **DejaVu / Ubuntu Font License** | An toàn phân phối offline |
+| `tesserocr` (kèm Tesseract, Leptonica và các thư viện ảnh đi trong wheel) | Đọc chữ từ bản quét | **MIT** (`tesserocr`), **Apache-2.0** (Tesseract), **BSD-2-Clause** (Leptonica) | Trước khi phát hành phải kiểm nốt giấy phép các thư viện ảnh trong wheel của từng hệ máy |
+| `vie.traineddata` (tessdata_fast) | Dữ liệu tiếng Việt của Tesseract | **Apache-2.0** | An toàn phân phối offline |
 | `pyinstaller` (dev/build tool only) | Đóng gói `ExamGuard.exe` onedir | **GPLv2 w/ Bootloader Exception** | Cho phép phân phối ứng dụng cấp phép không viral |
 
 ### Frontend Runtime (`frontend/package.json`)

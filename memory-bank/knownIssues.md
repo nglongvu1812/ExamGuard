@@ -39,14 +39,21 @@
 - Đợt 6: PDF chưa đọc được đáp án đánh dấu bằng gạch chân hoặc màu; câu đó báo chưa thấy đáp án.
 - Đợt 6: bảng số liệu trong câu hỏi được ghi thành dòng chữ và có cảnh báo; app chưa có kiểu nội dung bảng.
 - Đợt 6: câu đúng/sai và trả lời ngắn được tách riêng nhưng chưa duyệt được, vì app mới chấm loại chọn một phương án.
-- Đợt 6: PDF ảnh quét vẫn chưa đọc được chữ (V6-605).
+- Đợt 6, bản quét: chỉ đo trên bản quét giả. Khoảng 1/5 số câu tách chưa đúng với bản quét văn phòng, hơn 1/3 với bản quét mờ. Giáo viên phải so từng câu.
+- Đợt 6, bản quét: máy hay sai dấu mà không biết mình sai ("thể" thành "thẻ"), nên mọi câu đều bị nhắc so lại.
+- Đợt 6, bản quét: công thức thành ảnh cắt. Ảnh có thể dính nét bút khoanh đáp án; có cảnh báo riêng, giáo viên phải nhìn.
+- Đợt 6, bản quét: đáp án đánh dấu bằng gạch chân, in đậm hoặc khoanh tay không đọc được; câu đó báo chưa có đáp án.
+- Đợt 6, bản quét: một ít đoạn lời giải (3/109 với bản quét rõ) vẫn có thể dính vào câu. Giáo viên phải xem trước khi duyệt.
+- Đợt 6, bản quét: cần macOS 15 trở lên. Máy cũ hơn thì app vẫn chạy nhưng báo không đọc được trang quét như trước.
+- Đợt 6, bản quét: chưa thử trên Windows. Rủi ro cần thử: thư mục cài đặt có dấu tiếng Việt (tên người dùng Windows) có thể làm Tesseract không mở được dữ liệu; khi đó app báo như máy không đọc được.
+- Đợt 6, bản quét: mỗi tệp đọc tối đa 60 trang quét. Trang nén JBIG2 hoặc ghép từ nhiều dải ảnh chưa được thử.
 - Đợt 5: chưa thử với đề Word thật của giáo viên; mới thử bằng đề tự tạo. Chưa thử trên iPhone thật.
 
 ## Giới hạn kỹ thuật & Ràng buộc hiện tại (Cập nhật sau P6)
 
 - Chưa có dữ liệu chạy thực nghiệm ngoài lớp học trên nhiều điện thoại vật lý (`EG-008`, `EG-407`, `EG-711` giữ trạng thái `REVIEW`) và chưa quét thử ảnh chụp camera điện thoại ngoài đời thực với phiếu OMR in giấy (mới kiểm thử trên phiếu sinh trực tiếp kết hợp biến dạng nghiêng -6°/+5.5°, giảm sáng, tô đúp, nét nhạt và cắt mất góc).
 - `Ubuntu-R.ttf` / `Ubuntu-B.ttf` gặp lỗi ReportLab ToUnicode `\x00` với một số chữ tiếng Việt ghép dấu; đã đổi `_ensure_pdf_fonts()` sang ưu tiên `DejaVuSans.ttf` giải quyết triệt để lỗi tìm/chọn text tiếng Việt trong mọi PDF xuất ra.
-- Không nhúng sẵn `tesseract`/`pdftoppm` trong bản Portable (`v0.1.0-beta.1`) để giữ dung lượng nhỏ gọn, cấp phép sạch BSD/MIT/Apache và tránh nhận diện sai công thức; PDF scan toàn ảnh hiển thị cảnh báo `PDF_LOW_TEXT_DENSITY_OCR_NEEDED` và trích ảnh trang gốc cho giáo viên đối chiếu.
+- (Đã đổi ở đợt 6, ADR-023) Không nhúng sẵn `tesseract`/`pdftoppm` trong bản Portable (`v0.1.0-beta.1`) để giữ dung lượng nhỏ gọn, cấp phép sạch BSD/MIT/Apache và tránh nhận diện sai công thức; PDF scan toàn ảnh hiển thị cảnh báo `PDF_LOW_TEXT_DENSITY_OCR_NEEDED` và trích ảnh trang gốc cho giáo viên đối chiếu.
 - Windows Hotspot có thể không chạy khi không có Internet hoặc không hỗ trợ số clients mong muốn; router/AP offline đề nghị.
 - Browser API không nhận MAC/IMEI; device binding bypass được nếu đổi browser/xóa dữ liệu; anti-cheat là răn đe/cảnh báo.
 - HTTP LAN không mã hóa; không thể khẳng định an toàn khi dùng Wi-Fi công cộng không tin cậy.

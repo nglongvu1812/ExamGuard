@@ -1,5 +1,13 @@
 # Changelog — ExamGuard
 
+## v0.2, đợt 6: Tự đọc nhiều kiểu đề (chưa phát hành)
+
+- Nhập Word và PDF nhận ra nhiều cách trình bày hơn: số câu do Word tự đánh, phương án xếp ngang, đề hai cột, bảng đáp án ngang, dọc hoặc "1.A 2.B". Chạy trên máy, không cần mạng, không có màn hình riêng.
+- Đọc được đề PDF là bản quét. Công thức và chỗ không rõ giữ thành ảnh. Mọi câu từ bản quét đều nhắc thầy/cô so lại và hiện phần trang gốc ngay bên dưới. Trên Mac cần macOS 15 trở lên.
+- Lời giải, đầu trang và chân trang không còn lọt vào câu hỏi như trước. Riêng bản quét vẫn có thể sót một ít.
+- Màn duyệt sửa được chữ của phương án và thêm được phương án máy đọc sót.
+- Máy không đoán đáp án: chỗ không rõ thì để thầy/cô chọn.
+
 ## v0.2, đợt 5: Công thức chuẩn (chưa phát hành)
 
 - Công thức trong tệp Word hiện đúng ở phần duyệt đề, bài thi, kết quả và đề giấy: tích phân, hệ phương trình, ma trận, giới hạn, vectơ, mũi tên phản ứng. Chỗ nào máy không chắc thì câu đó có cảnh báo.

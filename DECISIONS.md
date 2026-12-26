@@ -169,6 +169,18 @@ Mọi ADR mới theo mẫu: `ID — Status — Context — Decision — Alternat
 - Fallback: model thiếu, hỏng, hoặc cho ít câu trọn vẹn hơn thì dùng luật cũ.
 - Migration: không đổi cơ sở dữ liệu.
 
+## ADR-023 — Đọc bản quét bằng Tesseract nhúng trong app — Accepted
+
+- Date / owner: 2026-12-26, người dùng cho phép tải và nhúng.
+- Context: nhiều đề chỉ còn bản quét. Trước đây app báo không đọc được.
+- Decision: nhúng `tesserocr` (MIT, kèm Tesseract 5.5 Apache-2.0) và dữ liệu tiếng Việt `tessdata_fast` (Apache-2.0). Chỉ chạy khi trang PDF là ảnh, mỗi lần một tệp, một nhân CPU, không gọi mạng. Đọc xong mới ghi cơ sở dữ liệu.
+- Không đoán: chữ hoặc công thức không chắc thì giữ ảnh cắt từ trang; ô đáp án không rõ thì để trống. Mọi câu từ bản quét đều bị nhắc so lại và không vào nhóm "đã rõ".
+- Alternatives considered: tự huấn luyện model đọc chữ (thiếu dữ liệu chữ quét thật); model lớn hơn của Tesseract (chậm hơn nhiều); giữ nguyên trang thành ảnh (giáo viên phải gõ lại hết).
+- Consequences: app nặng thêm 9,7 MB trên Mac. RAM tăng khoảng 110 MB trong lúc đọc. Bản nhúng cho Mac cần macOS 15; máy cũ hơn giữ hành vi trước đây.
+- Security/privacy/fairness impact: tệp đề không rời máy. Ảnh trang gốc, có thể chứa đáp án, chỉ được nhắc tới trong dữ liệu dành cho giáo viên; địa chỉ ảnh là mã SHA-256 nên không đoán được, nhưng đường dẫn ảnh không đòi đăng nhập như mọi ảnh khác của app.
+- Migration and test plan: không đổi cơ sở dữ liệu. `test_v06_scanned_exams.py`, `tools/layout_model/scan.py`.
+- Approval/evidence: số đo trong `docs/superpowers/plans/2026-12-26-ai-doc-de.md`.
+
 ## New ADR template
 
 ```text

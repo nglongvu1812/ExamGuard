@@ -70,10 +70,17 @@
 | P6 Paper/OMR | PASS | EG-601..EG-609 DONE, 29/29 pytest + 11/11 vitest pass; benchmark measured |
 | P7 Release/Pilot | PASS (EG-701, EG-711 REVIEW) | EG-702..EG-710, EG-712 DONE; 33/33 pytest + 11/11 vitest pass; Portable build & load test measured |
 
+2026-12-26 — Đợt 6, đọc bản quét (V6-605, V6-606, REVIEW)
+- PDF là ảnh quét được đọc bằng Tesseract tiếng Việt chạy trong app, không cần mạng. Công thức và chỗ không rõ giữ thành ảnh. Mọi câu có cảnh báo; màn duyệt hiện phần trang gốc, cho sửa và thêm phương án.
+- Sửa lỗi của V6-604: lời giải cuối đề có thể thành câu hỏi khi luật cũ được chọn thay model.
+- Nhập đề không còn chạy trên vòng lặp chính của máy chủ.
+- Kiểm tra: 349 pytest, 259 vitest, ruff, mypy, eslint, tsc, build, clippy, cargo test đều qua. Đóng gói thử trên Mac chạy được. Số đo ở `docs/superpowers/plans/2026-12-26-ai-doc-de.md`.
+- Chưa làm: thử với bản quét thật, bản Windows.
+
 2026-12-26 — Đợt 6, AI đọc đề (V6-601..604, REVIEW)
 - Model gán nhãn từng mẩu chữ (numpy, 473 KB), đọc đánh số tự động của Word, bảng đáp án nhiều kiểu, thứ tự chữ PDF hai cột, bỏ lời giải và đầu/chân trang khỏi câu hỏi, cảnh báo khi không chắc. Không thêm thư viện.
 - Số đo: `docs/superpowers/plans/2026-12-26-ai-doc-de.md`. Kiểm tra: 337 pytest, 256 vitest, ruff, mypy, eslint, tsc, build, clippy, 7 cargo test đều qua.
-- Chưa làm: đọc bản quét, đóng gói lại app, thử với đề thật.
+- Chưa làm: đóng gói lại app để phát hành, thử với đề thật.
 
 2026-11-08 — Security Fix: Chặn điện thoại/LAN vào Admin & Bảo vệ mã PIN Giáo viên
 - Triển khai bảo mật mã PIN Giáo viên: default PIN 123456, hash HMAC-SHA256, POST /api/v1/auth/teacher/login và change-pin, rate limiting chống brute-force.

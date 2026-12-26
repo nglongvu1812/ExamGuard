@@ -64,7 +64,7 @@ flowchart LR
 ### 📄 2.2. Nhập đề Đa định dạng & Bảo toàn Nguyên tác (Preservation Engine)
 - **Hỗ trợ Microsoft Word (`.docx`):** Bóc tách thông minh các đoạn văn bản có định dạng, bảng biểu số liệu, ảnh nhúng và đặc biệt là **công thức toán học OMML** chuyển đổi mượt mà sang KaTeX/LaTeX.
 - **Hỗ trợ Microsoft Excel (`.xlsx`):** Nhập đề từ các bảng tính câu hỏi theo 4 mẫu định dạng phổ biến của giáo viên THPT.
-- **Hỗ trợ Adobe PDF (`.pdf`):** Bóc tách đề thi dạng 2 cột, phát hiện biểu đồ vector và cảnh báo đối với các tệp scan thiếu lớp văn bản (`PDF_LOW_TEXT_DENSITY_OCR_NEEDED`).
+- **Hỗ trợ Adobe PDF (`.pdf`):** Bóc tách đề thi dạng 2 cột, phát hiện biểu đồ vector và đọc chữ tiếng Việt từ bản quét ngay trên máy (Tesseract nhúng sẵn, không cần mạng; trên Mac cần macOS 15). Câu từ bản quét luôn có cảnh báo và ảnh gốc để so.
 - **Giao diện đối chiếu song song (Split-View):** Giáo viên trực quan so sánh nội dung thô gốc và bản hiển thị công thức/ảnh. Hệ thống **tuyệt đối không tự suy đoán đáp án** khi phát hiện thiếu key hoặc đánh dấu mập mờ.
 
 ### 🔒 2.3. Động cơ Thi Đáng tin cậy & Chống mất dữ liệu (No Silent Data Loss)

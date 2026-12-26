@@ -208,8 +208,8 @@ Plan: `docs/superpowers/plans/2026-12-26-ai-doc-de.md`. Nhánh `feat/v06-ai-doc-
 | V6-602 | REVIEW | Đọc được đánh số tự động của Word |
 | V6-603 | REVIEW | Model gán nhãn, huấn luyện lại được, dưới 1 MB |
 | V6-604 | REVIEW | Tự chạy khi nhập Word, PDF; đọc bảng đáp án; không chắc thì cảnh báo |
-| V6-605 | TODO | Đọc chữ tiếng Việt từ bản quét (cần người dùng cho phép tải) |
-| V6-606 | IN_PROGRESS | Đo độ đúng, RAM, tốc độ; kiểm tra toàn bộ; tài liệu |
+| V6-605 | REVIEW | Đọc chữ tiếng Việt từ bản quét; mọi câu có cảnh báo và ảnh gốc để so |
+| V6-606 | REVIEW | Đo độ đúng, RAM, tốc độ; kiểm tra toàn bộ; tài liệu |
 
 ## Quy tắc cập nhật
 
