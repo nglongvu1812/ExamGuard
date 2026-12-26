@@ -1,5 +1,11 @@
 # Progress Log — không được tự bịa trạng thái
 
+2026-12-26 — v0.2 đợt 5 "Công thức chuẩn" (V5-501..V5-507): REVIEW
+- `tools/verify.sh` đạt mọi mục: 309 pytest, 256 vitest, ruff, mypy, eslint, tsc, build, cargo clippy, cargo test 7/7.
+- Xem tận mắt với đề Word tự tạo 7 câu (Toán, Hóa, biểu đồ), thư mục dữ liệu riêng: phần duyệt đề, trang học sinh ở bề rộng 375 px, tệp PDF đề giấy. Đo cả 7 câu trên trang học sinh: không thanh cuộn thừa, không lỗi vẽ công thức.
+- Lỗi tìm thấy lúc xem và soát, đã sửa: thanh cuộn thừa dưới công thức ngắn; chữ trong biểu đồ quá nhỏ trên điện thoại và trên giấy; phông ảnh thiếu chữ có dấu; gạch chân một phần phương án bị coi là đáp án (có 8 test).
+- Chưa thử: đề Word thật, iPhone thật, trang kết quả sau công bố (dùng chung thành phần hiển thị), app Mac đóng gói, Windows. Chưa có người khác soát độc lập.
+
 2026-12-22 — V4-411 "Giao diện theo kiểu bản cũ, bớt thừa": REVIEW
 - Người dùng chê giao diện đợt 4 quá đơn giản và duyệt mẫu mới. Đã đưa mẫu vào mọi trang giáo viên; máy chủ, API, cơ sở dữ liệu không đổi (ADR-020).
 - Kiểm tra tự động (mọi mục của `tools/verify.sh`, chạy song song): 209 pytest, 242 vitest, ruff, mypy, eslint, tsc, build, cargo clippy, cargo test 7/7 đều đạt. Sau lượt đó chỉ đổi ngưỡng bề rộng của ba màn hình (px sang rem), đã chạy lại vitest, eslint, tsc và dựng lại app.

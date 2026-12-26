@@ -29,6 +29,14 @@
 - Đợt 4: xếp lại câu trong Đề đúng lúc một câu vừa được duyệt có thể làm rơi câu đó khỏi đề. Khoảng hở rất nhỏ.
 - Đợt 4: một câu trả lời cũ của máy chủ đến trễ có thể làm màn hình buổi thi lùi lại trong tối đa 3 giây.
 - Đợt 4: dòng thông báo xanh hiện ở đầu trang nên đẩy các nút xuống một đoạn khi hiện và khi tắt.
+- Đợt 5: câu đã duyệt trước đây không tự đổi. Muốn có công thức đúng thì nhập lại tệp.
+- Đợt 5: công thức MathType kiểu cũ chưa đọc được, chỉ báo cho giáo viên. Chưa có tệp mẫu thật để làm.
+- Đợt 5: "H2SO4" gõ thường, không hạ chỉ số, vẫn hiện như gõ. Máy không đoán, vì "BC2" có thể là BC².
+- Đợt 5: trong phần duyệt đề chưa sửa được công thức, chỉ sửa được chữ quanh nó.
+- Đợt 5: đề giấy viết phân số và ma trận trên một dòng: "(x+1)/2", "[1 2; 3 4]". Ảnh nằm trong phương án chưa được in lên đề giấy (có từ trước).
+- Đợt 5: tệp Word có câu hỏi và phương án A, B, C, D cùng một đoạn thì các phương án chưa được tách ra (có từ trước, để phần 2).
+- Đợt 5: công thức trong tệp PDF chưa được đọc thành công thức (để phần 2).
+- Đợt 5: chưa thử với đề Word thật của giáo viên; mới thử bằng đề tự tạo. Chưa thử trên iPhone thật.
 
 ## Giới hạn kỹ thuật & Ràng buộc hiện tại (Cập nhật sau P6)
 

@@ -56,6 +56,10 @@ Lưu ý: JSON trên là **minh họa schema**, không phải wire schema final. 
 
 - DOCX: đọc OMML math object và thứ tự text/math trong paragraph, lưu XML source; có thể chuyển OMML→MathML/LaTeX nhưng phải test `fractions, roots, limits, matrices, accents, superscripts, subscript, special symbols`. Nếu conversion fail, rasterize vùng math và giữ bản gốc.
 - `MathType` legacy/OLE có thể không parse được: cho phép crop/snapshot vùng công thức và flag `MATH_FALLBACK_IMAGE`.
+- Hiện trạng v0.2 đợt 5 (ADR-021): OMML và cụm chữ có chỉ số trên/dưới thành khối `math` với `latex`. `tight: true` là công thức dính liền với chữ hoặc đã có khoảng trắng riêng; `display: true` là công thức đứng riêng một dòng.
+- LaTeX gõ trong `$...$`, `$$...$$`, `\(...\)`, `\[...\]` thành khối `math` lúc nhập và lúc giáo viên sửa chữ. Giữa hai dấu `$` phải có dấu hiệu của công thức, nếu không thì giữ nguyên là chữ.
+- Biểu đồ Word vẽ lại từ số liệu trong tệp (cột đứng, đường, tròn, tọa độ), luôn kèm `CHART_REDRAWN`. Loại khác: `CHART_NOT_IMPORTED`. Hình vẽ, khung chữ, SmartArt: `SHAPE_NOT_IMPORTED`. Ký tự phông đặc biệt không rõ nghĩa: `SYMBOL_NOT_READ`.
+- Đáp án theo định dạng (gạch chân, tô màu) chỉ được nhận khi đánh dấu chữ cái đầu phương án hoặc cả phương án. Đánh dấu một phần không phải là đáp án.
 - PDF: một số hình học/đồ thị là vector drawing chứ không phải image asset; cần preserve bằng page crop với bbox.
 - PDF hai cột: sắp xếp reading order dựa trên vùng/column, không chỉ sort toàn trang theo y.
 - Scan OCR: chỉ P2; OCR output cần overlay source crop, không tự tạo key. Equation OCR local có thể nặng; ưu tiên safe image fallback.

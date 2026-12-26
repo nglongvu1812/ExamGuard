@@ -1,6 +1,11 @@
 # Active Context — Agent cập nhật sau mọi phiên
 
-## Current focus (2026-12-22)
+## Current focus (2026-12-26)
+
+- Đợt 5 "Công thức chuẩn" (nhánh `feat/v05-cong-thuc`, chưa gộp, chưa push): V5-501..507 trạng thái `REVIEW` (ADR-021). Chờ người dùng thử với đề Word thật.
+- Thiết kế ba phần người dùng đã duyệt 2026-12-26: `docs/superpowers/specs/2026-12-26-cong-thuc-ai-wifi-design.md`. Phần 1 công thức xong. Phần 2 (model AI nhỏ, OCR tiếng Việt) và phần 3 (phát Wi-Fi trên Windows) chưa có plan. Phần 2 phải hỏi trước mỗi lần tải; phần 3 cần laptop Windows để thử.
+
+## Trước đó (2026-12-22)
 
 - Đang làm v0.2 theo spec `docs/superpowers/specs/2026-12-20-examguard-remaster-design.md`. Đợt 1 "Không mất bài" đã code xong, trạng thái `REVIEW`, đã gộp vào `master` trên máy, chưa push.
 - Đợt 2 "App Mac" (nhánh `feat/v02-app-mac`): code, ADR-017, tài liệu và soát độc lập xong, trạng thái `REVIEW`. Còn thử với iPhone thật (V2-209).

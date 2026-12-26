@@ -1,5 +1,15 @@
 # Changelog — ExamGuard
 
+## v0.2, đợt 5: Công thức chuẩn (chưa phát hành)
+
+- Công thức trong tệp Word hiện đúng ở phần duyệt đề, bài thi, kết quả và đề giấy: tích phân, hệ phương trình, ma trận, giới hạn, vectơ, mũi tên phản ứng. Chỗ nào máy không chắc thì câu đó có cảnh báo.
+- Chỉ số trên và dưới gõ trong chữ Word không còn bị mất: H₂SO₄, SO₄²⁻, x², ²³⁸₉₂U. Đọc được chữ Hy Lạp gõ bằng phông Symbol.
+- Công thức gõ kiểu LaTeX giữa hai dấu `$`, cả công thức hóa học `\ce{...}`, được vẽ thành công thức. "$5 và $10" vẫn là tiền.
+- Biểu đồ cột, đường, tròn, tọa độ trong Word được vẽ lại thành ảnh và luôn nhắc thầy/cô so với bản gốc. Biểu đồ khác và hình vẽ bằng công cụ của Word thì báo chưa lấy được, không lẳng lặng bỏ qua.
+- Đề giấy in được chỉ số, phân số, căn, vectơ; ảnh đủ nét được in to hơn.
+- Phương án chỉ gạch chân một phần (đề ngữ âm tiếng Anh) không còn bị coi là đáp án đúng.
+- Thẻ kết quả và phiếu tô dạng ảnh không còn ô vuông thay cho chữ có dấu.
+
 ## v0.2, đợt 4: Giao diện giáo viên (chưa phát hành)
 
 - Còn bốn mục: Buổi thi, Lớp, Đề, Cài đặt. Một buổi thi có một địa chỉ duy nhất từ phòng chờ tới công bố điểm.
