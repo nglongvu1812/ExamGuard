@@ -381,6 +381,8 @@ export interface ContentBlockDTO {
   latex?: string;
   asset_id?: string;
   alt?: string;
+  display?: boolean;
+  tight?: boolean;
   parse_warning?: boolean;
 }
 

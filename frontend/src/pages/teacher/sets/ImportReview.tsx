@@ -8,10 +8,16 @@ const WARNING_TEXT: Record<string, string> = {
   MULTIPLE_KEYS_DETECTED: "Tệp đánh dấu nhiều đáp án. Thầy/cô chọn một.",
   INSUFFICIENT_OPTIONS: "Chỉ đọc được dưới 2 phương án. Hãy sửa trong tệp rồi nhập lại.",
   EMPTY_QUESTION_BODY: "Không đọc được nội dung câu hỏi.",
-  MATH_FALLBACK_IMAGE: "Công thức kiểu cũ được giữ dưới dạng ảnh. Hãy xem ảnh có rõ không.",
+  MATH_FALLBACK_IMAGE:
+    "Công thức kiểu cũ (MathType) chỉ lấy được dạng ảnh. Nếu ảnh không hiện, hãy gõ lại bằng công thức của Word rồi nhập lại.",
   MATH_PARSE_WARNING: "Công thức có thể hiện chưa đúng. Hãy so với tệp gốc.",
   EXTERNAL_IMAGE_BLOCKED: "Ảnh nằm trên Internet nên không lấy vào. Hãy chèn ảnh thẳng vào tệp rồi nhập lại.",
-  LEGACY_VECTOR_IMAGE: "Hình vẽ kiểu cũ có thể không hiện trên điện thoại.",
+  LEGACY_VECTOR_IMAGE: "Hình kiểu cũ không hiện được trên điện thoại. Hãy dán lại dưới dạng ảnh PNG rồi nhập lại.",
+  CHART_REDRAWN: "Biểu đồ được vẽ lại từ số liệu trong tệp. Hãy so với biểu đồ gốc.",
+  CHART_NOT_IMPORTED: "Có biểu đồ chưa lấy được. Hãy chụp biểu đồ, dán vào tệp dưới dạng ảnh rồi nhập lại.",
+  SHAPE_NOT_IMPORTED:
+    "Có hình vẽ hoặc khung chữ bằng công cụ vẽ của Word chưa lấy được. Hãy dán lại dưới dạng ảnh rồi nhập lại.",
+  SYMBOL_NOT_READ: "Có ký hiệu đặc biệt máy không đọc được. Hãy so với tệp gốc.",
   MISSING_IMAGE_BINARY: "Thiếu ảnh trong tệp Word.",
   MISSING_IMAGE_RELATION: "Thiếu ảnh trong tệp Word.",
   PDF_VECTOR_OR_COMPLEX_LAYOUT: "Trang này có hình vẽ hoặc bảng. Hãy so với tệp gốc.",

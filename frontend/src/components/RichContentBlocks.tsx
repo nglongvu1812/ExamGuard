@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import katex from "katex";
+// Chemistry: teaches KaTeX the \ce{...} command. It ships with KaTeX, nothing is downloaded.
+import "katex/contrib/mhchem";
 
 export interface ContentBlockDTO {
   type: "text" | "math" | "image" | string;
@@ -7,6 +9,10 @@ export interface ContentBlockDTO {
   latex?: string;
   asset_id?: string;
   alt?: string;
+  /** The formula stood alone on its line in the file. */
+  display?: boolean;
+  /** The formula is part of a word or already has its own spaces around it. */
+  tight?: boolean;
   parse_warning?: boolean;
 }
 
@@ -14,43 +20,42 @@ interface RichContentBlocksProps {
   blocks: ContentBlockDTO[];
 }
 
-function MathSpan({ latex }: { latex: string }) {
+function MathSpan({ latex, display = false, tight = false }: { latex: string; display?: boolean; tight?: boolean }) {
   const html = useMemo(() => {
     try {
       return katex.renderToString(latex, {
         throwOnError: false,
-        displayMode: false,
+        displayMode: display,
         strict: false,
         trust: false,
       });
     } catch {
       return "";
     }
-  }, [latex]);
+  }, [latex, display]);
 
+  if (!latex.trim()) {
+    return <span className="rounded bg-amber-50 px-1 text-[#92400E]">[Không đọc được công thức]</span>;
+  }
   if (!html) {
     return <code className="font-mono-data rounded bg-amber-50 px-1 text-xs">{latex}</code>;
   }
-  return (
-    <span
-      className="inline-block max-w-full overflow-x-auto overflow-y-hidden py-1 align-middle"
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
-  );
+  return <span data-math className={tight || display ? "" : "mx-[0.15em]"} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 export function RichContentBlocks({ blocks }: RichContentBlocksProps) {
   const [zoomAssetUrl, setZoomAssetUrl] = useState<string | null>(null);
 
   return (
-    <div className="space-y-1.5 text-slate-900 leading-relaxed">
-      <div className="flex flex-wrap items-baseline gap-1 whitespace-pre-wrap">
+    <div className="min-w-0 space-y-1.5 text-slate-900 leading-relaxed">
+      {/* Text and formulas share one line and one baseline; a formula wider than the phone scrolls sideways. */}
+      <div className="overflow-x-auto overflow-y-hidden py-0.5 whitespace-pre-wrap">
         {blocks.map((block, index) => {
           if (block.type === "text") {
             return <span key={index}>{block.text ?? ""}</span>;
           }
           if (block.type === "math") {
-            return <MathSpan key={index} latex={block.latex ?? ""} />;
+            return <MathSpan key={index} latex={block.latex ?? ""} display={block.display} tight={block.tight} />;
           }
           if (block.type === "image" && block.asset_id) {
             const src = `/api/v1/assets/${block.asset_id}`;
