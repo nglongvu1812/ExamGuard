@@ -209,7 +209,57 @@ describe("câu chờ xem", () => {
     await press("Sửa chữ");
     fireEvent.change(screen.getByLabelText("Đoạn chữ 2"), { target: { value: " tại x = 3" } });
     await press("Lưu chữ");
-    expect(change).toHaveBeenCalledWith("d1", { blocks: [blocks[0], blocks[1], { type: "text", text: " tại x = 3" }] });
+    expect(change).toHaveBeenCalledWith("d1", {
+      blocks: [blocks[0], blocks[1], { type: "text", text: " tại x = 3" }],
+      options: draft(1).options,
+    });
+  });
+
+  it("sửa được chữ của phương án máy đọc sai", async () => {
+    await open("/sets/set", { set: questionSetDetail(0, { import_job_id: "job" }), drafts: [draft(1)] });
+    const change = vi.spyOn(questionApi, "updateDraft").mockResolvedValue(draft(1));
+    await press("Sửa chữ");
+    fireEvent.change(screen.getByLabelText("Phương án B, đoạn 1"), { target: { value: "hải" } });
+    await press("Lưu chữ");
+    expect(change).toHaveBeenCalledWith("d1", {
+      blocks: draft(1).blocks,
+      options: [draft(1).options[0], { option_id: "b", label: "B", blocks: [{ type: "text", text: "hải" }] }],
+    });
+  });
+
+  it("thêm được phương án máy đọc sót, bỏ phương án để trống", async () => {
+    const [a, b] = draft(1).options;
+    const options = [a!, { ...b!, label: "C" }];
+    await open("/sets/set", { set: questionSetDetail(0, { import_job_id: "job" }), drafts: [draft(1, { options })] });
+    const change = vi.spyOn(questionApi, "updateDraft").mockResolvedValue(draft(1));
+    await press("Sửa chữ");
+    await press("Thêm phương án");
+    await press("Thêm phương án");
+    fireEvent.change(screen.getByLabelText("Phương án B, đoạn 1"), { target: { value: "ba" } });
+    await press("Lưu chữ");
+    expect(change.mock.calls[0]![1].options).toEqual([
+      a,
+      { option_id: expect.any(String), label: "B", blocks: [{ type: "text", text: "ba" }] },
+      options[1],
+    ]);
+  });
+
+  it("câu từ bản quét: cảnh báo, hiện đúng phần trang gốc, không nằm trong nhóm duyệt nhanh", async () => {
+    const source = { ...draft(1).source, scan: [{ asset_id: "page", box: [0.1, 0.2, 0.6, 0.4] }] };
+    await open("/sets/set", {
+      set: questionSetDetail(0, { import_job_id: "job" }),
+      drafts: [draft(1, { source, warnings: ["SCANNED_PAGE", "SCAN_PICTURE"] })],
+    });
+    expect(screen.getByText(/so từng chữ và đáp án với tệp gốc/)).toBeInTheDocument();
+    expect(screen.getByText(/dính nét bút khoanh đáp án/)).toBeInTheDocument();
+    expect(button(/câu đã rõ/)).toBeNull();
+    expect(screen.queryByText("Chữ trong tệp gốc")).toBeNull();
+    const page = screen.getByRole("img", { name: "Câu này trên bản quét" });
+    expect(page).toHaveAttribute("src", "/api/v1/assets/page");
+    // The part shown is half as wide as the page and starts a tenth in, with a little room around it.
+    expect(parseFloat(page.style.width)).toBeCloseTo(100 / 0.516);
+    expect(parseFloat(page.style.left)).toBeCloseTo((-100 * 0.092) / 0.516);
+    expect(parseFloat(page.style.top)).toBeCloseTo((-100 * 0.192) / 0.216);
   });
 });
 

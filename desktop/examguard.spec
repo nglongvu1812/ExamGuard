@@ -35,6 +35,7 @@ hiddenimports = [
     "sqlalchemy.dialects.sqlite",
     "multipart",
     "python_multipart",
+    "tesserocr",
 ]
 
 datas = [

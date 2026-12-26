@@ -409,6 +409,8 @@ export interface QuestionDraftDTO {
     filename: string;
     anchors: string[];
     raw_preview: string;
+    /** Where the question is on the scanned pages: page picture and left, top, right, bottom from 0 to 1. */
+    scan?: { asset_id: string; box: number[] }[];
   };
   warnings: string[];
   confidence: Record<string, number>;

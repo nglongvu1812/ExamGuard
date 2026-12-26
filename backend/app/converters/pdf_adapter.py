@@ -1,11 +1,13 @@
-"""Pure-Python offline PDF adapter (pypdf BSD): 2-column reading order, raster & vector/OCR guards."""
+"""Offline PDF adapter (pypdf BSD): 2-column reading order, scanned pages through scan_reader, vector guards."""
 
 from __future__ import annotations
 
 import io
+import logging
+import math
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -16,8 +18,16 @@ from app.converters.docx_adapter import (
     ExtractedParagraph,
 )
 from app.converters.ingest import store_media_asset
+from app.converters.layout_atoms import SOLUTION_START_RE
+from app.converters.scan_reader import FIRST_PICTURE, ScannedPage, read_scan, scan_engine
 from fastapi import HTTPException
+from PIL import Image
 from sqlalchemy.orm import Session
+
+log = logging.getLogger(__name__)
+
+# About ten minutes on a slow computer. The pages after that are reported as not read.
+MAX_SCANNED_PAGES = 60
 
 # Regex matching PDF vector drawing operators in uncompressed page content streams
 _VECTOR_DRAW_RE = re.compile(rb"(?:^|[\s\r\n])(?:-?\d+(?:\.\d+)?\s+){2,}(?:re|m|l|c)(?:$|[\s\r\n])")
@@ -29,7 +39,7 @@ _NEW_PART_RE = re.compile(
 _OPTION_START_RE = re.compile(r"\s*[*(\[]?[A-Ha-h]\s?[.):/\]]")
 # What only a real second column has at its left edge: options side by side put B, C or D there.
 _COLUMN_START_RE = re.compile(
-    r"\s*(?:(?:câu(?:\s+hỏi)?(?:\s+số)?|question|bài)\s*\d|[(\[]?[Aa]\s?[.):/\]]|\d{1,3}\s?[.):/](?!\s*[A-H]\b))",
+    r"\s*(?:(?:câu(?:\s+hỏi)?(?:\s+số)?|question|bài)\s*\d|[(\[]?[Aa]\s?[.):/\]]|\d{1,3}\s?[.):/](?!\s*[A-H]\b|\d))",
     re.IGNORECASE,
 )
 
@@ -40,11 +50,20 @@ class _TextSpan:
     y: float
     text: str
     size: float = 10.0
+    box: tuple[float, float, float, float] | None = None  # left, bottom, right, top; known on scanned pages only
 
     @property
     def end(self) -> float:
+        if self.box:
+            return self.box[2]
         # Real widths are not at hand; half the letter height per letter is close for the usual exam fonts.
         return self.x + len(self.text) * self.size * 0.5
+
+    def add(self, other: _TextSpan) -> None:
+        self.text += " " + other.text
+        if self.box and other.box:
+            a, b = self.box, other.box
+            self.box = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
 
 
 @dataclass
@@ -70,7 +89,7 @@ def _group_rows(spans: list[_TextSpan], y_tol: float = 3.5) -> list[_Row]:
             continue
         if not rows or abs(rows[-1].y - sp.y) > y_tol:
             rows.append(_Row(sp.y, []))
-        rows[-1].spans.append(_TextSpan(sp.x, sp.y, text, sp.size))
+        rows[-1].spans.append(_TextSpan(sp.x, sp.y, text, sp.size, sp.box))
     for row in rows:
         row.spans.sort(key=lambda s: s.x)
     return rows
@@ -83,13 +102,28 @@ def _join_near(row: _Row, above: list[_TextSpan]) -> list[_TextSpan]:
     for sp in row.spans:
         new = _OPTION_START_RE.match(sp.text) or any(abs(sp.x - x) < 2 for x in edges)
         if cells and not new and sp.x - cells[-1].end <= 2.2 * sp.size:
-            cells[-1].text += " " + sp.text
+            cells[-1].add(sp)
         else:
-            cells.append(_TextSpan(sp.x, sp.y, sp.text, sp.size))
+            cells.append(_TextSpan(sp.x, sp.y, sp.text, sp.size, sp.box))
     return cells
 
 
-def _lines_of(spans: list[_TextSpan]) -> list[str]:
+def _runs_on(cell: _TextSpan, above: list[_TextSpan]) -> bool:
+    """Options on one line, not in a table: what stands under the first one does not belong to it."""
+    if SOLUTION_START_RE.match(cell.text):
+        return True  # must never end up inside an option
+    if abs(cell.x - above[0].x) > 3:
+        return False
+    if not _OPTION_START_RE.match(above[0].text) and any(_OPTION_START_RE.match(c.text) for c in above[1:]):
+        return True
+    if cell.box is None:
+        return False  # widths are only estimates there, too rough for what follows
+    word = len(cell.text.split()[0]) * cell.size * 0.5
+    # The first cell had room for this word, so the line was not broken there.
+    return above[0].end + word < above[1].x - 0.7 * cell.size
+
+
+def _lines_of(spans: list[_TextSpan]) -> list[_TextSpan]:
     """Lines from top to bottom. Text that wraps inside a table cell stays with its own cell."""
     lines: list[list[_TextSpan]] = []
     last_y = 0.0
@@ -100,7 +134,8 @@ def _lines_of(spans: list[_TextSpan]) -> list[str]:
         # Under options side by side, text in line with a later option can only belong to it.
         side_by_side = len(above) > 1 and all(_OPTION_START_RE.match(c.text) for c in above)
         side_by_side = side_by_side and cells[-1].x > above[0].x + 3
-        if len(above) > 1 and last_y - row.y < 1.8 * cells[0].size:
+        runs_on = len(above) > 1 and len(cells) == 1 and _runs_on(cells[0], above)
+        if len(above) > 1 and last_y - row.y < 1.8 * cells[0].size and not runs_on:
             for cell in cells:
                 for i, home in enumerate(above):
                     room = above[i + 1].x - home.x if i + 1 < len(above) else home.x - above[i - 1].x
@@ -110,14 +145,20 @@ def _lines_of(spans: list[_TextSpan]) -> list[str]:
                         homes.append(home)
         if len(homes) == len(cells):
             for cell, home in zip(cells, homes, strict=True):
-                home.text += " " + cell.text
+                home.add(cell)
         else:
             lines.append(cells)
         last_y = row.y
-    return ["   ".join(cell.text for cell in cells) for cells in lines]
+    joined: list[_TextSpan] = []
+    for cells in lines:
+        text = "   ".join(cell.text for cell in cells)
+        for cell in cells[1:]:
+            cells[0].add(cell)
+        joined.append(_TextSpan(cells[0].x, cells[0].y, text, cells[0].size, cells[0].box))
+    return joined
 
 
-def _order_page_lines_reading_order(spans: list[_TextSpan], page_width: float) -> tuple[list[str], bool]:
+def _order_page_lines_reading_order(spans: list[_TextSpan], page_width: float) -> tuple[list[_TextSpan], bool]:
     """Lines in reading order: the left column before the right one when the page has two."""
     rows = _group_rows(spans)
     starts = Counter(round(sp.x) for row in rows for sp in row.spans if 0.4 < sp.x / page_width < 0.65)
@@ -133,7 +174,7 @@ def _order_page_lines_reading_order(spans: list[_TextSpan], page_width: float) -
         own_lines = sum(bool(r) and r[0].x - gutter < 16 for r in right_rows)
         starts_parts = any(_COLUMN_START_RE.match(r[0].text) for r in right_rows if r)
         if own_lines >= 5 and sum(crossing) <= 0.2 * len(rows) and starts_parts:
-            lines: list[str] = []
+            lines: list[_TextSpan] = []
             band: list[_Row] = []
             for row, crosses in [*zip(rows, crossing, strict=True), (None, True)]:
                 if row is not None and not crosses:
@@ -163,6 +204,103 @@ def _drop_running_lines(pages: list[list[_TextSpan]]) -> list[str]:
                 spans[:] = [sp for sp in spans if abs(sp.y - y) > 3.5]
                 dropped.append(text)
     return dropped
+
+
+@dataclass
+class _Page:
+    page: pypdf.PageObject
+    spans: list[_TextSpan] = field(default_factory=list)
+    # name and matrix of every picture drawn on the page
+    placed: list[tuple[str, list[float]]] = field(default_factory=list)
+    hidden_text: bool = False  # put there by the scanner's own reader, often without Vietnamese
+    scan: ScannedPage | None = None
+
+    @property
+    def size(self) -> tuple[float, float]:
+        box = self.page.mediabox
+        width, height = (float(box.width), float(box.height)) if box else (0.0, 0.0)
+        return (width, height) if width > 0 and height > 0 else (595.0, 842.0)
+
+
+def _read_page(page: pypdf.PageObject) -> _Page:
+    own = _Page(page)
+
+    def on_text(text: Any, cm: Any, tm: Any, _fd: Any, size: Any) -> None:
+        txt = str(text or "")
+        if not txt.strip():
+            return
+        x, y = _matrix_transform(list(cm), list(tm))
+        height = abs(float(size or 0) * float(tm[3] or 1) * float(cm[3] or 1))
+        own.spans.append(_TextSpan(x, y, txt, height if 4 <= height <= 40 else 10.0))
+
+    def on_operator(op: Any, args: Any, cm: Any, _tm: Any) -> None:
+        if op == b"Do" and args:
+            own.placed.append((str(args[0]), [float(v) for v in cm]))
+        elif op == b"Tr" and args and int(args[0]) == 3:
+            own.hidden_text = True
+
+    try:
+        page.extract_text(visitor_text=on_text, visitor_operand_before=on_operator)
+    except Exception:
+        own.spans.clear()
+        for line_i, ln in enumerate((page.extract_text() or "").splitlines()):
+            if ln.strip():
+                own.spans.append(_TextSpan(x=50.0, y=800.0 - line_i * 14.0, text=ln))
+    return own
+
+
+def _is_scan(own: _Page) -> bool:
+    """One picture covers most of the page and there is no text, or only the hidden text of a scanner."""
+    if sum(len(sp.text.strip()) for sp in own.spans) >= 35 and not own.hidden_text:
+        return False
+    width, height = own.size
+    return any(abs(m[0] * m[3] - m[1] * m[2]) >= 0.5 * width * height for _, m in own.placed)
+
+
+def _read_scanned_page(engine: Any, own: _Page) -> ScannedPage | None:
+    name, m = max(own.placed, key=lambda item: abs(item[1][0] * item[1][3] - item[1][1] * item[1][2]))
+    picture = own.page.images[name].image
+    if picture is None or picture.width < 600 or picture.height < 600:
+        return None
+    if m[0] * m[3] - m[1] * m[2] < 0:
+        picture = picture.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+        m = [m[0], m[1], -m[2], -m[3], *m[4:]]
+    turn = round(math.degrees(math.atan2(m[1], m[0])) / 90) * 90 - own.page.rotation
+    width, height = math.hypot(m[0], m[1]), math.hypot(m[2], m[3])
+    if turn % 360:
+        picture = picture.rotate(turn, expand=True)
+        width, height = (height, width) if turn % 180 else (width, height)
+    short = min(width, height)
+    if not 400 < short < 900:
+        width *= 595 / short  # a phone app wrote pixels as points; take the sheet for A4
+    return read_scan(engine, picture, width)
+
+
+def _read_scanned_pages(pages: list[_Page]) -> None:
+    waiting = [own for own in pages if _is_scan(own)]
+    if not waiting:
+        return
+    with scan_engine() as engine:
+        for own in waiting[:MAX_SCANNED_PAGES] if engine else []:
+            try:
+                own.scan = _read_scanned_page(engine, own)
+            except Exception:
+                log.exception("A scanned page could not be read")
+            if own.scan:
+                own.spans = [
+                    _TextSpan(s.x, s.y, s.text, s.size, (s.x, s.bottom, s.right, s.top)) for s in own.scan.spans
+                ]
+
+
+def _with_pictures(text: str, pictures: list[ContentBlock]) -> list[ContentBlock]:
+    """Text in which a private character stands for a picture, as blocks."""
+    blocks: list[ContentBlock] = []
+    for part in re.split(f"([{chr(FIRST_PICTURE)}-{chr(FIRST_PICTURE + len(pictures))}])", text):
+        if len(part) == 1 and 0 <= ord(part) - FIRST_PICTURE < len(pictures):
+            blocks.append(pictures[ord(part) - FIRST_PICTURE])
+        elif part:
+            blocks.append(ContentBlock(type="text", data={"text": part}))
+    return blocks
 
 
 def _has_vector_diagrams(page: pypdf.PageObject) -> bool:
@@ -215,43 +353,63 @@ def extract_pdf_elements(
     low_text_pages: list[int] = []
     extracted_image_count = 0
 
-    page_spans: list[list[_TextSpan]] = []
-    for page in reader.pages:
-        spans: list[_TextSpan] = []
+    pages = [_read_page(page) for page in reader.pages]
+    # Reading scans takes seconds a page. It comes before anything is stored, so that the database is not
+    # locked meanwhile: a class may be sitting an exam.
+    _read_scanned_pages(pages)
+    running_lines = _drop_running_lines([own.spans for own in pages])
+    scanned_pages: list[int] = []
 
-        def _make_visitor(target_spans: list[_TextSpan]) -> Any:
-            def _visitor(text: Any, cm: Any, tm: Any, _fd: Any, size: Any) -> None:
-                txt = str(text or "")
-                if not txt.strip():
-                    return
-                x, y = _matrix_transform(list(cm), list(tm))
-                height = abs(float(size or 0) * float(tm[3] or 1) * float(cm[3] or 1))
-                target_spans.append(_TextSpan(x, y, txt, height if 4 <= height <= 40 else 10.0))
-
-            return _visitor
-
-        try:
-            page.extract_text(visitor_text=_make_visitor(spans))
-        except Exception:
-            fallback_txt = page.extract_text() or ""
-            for line_i, ln in enumerate(fallback_txt.splitlines()):
-                if ln.strip():
-                    spans.append(_TextSpan(x=50.0, y=800.0 - line_i * 14.0, text=ln))
-        page_spans.append(spans)
-    running_lines = _drop_running_lines(page_spans)
-
-    for page_num, (page, spans) in enumerate(zip(reader.pages, page_spans, strict=True), start=1):
-        box = page.mediabox
-        page_width = float(box.width) if box and float(box.width) > 0 else 595.0
-        ordered_lines, is_two_col = _order_page_lines_reading_order(spans, page_width)
+    for page_num, own in enumerate(pages, start=1):
+        page, scan = own.page, own.scan
+        page_width = scan.width if scan else own.size[0]
+        ordered_lines, is_two_col = _order_page_lines_reading_order(own.spans, page_width)
         if is_two_col:
             two_col_pages.append(page_num)
+
+        if scan:
+            scanned_pages.append(page_num)
+            sheet = store_media_asset(db, assets_dir=assets_dir, filename=f"p{page_num}.jpg", content=scan.sheet)
+            cuts = [
+                ContentBlock(
+                    type="image",
+                    data={
+                        "asset_id": store_media_asset(
+                            db, assets_dir=assets_dir, filename=f"p{page_num}_{i}.png", content=cut
+                        ).id,
+                        "alt": f"Phần cắt từ bản quét trang {page_num}",
+                    },
+                )
+                for i, cut in enumerate(scan.pictures, start=1)
+            ]
+            extracted_image_count += len(cuts)
+            for line in ordered_lines:
+                left, low, right, top = line.box or (0.0, 0.0, scan.width, scan.height)
+                place = (left / scan.width, 1 - top / scan.height, right / scan.width, 1 - low / scan.height)
+                blocks = _with_pictures(line.text, cuts)
+                cut_out = ["SCAN_PICTURE"] if any(b.type == "image" for b in blocks) else []
+                elem_idx += 1
+                elements.append(
+                    ExtractedElement(
+                        kind="paragraph",
+                        paragraph=ExtractedParagraph(
+                            index=elem_idx,
+                            source_anchor=f"pdf:page={page_num}:sheet={sheet.id}:box="
+                            + ",".join(f"{min(1.0, max(0.0, v)):.4f}" for v in place),
+                            blocks=blocks,
+                            # A picture still counts as a cell, or the answers next to it would move up a column.
+                            plain_text="".join(str(b.data.get("text", "[hình]")) for b in blocks),
+                            warnings=["SCANNED_PAGE", *cut_out],
+                        ),
+                    )
+                )
+            continue
 
         has_vector = _has_vector_diagrams(page)
         if has_vector:
             vector_pages.append(page_num)
 
-        total_chars = sum(len(ln) for ln in ordered_lines)
+        total_chars = sum(len(ln.text) for ln in ordered_lines)
         page_images: list[ContentBlock] = []
         try:
             for img_i, img in enumerate(page.images, start=1):
@@ -286,7 +444,7 @@ def extract_pdf_elements(
             low_text_pages.append(page_num)
             page_warnings.append("PDF_LOW_TEXT_DENSITY_OCR_NEEDED")
 
-        for ln in ordered_lines:
+        for ln in (line.text for line in ordered_lines):
             elem_idx += 1
             elements.append(
                 ExtractedElement(
@@ -322,6 +480,7 @@ def extract_pdf_elements(
         "two_column_pages": two_col_pages,
         "vector_diagram_pages": vector_pages,
         "low_text_pages": low_text_pages,
+        "scanned_pages": scanned_pages,
         "extracted_images": extracted_image_count,
         "running_lines": list(dict.fromkeys(running_lines)),
     }

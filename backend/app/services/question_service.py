@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from app.converters.docx_adapter import extract_docx_elements
-from app.converters.ingest import store_source_file
+from app.converters.ingest import store_source_file, validate_pdf_bytes
 from app.converters.layout_reader import read_exam
 from app.converters.pdf_adapter import extract_pdf_elements
 from app.converters.segmenter import SegmentedQuestionDraft
@@ -27,6 +27,28 @@ from app.services.question_set_service import add_approved_draft, set_for_import
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+
+def _where_in_file(anchors: list[str]) -> dict[str, Any]:
+    """Pages of a question and, for scans, the parts of the page pictures it was read from."""
+    places: list[str] = []
+    parts: list[dict[str, Any]] = []
+    for anchor in anchors:
+        place, _, sheet = anchor.partition(":sheet=")
+        if place not in places:
+            places.append(place)
+        if not sheet:
+            continue
+        asset_id, _, numbers = sheet.partition(":box=")
+        x0, y0, x1, y1 = (float(n) for n in numbers.split(","))
+        last = parts[-1] if parts else None
+        # Lines below each other make one part; the next column or page starts another.
+        if last and last["asset_id"] == asset_id and x0 < last["box"][2] and x1 > last["box"][0]:
+            a = last["box"]
+            last["box"] = [min(a[0], x0), min(a[1], y0), max(a[2], x1), max(a[3], y1)]
+        else:
+            parts.append({"asset_id": asset_id, "box": [x0, y0, x1, y1]})
+    return {"anchors": places, **({"scan": parts} if parts else {})}
 
 
 def _persist_import_job_drafts(
@@ -82,7 +104,7 @@ def _persist_import_job_drafts(
         source_payload = {
             "file_sha256": doc.sha256,
             "filename": doc.original_filename,
-            "anchors": item.source_anchors,
+            **_where_in_file(item.source_anchors),
             "raw_preview": item.raw_preview,
             "parser_version": parser_version,
         }
@@ -162,9 +184,8 @@ def import_exam_file(
             audit_action="IMPORT_DOCX_JOB",
         )
     if ext == "pdf":
-        store_source_file(
-            db, sources_dir=sources_dir, filename=filename, content=content, kind="pdf"
-        )
+        # The file itself is stored afterwards: reading scans takes long and must not hold the database.
+        validate_pdf_bytes(content)
         elements, diag = extract_pdf_elements(content, db=db, assets_dir=assets_dir)
         segmented = read_exam(elements)
         return _persist_import_job_drafts(

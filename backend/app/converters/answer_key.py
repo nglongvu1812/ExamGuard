@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 PAIR_RE = re.compile(r"(?<![\w,.])(\d{1,3})\s*[.:)\-–]?\s*([A-H])(?!\w)")
 _LETTER_RE = re.compile(r"[A-Ha-h]\.?")
 _NUMBER_RE = re.compile(r"(?:câu\s*)?(\d{1,3})\s*[.:]?", re.IGNORECASE)
+_HEAD_AND_LETTER_RE = re.compile(r"(đáp\s*án|đ/?a|answers?|key)\s*:?\s*([A-H?])", re.IGNORECASE)
 _CODE_RE = re.compile(r"(?:mã\s*(?:đề)?\s*)?(\d{3,4})", re.IGNORECASE)
 
 
@@ -39,6 +40,9 @@ def _codes(row: list[str]) -> list[str]:
 def read_answer_key(rows: list[list[str]], exam_code: str | None = None) -> AnswerKey:
     key = AnswerKey()
     rows = [[cell.strip() for cell in row] for row in rows if any(cell.strip() for cell in row)]
+    # "Đáp án C   A   B" in a PDF: the first letter stands close to the heading of its row.
+    heads = [_HEAD_AND_LETTER_RE.fullmatch(row[0]) if len(row) > 1 else None for row in rows]
+    rows = [[m[1], m[2], *row[1:]] if m else row for m, row in zip(heads, rows, strict=True)]
     i = 0
     while i < len(rows):
         row = rows[i]

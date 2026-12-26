@@ -27,9 +27,12 @@ _ANSWER_LETTER_RE = re.compile(r"(?:đáp\s*án|answer|key|chọn|đúng|là)\s*
 _EXAM_CODE_RE = re.compile(r"mã\s*đề(?:\s*thi)?\s*[:.]?\s*(\d{3,4})\b", re.IGNORECASE)
 # Rows of an answer table typed, or read from a PDF, as plain lines:
 # "Câu   1   2   3", "Đáp án   A   C   B", "ĐÁP ÁN: 1B 2C".
+# "1.A 2.B 3.C" is a table of answers, however short.
+_ONLY_PAIRS_RE = re.compile(r"(?:\s*\d{1,3}\s*[.:)\-–]?\s*[A-H][.,;]?(?=\s|$)){2,}\s*")
 _KEY_ROW_RE = re.compile(
-    r"\s*(?:câu(?:\s+\d{1,3}){2,}|(?:đáp\s*án|đ\.?\s*án|đ/?a)\s*:?(?:\s+[A-H]){2,}"
-    r"|(?:bảng\s+)?(?:đáp\s*án|answers?|key|answer\s*key)\s*:?(?:\s*\d{1,3}\s*[.:)\-–]?\s*[A-H][,;]?(?=\s|$))+)\s*",
+    r"\s*(?:câu(?:\s+\d{1,3}){2,}|(?:đáp\s*án|đ\.?\s*án|đ/?a)\s*:?(?:\s+[A-H?]){2,}"
+    r"|(?:bảng\s+)?(?:đáp\s*án(?:\s+tham\s+khảo)?|answers?|key|answer\s*key)\s*:?"
+    r"(?:\s*\d{1,3}\s*[.:)\-–]?\s*[A-H?][.,;]?(?=\s|$))+)\s*",
     re.IGNORECASE,
 )
 _RANGE_RE = re.compile(
@@ -52,6 +55,7 @@ class _Shared:
 
     blocks: list[ContentBlock] = field(default_factory=list)
     text: str = ""
+    anchors: list[str] = field(default_factory=list)
 
     @property
     def for_students(self) -> bool:
@@ -133,6 +137,7 @@ class _Reader:
         self.solving: int | None = None
         self.in_solution = False
         self.exam_code: str | None = None
+        self.key_scanned = False  # the answers come from a picture of a page, where a letter may be read wrongly
         self.early_raw: list[str] = []
         self.last: Atom | None = None
 
@@ -155,6 +160,8 @@ class _Reader:
             label = "H"  # goes on with the heading or the shared text just above
         if label != "H":
             self.shared_open = False
+        if label in "KAE" and "SCANNED_PAGE" in atom.paragraph.warnings:
+            self.key_scanned = True
         if label in "HNK":
             self.doubt = min(self.doubt, sure)
         if label == "Q":
@@ -213,6 +220,7 @@ class _Reader:
                 shared = self.shared = before if before is not None and before.for_students else None
         if shared is not None and shared.covers(number):
             q.stem.extend(shared.blocks)
+            q.anchors.extend(shared.anchors)
             if len(shared.text) > 250 and not _RANGE_RE.search(shared.text):
                 q.warnings.append("SHARED_TEXT_UNSURE")
         elif shared is not None:
@@ -261,6 +269,8 @@ class _Reader:
         self.shared_open = True
         _add(self.shared.blocks, atom.blocks, self.gap(atom) if self.shared.blocks else "")
         self.shared.text += (" " if self.shared.text else "") + atom.text
+        if atom.paragraph.source_anchor not in self.shared.anchors:
+            self.shared.anchors.append(atom.paragraph.source_anchor)
         self.target = None
         self.in_solution = False
 
@@ -363,6 +373,8 @@ def _to_drafts(reader: _Reader, key: AnswerKey) -> list[SegmentedQuestionDraft]:
                 warnings.append("QUESTION_NUMBER_REPEATED")
         letter, status, provenance, more = _find_answer(q, listed)
         warnings += more
+        if letter and reader.key_scanned:
+            warnings.append("SCANNED_PAGE")
         if letter is None and key.unknown_code:
             warnings.append("KEY_SEVERAL_CODES")
 
@@ -393,6 +405,12 @@ def _complete(drafts: list[SegmentedQuestionDraft]) -> int:
     return sum(len(own) > 1 and own == list("ABCDEFGH"[: len(own)]) for own in labels)
 
 
+def _rules_do_better(rules: list[SegmentedQuestionDraft], model: list[SegmentedQuestionDraft]) -> bool:
+    gain = _complete(rules) - _complete(model)
+    # Many more questions without options are solutions taken for questions: students would get to see them.
+    return gain > 0 and len(rules) - len(model) < 2 * gain
+
+
 def _read_with_model(elements: list[ExtractedElement]) -> list[SegmentedQuestionDraft]:
     atoms = cut_into_atoms(elements)
     if not atoms:
@@ -400,7 +418,7 @@ def _read_with_model(elements: list[ExtractedElement]) -> list[SegmentedQuestion
     labels, sure = label_pieces(*describe(atoms))
     reader = _Reader()
     for atom, label, chance in zip(atoms, labels, sure, strict=True):
-        reader.take(atom, LABELS[label], float(chance))
+        reader.take(atom, "K" if _ONLY_PAIRS_RE.fullmatch(atom.text) else LABELS[label], float(chance))
     return _to_drafts(reader, read_answer_key(reader.key_rows, reader.exam_code))
 
 
@@ -413,4 +431,4 @@ def read_exam(elements: list[ExtractedElement]) -> list[SegmentedQuestionDraft]:
         # A missing or broken model file must not stop a teacher from importing an exam.
         log.exception("Layout model failed; the rules are used instead")
         return by_rules
-    return by_rules if _complete(by_rules) > _complete(by_model) else by_model
+    return by_rules if _rules_do_better(by_rules, by_model) else by_model

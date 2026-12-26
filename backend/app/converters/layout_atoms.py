@@ -61,6 +61,7 @@ _WORDS = {
     "dots": r"\.{6,}|_{6,}|…{3,}|[―—\-_=*]{8,}",
 }
 _WORD_RES = {name: re.compile(pattern, re.IGNORECASE) for name, pattern in _WORDS.items()}
+SOLUTION_START_RE = re.compile(rf"\s*(?:{_WORDS['solution']}|{_ANSWER})", re.IGNORECASE)
 # The letter in "Chọn C." or "SECTION A:" does not start an option.
 _NOT_OPTION_RE = re.compile(
     r"(?:^|\s)(?:đáp\s*án(?:\s+đúng)?(?:\s+là)?|chọn|answer|key|section|part|phần|điểm)\s*[:.]?\s*$", re.IGNORECASE

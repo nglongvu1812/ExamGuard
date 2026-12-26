@@ -16,6 +16,7 @@ from app.services.question_service import (
 )
 from app.services.question_set_service import set_id_of_import
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -109,7 +110,9 @@ async def post_import_questions(
 ) -> ImportJobResponse:
     settings = request.app.state.settings
     content = await file.read()
-    job, drafts = import_exam_file(
+    # Off the event loop: a scanned exam takes minutes, and answers of a running exam must still be saved.
+    job, drafts = await run_in_threadpool(
+        import_exam_file,
         db,
         filename=file.filename or "de_thi.docx",
         content=content,

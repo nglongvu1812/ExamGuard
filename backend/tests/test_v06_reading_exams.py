@@ -160,6 +160,12 @@ def test_answer_tables(rows: list[list[str]], code: str | None, expected: dict[i
     assert key.unknown_code == (not expected and len(rows) == 3)
 
 
+def test_a_first_letter_close_to_its_heading_keeps_its_column() -> None:
+    assert read_answer_key([["Câu", "1", "2", "3"], ["Đáp án C", "A", "B"]]).letters == {1: "C", 2: "A", 3: "B"}
+    # One letter short: nobody can tell which one is missing.
+    assert read_answer_key([["Câu", "1", "2", "3"], ["Đáp án C", "A"]]).letters == {}
+
+
 def exam_of(count: int, start: int = 1) -> list[str]:
     lines = []
     for n in range(start, start + count):

@@ -50,6 +50,7 @@ ruff==0.17.4
 setuptools==84.2.1
 SQLAlchemy==2.1.8
 starlette==1.10.0
+tesserocr==2.13.0
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 uvicorn==0.54.0

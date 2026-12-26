@@ -22,6 +22,10 @@ const WARNING_TEXT: Record<string, string> = {
   MISSING_IMAGE_RELATION: "Thiếu ảnh trong tệp Word.",
   PDF_VECTOR_OR_COMPLEX_LAYOUT: "Trang này có hình vẽ hoặc bảng. Hãy so với tệp gốc.",
   PDF_LOW_TEXT_DENSITY_OCR_NEEDED: "Trang này có vẻ là ảnh chụp nên máy đọc được ít chữ. Hãy so với tệp gốc.",
+  SCANNED_PAGE:
+    "Máy đọc câu này hoặc đáp án của nó từ bản quét nên có thể sai dấu, sai số. Hãy so từng chữ và đáp án với tệp gốc.",
+  SCAN_PICTURE:
+    "Chỗ máy đọc chưa rõ được cắt thành ảnh. Hãy xem ảnh có dính nét bút khoanh đáp án không, vì học sinh sẽ thấy ảnh này.",
   LAYOUT_UNSURE: "Máy chưa chắc đã tách đúng câu này. Hãy so với tệp gốc.",
   OPTION_COUNT_UNUSUAL: "Số phương án khác với các câu còn lại. Hãy so với tệp gốc.",
   OPTIONS_OUT_OF_ORDER: "Các phương án trong tệp không theo thứ tự A, B, C, D. Hãy so với tệp gốc.",
@@ -42,13 +46,73 @@ interface ImportReviewProps {
   onApproved: () => Promise<void>;
 }
 
+type Blocks = QuestionDraftDTO["blocks"];
+type Edited = Pick<QuestionDraftDTO, "blocks" | "options">;
+
+const withoutEmpty = (blocks: Blocks) => blocks.filter((b) => b.type !== "text" || b.text?.trim());
+
+/** The text of a question or an option in boxes to type in; formulas and pictures stay as they are. */
+function TextFields({ name, blocks, onChange }: { name: string; blocks: Blocks; onChange: (next: Blocks) => void }) {
+  let textNumber = 0;
+  return blocks.map((block, i) => {
+    if (block.type !== "text") return <RichContentBlocks key={i} blocks={[block]} />;
+    textNumber += 1;
+    return (
+      <textarea
+        key={i}
+        rows={name === "Đoạn chữ" ? 2 : 1}
+        aria-label={`${name} ${textNumber}`}
+        value={block.text ?? ""}
+        onChange={(e) => onChange(blocks.map((b, j) => (j === i ? { ...b, text: e.target.value } : b)))}
+        className="w-full rounded-lg border border-slate-300 p-2"
+      />
+    );
+  });
+}
+
+/** An empty option under the first letter not in use: the file reader may have missed "B". */
+function withOneMore(options: Edited["options"]): Edited["options"] {
+  const label = [..."ABCDEFGH"].find((letter) => !options.some((o) => o.label === letter));
+  if (!label) return options;
+  const added = { option_id: crypto.randomUUID(), label, blocks: [] };
+  return [...options, added].sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** One question cut out of the picture of its page. */
+function ScanPart({ assetId, box }: { assetId: string; box: number[] }) {
+  const [pageShape, setPageShape] = useState(0.7);
+  const room = 0.008;
+  const x0 = Math.max(0, box[0]! - room);
+  const y0 = Math.max(0, box[1]! - room);
+  const width = Math.min(1, box[2]! + room) - x0;
+  const height = Math.min(1, box[3]! + room) - y0;
+  return (
+    // Wide enough to tell "ể" from "ẻ"; a small window scrolls sideways. The border stays outside: the place of the
+    // page is counted from the size of the inner box.
+    <div className="overflow-x-auto rounded-lg border border-slate-200" tabIndex={0} role="group" aria-label="Bản quét">
+      <div
+        className="relative min-w-[44rem] overflow-hidden"
+        style={{ aspectRatio: (pageShape * width) / height }}
+      >
+        <img
+          src={`/api/v1/assets/${assetId}`}
+          alt="Câu này trên bản quét"
+          onLoad={(e) => setPageShape(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+          className="absolute max-w-none"
+          style={{ width: `${100 / width}%`, left: `${(-100 * x0) / width}%`, top: `${(-100 * y0) / height}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 const isClear = (d: QuestionDraftDTO) => d.warnings.length === 0 && d.answer.correct_option_ids.length > 0;
 
 /** The questions of an imported file that the teacher has not let into the Đề yet. */
 export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
   const [drafts, setDrafts] = useState<QuestionDraftDTO[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [edited, setEdited] = useState<QuestionDraftDTO["blocks"] | null>(null);
+  const [edited, setEdited] = useState<Edited | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -96,7 +160,7 @@ export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
   const clear = drafts.filter(isClear).length;
   const selected = drafts.find((d) => d.id === selectedId) ?? drafts[0]!;
   const hasKey = selected.answer.correct_option_ids.length > 0;
-  let textNumber = 0;
+  const scan = selected.source.scan ?? [];
 
   return (
     <section aria-label="Câu chờ xem" className="space-y-4 rounded-xl border border-[#FDE68A] bg-white p-5">
@@ -157,7 +221,7 @@ export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
               {edited ? null : (
                 <button
                   type="button"
-                  onClick={() => setEdited(selected.blocks)}
+                  onClick={() => setEdited({ blocks: selected.blocks, options: selected.options })}
                   className="font-semibold text-[#1E3A5F] underline"
                 >
                   Sửa chữ
@@ -166,28 +230,47 @@ export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
             </div>
             {edited ? (
               <div className="mt-2 space-y-2">
-                {edited.map((block, i) => {
-                  if (block.type !== "text") return <RichContentBlocks key={i} blocks={[block]} />;
-                  textNumber += 1;
-                  return (
-                    <textarea
-                      key={i}
-                      rows={2}
-                      aria-label={`Đoạn chữ ${textNumber}`}
-                      value={block.text ?? ""}
-                      onChange={(e) =>
-                        setEdited(edited.map((b, j) => (j === i ? { ...b, text: e.target.value } : b)))
-                      }
-                      className="w-full rounded-lg border border-slate-300 p-2"
-                    />
-                  );
-                })}
+                <TextFields
+                  name="Đoạn chữ"
+                  blocks={edited.blocks}
+                  onChange={(blocks) => setEdited({ ...edited, blocks })}
+                />
+                {edited.options.map((o) => (
+                  <div key={o.option_id} className="flex items-start gap-2">
+                    <span className="mt-2 font-semibold">{`${o.label}.`}</span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <TextFields
+                        name={`Phương án ${o.label}, đoạn`}
+                        blocks={o.blocks.length > 0 ? o.blocks : [{ type: "text", text: "" }]}
+                        onChange={(blocks) =>
+                          setEdited({
+                            ...edited,
+                            options: edited.options.map((own) => (own === o ? { ...own, blocks } : own)),
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setEdited({ ...edited, options: withOneMore(edited.options) })}
+                  className="font-semibold text-[#1E3A5F] underline"
+                >
+                  Thêm phương án
+                </button>
+                <p className="text-slate-600">Phương án để trống sẽ bị bỏ khi lưu.</p>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() =>
-                      void change(selected, { blocks: edited.filter((b) => b.type !== "text" || b.text?.trim()) })
+                      void change(selected, {
+                        blocks: withoutEmpty(edited.blocks),
+                        options: edited.options
+                          .map((o) => ({ ...o, blocks: withoutEmpty(o.blocks) }))
+                          .filter((o) => o.blocks.length > 0),
+                      })
                     }
                     className="btn btn-teal btn-sm"
                   >
@@ -229,12 +312,21 @@ export function ImportReview({ jobId, onApproved }: ImportReviewProps) {
             ))}
           </fieldset>
 
-          <details open={!isClear(selected)}>
-            <summary className="cursor-pointer font-semibold">Chữ trong tệp gốc</summary>
-            <p className="mt-1 rounded-lg bg-slate-50 p-3 break-words whitespace-pre-wrap">
-              {selected.source.raw_preview || "Không có chữ nào để so."}
-            </p>
-          </details>
+          {scan.length > 0 ? (
+            <div className="space-y-2">
+              <h3 className="font-semibold">Câu này trên bản quét</h3>
+              {scan.map((part, i) => (
+                <ScanPart key={`${selected.id}-${i}`} assetId={part.asset_id} box={part.box} />
+              ))}
+            </div>
+          ) : (
+            <details open={!isClear(selected)}>
+              <summary className="cursor-pointer font-semibold">Chữ trong tệp gốc</summary>
+              <p className="mt-1 rounded-lg bg-slate-50 p-3 break-words whitespace-pre-wrap">
+                {selected.source.raw_preview || "Không có chữ nào để so."}
+              </p>
+            </details>
+          )}
 
           <button
             type="button"
